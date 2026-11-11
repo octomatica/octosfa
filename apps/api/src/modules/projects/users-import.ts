@@ -248,7 +248,7 @@ class ImportRun {
         ? member.supervisorId
         : supervisorId;
     if (wanted !== member.supervisorId) change.supervisorId = wanted;
-    // A role other than field worker turns the flag off in the service (ADR-0134).
+    // A role other than field worker turns the flag off in the service (ADR-0135).
     const canOrder = row.role === "field_worker" && (row.canOrder ?? member.canOrder);
     if (canOrder !== member.canOrder) change.canOrder = canOrder;
     if (Object.keys(change).length === 0) {

@@ -400,7 +400,7 @@ export function adminRoutes(service: DirectoryService, auth: Auth): FastifyPlugi
       {
         preHandler: signedIn,
         schema: {
-          summary: "«Orders» of the project settings (Platform admin, Project admin; ADR-0134)",
+          summary: "«Orders» of the project settings (Platform admin, Project admin; ADR-0135)",
           params: ProjectParams,
           response: { 200: OrderSettingsBody, ...denied },
         },
@@ -418,7 +418,7 @@ export function adminRoutes(service: DirectoryService, auth: Auth): FastifyPlugi
         preHandler: signedIn,
         schema: {
           summary:
-            "Change «Orders» of the project settings; a field left out keeps its value (Platform admin, Project admin; ADR-0134)",
+            "Change «Orders» of the project settings; a field left out keeps its value (Platform admin, Project admin; ADR-0135)",
           description:
             "Phones learn the change from their next pull (`settings.orders`). Orders cannot be on without a VAT rate: 400 `body/vat_rate …`. Turned off, accepted orders stay.",
           params: ProjectParams,

@@ -51,7 +51,7 @@ export interface UserRow {
   /** Lower case; `null` — no supervisor, `undefined` — the file has no such column: kept. */
   supervisorEmail: string | null | undefined;
   /**
-   * «Может создавать заказы» (task O.9, ADR-0134): an empty cell — off; `undefined` — the file has
+   * «Может создавать заказы» (task O.9, ADR-0135): an empty cell — off; `undefined` — the file has
    * no such column: kept (off for a new member).
    */
   canOrder: boolean | undefined;

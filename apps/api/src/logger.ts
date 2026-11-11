@@ -21,6 +21,8 @@ const SECRET_KEYS = [
   "secret_access_key",
   // ADR-0042: the raw key of a phone database (body of `PUT /db-keys/{db_id}`).
   "key",
+  // ADR-0134: the webhook secret of a project (responses of the connector settings).
+  "secret",
 ];
 
 /** Redaction paths (fast-redact syntax): `key`, `*.key`, `*.*.key`, `*.*.*.key`. */

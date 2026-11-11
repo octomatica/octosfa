@@ -1,5 +1,5 @@
 // Task O.9 against a migrated Postgres: «Заказы» of the project settings (RFC-7 «Настройки
-// проекта», ADR-0134) — defaults, a change of some fields, no orders without a VAT rate (O-1), the
+// проекта», ADR-0135) — defaults, a change of some fields, no orders without a VAT rate (O-1), the
 // rate as typed, rights and isolation; and O-1 end to end through the API: a field worker with
 // «Может создавать заказы» gets `settings.orders.enabled` in the pull, one without it does not.
 import { afterAll, beforeAll, describe, expect, test } from "vitest";

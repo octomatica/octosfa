@@ -837,6 +837,109 @@ describe("what only the database decides (ADR-0132 п. 3)", () => {
   });
 });
 
+describe("hand-over to the connector (task O.8, ADR-0132 п. 8, ADR-0134 п. 3)", () => {
+  const ADMIN = SURFACES.admin.prefix;
+  const setConnector = (kind: "none" | "webhook") =>
+    owner(
+      `INSERT INTO order_connector (tenant_id, project_id, kind, webhook_url, secret_key_id,
+                                    secret_nonce, secret_ciphertext, secret_prefix,
+                                    secret_created_at, updated_by)
+       VALUES ($1, $2, $3, 'https://erp.example.com/hook', 'k', $4, $5, 'whsec_x', now(), $6)
+       ON CONFLICT (project_id) DO UPDATE SET kind = EXCLUDED.kind`,
+      [T, P, kind, Buffer.alloc(12), Buffer.alloc(32), USERS.projectAdmin.id],
+    );
+  const transfer = async (orderId: string) =>
+    (
+      await owner<{ status: string | null; attempts: number; due: boolean; seq: string }>(
+        `SELECT transfer_status AS status, transfer_attempts AS attempts,
+                transfer_next_at IS NOT NULL AND transfer_next_at <= now() AS due,
+                change_seq::text AS seq
+           FROM sales_order WHERE id = $1`,
+        [orderId],
+      )
+    )[0];
+  const adminToken = async (email: string) => {
+    const res = await h.app.inject({
+      method: "POST",
+      url: `${ADMIN}/auth/login`,
+      payload: { email, password: PASSWORD },
+    });
+    expect(res.statusCode).toBe(200);
+    return res.json().access_token as string;
+  };
+  const retry = (orderId: string, token: string, project = P) =>
+    h.app.inject({
+      method: "POST",
+      url: `${ADMIN}/projects/${project}/orders/${orderId}/retry-transfer`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+  test("with the webhook an accepted order is pending and due at once; with «Нет» — empty", async () => {
+    await setConnector("webhook");
+    expect((await put(ORDER(80), body())).statusCode).toBe(201);
+    expect(await transfer(ORDER(80))).toMatchObject({ status: "pending", attempts: 0, due: true });
+    // A repeat of the same body changes nothing.
+    expect((await put(ORDER(80), body())).statusCode).toBe(200);
+    await setConnector("none");
+    expect((await put(ORDER(81), body())).statusCode).toBe(201);
+    expect(await transfer(ORDER(81))).toMatchObject({ status: null, due: false });
+  });
+
+  test("«Повторить»: Project admin and the supervisor of the author; the order does not change", async () => {
+    await setConnector("webhook");
+    await owner(
+      `UPDATE sales_order SET transfer_status = 'failed', transfer_error = 'HTTP 500',
+              transfer_attempts = 10, transfer_next_at = NULL WHERE id = $1`,
+      [ORDER(80)],
+    );
+    const before = await transfer(ORDER(80));
+    const content = () =>
+      owner(
+        `SELECT to_jsonb(o) - 'updated_at' - 'transfer_status' - 'transfer_attempts'
+                - 'transfer_error' - 'transferred_at' - 'transfer_next_at' AS row
+           FROM sales_order o WHERE id = $1`,
+        [ORDER(80)],
+      );
+    const was = await content();
+    const pa = await adminToken(USERS.projectAdmin.email);
+    const res = await retry(ORDER(80), pa);
+    expect(res.statusCode, res.body).toBe(202);
+    expect(res.json()).toEqual({ transfer_status: "pending" });
+    const after = await transfer(ORDER(80));
+    expect(after).toMatchObject({ status: "pending", attempts: 0, due: true, seq: before?.seq });
+    expect(await content()).toEqual(was);
+    const [error] = await owner("SELECT transfer_error FROM sales_order WHERE id = $1", [
+      ORDER(80),
+    ]);
+    expect(error).toEqual({ transfer_error: null });
+
+    // The supervisor: only orders of the subtree; outside it the order is not there.
+    const sup = await adminToken(USERS.supervisor.email);
+    expect((await retry(ORDER(80), sup)).statusCode).toBe(404);
+    await owner(
+      "UPDATE project_membership SET supervisor_id = $1 WHERE project_id = $2 AND user_id = $3",
+      [USERS.supervisor.id, P, USERS.fieldWorker.id],
+    );
+    expect((await retry(ORDER(80), sup)).statusCode).toBe(202);
+    await owner(
+      "UPDATE project_membership SET supervisor_id = NULL WHERE project_id = $1 AND user_id = $2",
+      [P, USERS.fieldWorker.id],
+    );
+  });
+
+  test("the observer may not retry; an unknown order or project — 404; «Нет» — 409", async () => {
+    const observer = await adminToken(USERS.observer.email);
+    const pa = await adminToken(USERS.projectAdmin.email);
+    expect((await retry(ORDER(80), observer)).statusCode).toBe(403);
+    expect((await retry(ORDER(99), pa)).statusCode).toBe(404);
+    expect((await retry(ORDER(80), pa, B.project)).statusCode).toBe(404);
+    await setConnector("none");
+    const refused = await retry(ORDER(80), pa);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ code: "connector_not_configured" });
+  });
+});
+
 describe("a deactivated user (RFC-7 «Выход пользователя»)", () => {
   test("the upload-only token still sends an order from the queue", async () => {
     const login = await h.app.inject({

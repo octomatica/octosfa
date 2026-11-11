@@ -20,7 +20,7 @@ export const USER_ROLES: readonly UserRole[] = [
   "project_admin",
 ];
 
-/** «Can create orders» is a flag of a field worker only (RFC-7, ADR-0127 п. 3, ADR-0134). */
+/** «Can create orders» is a flag of a field worker only (RFC-7, ADR-0127 п. 3, ADR-0135). */
 export const canTakeOrders = (role: UserRole) => role === "field_worker";
 
 /** Only a field worker or a supervisor reports to a supervisor (ADR-0051 п. 5). */

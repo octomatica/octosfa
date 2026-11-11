@@ -91,6 +91,8 @@ describe("migrations on an empty database (S0-D1)", { timeout: MIGRATIONS_TIMEOU
         "warehouse",
         // API key of a project (task O.5, ADR-0133).
         "project_api_key",
+        // Connector of the orders of a project (task O.8, ADR-0134).
+        "order_connector",
       ].sort((x, y) => x.localeCompare(y)),
     );
     for (const t of tables) {
@@ -167,7 +169,8 @@ describe("schema owner (ADR-0007)", () => {
     } finally {
       await container.stop();
     }
-  });
+    // Its own container: starting and stopping it takes most of the time on a busy runner.
+  }, 120_000);
 });
 
 describe("scramSha256Verifier", () => {

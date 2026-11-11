@@ -2,10 +2,12 @@
 // files and the lists of the admin (ADR-0130). Task O.5: the API key of a project and the batches
 // of its connector under `/api/connector/v1` (ADR-0133). Task O.6: the order streams of the mobile
 // pull (`syncOrders`, ADR-0131). Task O.7: accepting an order from the phone, `PUT /orders/{uuid}`
-// (ADR-0132). Task O.9: «Заказы» of the project settings, `…/order-settings` (ADR-0134).
+// (ADR-0132). Task O.8: the connector of orders, its webhook secret and «Повторить передачу»
+// (ADR-0134); the hand-over itself is the worker's. Task O.9: «Заказы» of the project settings,
+// `…/order-settings` (ADR-0135).
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
-import type { AppDatabase } from "@sfa/db";
+import type { AppDatabase, ConnectorSecretKeys } from "@sfa/db";
 import type { FastifyRequest } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { ApiKeyActor } from "../access-log/index.ts";
@@ -13,11 +15,13 @@ import type { Auth, CurrentUser } from "../auth/index.ts";
 import type { OrderCatalog, VisitOutlets } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
 import type { SyncPlans } from "../plans/index.ts";
-import type { AdminProjectScope, ProjectSettings } from "../projects/index.ts";
+import type { AdminProjectScope, OrgStructure, ProjectSettings } from "../projects/index.ts";
 import { OrderAcceptService } from "./accept-service.ts";
 import { CONNECTOR_LIMITS, ConnectorAuth, type ConnectorLimits } from "./connector.ts";
 import { connectorRoutes } from "./connector-routes.ts";
 import { mobileRoutes } from "./mobile-routes.ts";
+import { OrderConnectorService } from "./order-connector.ts";
+import { orderConnectorRoutes } from "./order-connector-routes.ts";
 import { adminRoutes } from "./routes.ts";
 import { DirectoryService } from "./service.ts";
 
@@ -67,12 +71,19 @@ export interface OrdersOptions {
   plans: Pick<SyncPlans, "windowStart" | "outletIds">;
   /** Currency of the current configuration (`configDocuments` of `config`). */
   configs: Pick<ConfigDocuments, "currentCurrency">;
+  /** Subtree of a supervisor for «Повторить передачу» (`orgStructure` of `projects`). */
+  org: Pick<OrgStructure, "subtree">;
+  /** `CONNECTOR_SECRET_KEY` (ADR-0134 п. 2); undefined — webhook secrets cannot be issued (503). */
+  connectorKeys?: ConnectorSecretKeys | undefined;
   /** Clock of «today» of the project (tests move it). */
   now?: (() => Date) | undefined;
 }
 
 export interface Orders {
-  /** `/projects/{projectId}/order-directories…`, `…/api-key` and `…/order-settings` under the admin prefix. */
+  /**
+   * `/projects/{projectId}/order-directories…`, `…/api-key`, `…/order-settings`,
+   * `…/order-connector…` and `…/orders/{orderId}/retry-transfer` under the admin prefix.
+   */
   adminRoutes: FastifyPluginAsyncZod;
   /** `PUT /projects/{projectId}/orders/{uuid}` under the mobile prefix. */
   mobileRoutes: FastifyPluginAsyncZod;
@@ -102,8 +113,19 @@ export function createOrders(options: OrdersOptions): Orders {
     limits: options.connectorLimits ?? CONNECTOR_LIMITS,
     actAsApiKey: (request, key) => options.accessLog.actAsApiKey(request, key),
   });
+  const connectorSettings = new OrderConnectorService({
+    appDb: options.appDb,
+    adminScope: options.adminScope,
+    org: options.org,
+    keys: options.connectorKeys,
+  });
+  const admin = adminRoutes(service, options.auth);
+  const connectorAdmin = orderConnectorRoutes(connectorSettings, options.auth);
   return {
-    adminRoutes: adminRoutes(service, options.auth),
+    adminRoutes: async (app, opts) => {
+      await admin(app, opts);
+      await connectorAdmin(app, opts);
+    },
     mobileRoutes: mobileRoutes(accept, options.auth),
     connectorRoutes: connectorRoutes(service, connector),
   };

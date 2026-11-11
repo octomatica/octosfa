@@ -495,7 +495,7 @@ export async function hasCancelReason(
 }
 
 /**
- * «Заказы» of the project settings in the admin (task O.9, RFC-7 «Настройки проекта», ADR-0134):
+ * «Заказы» of the project settings in the admin (task O.9, RFC-7 «Настройки проекта», ADR-0135):
  * the switch, the five switches of the spec and the VAT rate; `undefined` — no such project in the
  * context.
  */

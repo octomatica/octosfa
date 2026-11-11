@@ -21,7 +21,7 @@ export interface MemberRow {
   name: string;
   role: MembershipRole;
   supervisorId: string | null;
-  /** «Может создавать заказы» (RFC-7, ADR-0127 п. 3); only a field worker has it (ADR-0134). */
+  /** «Может создавать заказы» (RFC-7, ADR-0127 п. 3); only a field worker has it (ADR-0135). */
   canOrder: boolean;
   deactivatedAt: Date | null;
   /** When the user joined the project. */

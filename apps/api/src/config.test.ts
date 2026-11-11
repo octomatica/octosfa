@@ -27,6 +27,7 @@ describe("loadConfig", () => {
       databaseUrlPlatform: valid.DATABASE_URL_PLATFORM,
       jwtSecret: valid.JWT_SECRET,
       dbKeySecret: undefined,
+      connectorSecretKey: undefined,
       adminOrigin: undefined,
       loginLimits: { perEmail: 5, perIp: 20, windowSeconds: 900 },
       refreshRetryWindowSeconds: 86_400,
@@ -186,6 +187,17 @@ describe("loadConfig", () => {
         "DB_KEY_SECRET must be 32 bytes in base64 (openssl rand -base64 32)",
       ]);
     }
+  });
+
+  test("CONNECTOR_SECRET_KEY (ADR-0134): 32 bytes in base64, anything else rejected without its value", () => {
+    const key = Buffer.alloc(32, 9);
+    expect(
+      loadConfig({ ...valid, CONNECTOR_SECRET_KEY: key.toString("base64") }).connectorSecretKey,
+    ).toEqual(key);
+    expect(loadConfig({ ...valid, CONNECTOR_SECRET_KEY: "" }).connectorSecretKey).toBeUndefined();
+    expect(problemsOf({ ...valid, CONNECTOR_SECRET_KEY: SECRET })).toEqual([
+      "CONNECTOR_SECRET_KEY must be 32 bytes in base64 (openssl rand -base64 32)",
+    ]);
   });
 
   test("a DSN that is not a URL is rejected without its value", () => {

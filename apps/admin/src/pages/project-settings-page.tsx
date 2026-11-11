@@ -31,7 +31,7 @@ export function editWindowText(hours: number): string {
  * п. 8, ADR-0036 п. 7), its cancellation reasons, the questions of its reports (task 5.7) and the
  * photo retention (task 7.4, ADR-0086), the messenger (task M.9, ADR-0111) and the location log
  * (task L.6, ADR-0124 п. 9) and the field orders with the API key of the connector (task O.9,
- * ADR-0134).
+ * ADR-0135).
  * Device settings reach the phones with the next sync, no new config version needed.
  */
 export function ProjectSettingsPage() {

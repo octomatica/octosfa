@@ -320,6 +320,14 @@ export const ru: Messages = {
     settingsForbidden: "Настройками заказов управляют только Platform admin и Project admin",
     vatRateRequired: "Укажите ставку НДС, прежде чем включать заказы",
     notVatRate: "Ставка НДС: число от 0 до 100 (не включая), не больше 2 знаков после запятой",
+    connectorForbidden: "Коннектор заказов настраивают только Platform admin и Project admin",
+    connectorKeyMissing:
+      "На сервере не настроены секреты вебхука (CONNECTOR_SECRET_KEY): обратитесь к оператору",
+    webhookUrlRequired: "Коннектору «Вебхук» нужен адрес https://",
+    webhookUrlInvalid: "Адрес https:// не длиннее 2000 символов",
+    retryForbidden:
+      "Повторить передачу заказа могут только Platform admin, Project admin и супервайзер",
+    connectorNotConfigured: "Коннектор проекта — «Нет»: заказ некуда передать",
     apiKeyForbidden: "Ключом API проекта управляют только Platform admin и Project admin",
     apiKeyNotFound: "У проекта нет ключа API",
     connectorUnauthorized: "Нужен действующий ключ API проекта",

@@ -728,6 +728,27 @@ export const en = {
     connectorNone: "None",
     connectorNoneHelp:
       "Orders stay in the admin; nothing is sent to the client's accounting system.",
+    connectorWebhook: "Webhook",
+    connectorWebhookHelp:
+      "Each accepted order is sent to the address of the client's accounting system, signed with the webhook secret; failed sends are retried for 24 hours.",
+    webhookUrl: "Webhook address",
+    webhookUrlHelp: "An https:// address of the client's system, without a login in it.",
+    webhookUrlRequired: "Enter the https:// address of the webhook",
+    webhookUrlInvalid: "An https:// address without a login, at most 2000 characters",
+    connectorSaved: "Saved",
+    secretsUnavailable:
+      "Webhook secrets are not set up on this server (CONNECTOR_SECRET_KEY): ask the operator. «None» still works.",
+    webhookSecret: "Webhook secret",
+    webhookSecretHelp:
+      "Signs every request of the webhook (HMAC-SHA256). The client's system checks the signature with it.",
+    secretStarts: "Secret",
+    noSecret: "No secret yet: it is issued when the webhook is saved.",
+    replaceSecret: "Replace secret",
+    replaceSecretConfirm:
+      "A new secret is issued and the current one stops signing at once: the client's system needs the new secret.",
+    newSecret: "New webhook secret",
+    secretShownOnce:
+      "The secret is shown only now: the server keeps it encrypted. Copy it to the client's system. If it is lost, replace the secret.",
     apiKey: "API key",
     apiKeyHelp:
       "The client's accounting system loads the directories of orders with this key instead of files. Give it only to the connector; the key works for this project alone.",

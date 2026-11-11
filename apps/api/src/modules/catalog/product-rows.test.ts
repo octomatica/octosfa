@@ -225,7 +225,7 @@ describe("canonicalDecimal", () => {
   });
 });
 
-describe("VAT_RATE: one rule for the SKU file and the rate of the project (ADR-0134 п. 1)", () => {
+describe("VAT_RATE: one rule for the SKU file and the rate of the project (ADR-0135 п. 1)", () => {
   test.each(["0", "0.5", "7,5", "22", "99.99", "00"])("%s is a rate", (rate) => {
     expect(VAT_RATE.test(rate)).toBe(true);
   });

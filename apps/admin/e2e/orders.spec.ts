@@ -1,5 +1,5 @@
 // Task O.9 (docs/scenarios/orders.md, O-1, RFC-7 «Настройки проекта», «Справочники: загрузка»,
-// ADR-0134): «Orders» end to end. A client «Ord» of its own is set up through the admin API as
+// ADR-0135): «Orders» end to end. A client «Ord» of its own is set up through the admin API as
 // Platform admin: a project with a Project admin and a field worker. The Project admin cannot turn
 // orders on without the VAT rate, turns them on with it and gives the field worker «Can create
 // orders» on the card: only then does the phone's pull carry `settings.orders.enabled`. Then a price
@@ -99,6 +99,24 @@ test("orders are turned on with the VAT rate and «Can create orders»; a price 
   await expect(form.getByText("Saved")).toBeVisible();
   // Orders are on, but the field worker has no «Can create orders» yet.
   expect(await phoneOrders(ord)).toBe(false);
+
+  // The connector: «Webhook» with its address; the secret is shown once (O.8, ADR-0134).
+  const connector = page.getByRole("form", { name: "Connector" });
+  await connector.getByRole("radio", { name: /Webhook/ }).check();
+  await connector.getByLabel("Webhook address").fill("https://erp.example.com/orders");
+  await connector.getByRole("button", { name: "Save" }).click();
+  const shown = page.getByRole("status", { name: "New webhook secret" });
+  const secret = await shown.getByLabel("Webhook secret").inputValue();
+  expect(secret).toMatch(/^whsec_/);
+  await shown.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByText(`${secret.slice(0, 12)}…`)).toBeVisible();
+  const { access_token: token } = await adminLogin(PA, ord.passwords[PA] ?? "");
+  expect(
+    await call<{ connector: string; webhook_url: string }>(
+      `${ADMIN_API}/projects/${ord.project}/order-connector`,
+      { token },
+    ),
+  ).toMatchObject({ connector: "webhook", webhook_url: "https://erp.example.com/orders" });
 
   await page.goto(`/projects/${ord.project}/users/${ord.field}`);
   const card = page.getByRole("form", { name: "User" });

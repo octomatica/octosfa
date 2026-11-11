@@ -382,3 +382,93 @@ export async function allMarts(url: string, w: World) {
     ),
   };
 }
+
+/** Directories of an order (ADR-0128): a price list, a warehouse, a counterparty, a contract. */
+export interface OrderWorld {
+  priceList: string;
+  warehouse: string;
+  counterparty: string;
+  contract: string;
+}
+
+export async function addOrderDirectories(url: string, w: World): Promise<OrderWorld> {
+  const d: OrderWorld = {
+    priceList: randomUUID(),
+    warehouse: randomUUID(),
+    counterparty: randomUUID(),
+    contract: randomUUID(),
+  };
+  const base = [w.tenant, w.project];
+  await query(
+    url,
+    `INSERT INTO price_list (id, tenant_id, project_id, external_code, name)
+     VALUES ($1, $2, $3, 'PL1', 'Base')`,
+    [d.priceList, ...base],
+  );
+  await query(
+    url,
+    `INSERT INTO warehouse (id, tenant_id, project_id, external_code, name)
+     VALUES ($1, $2, $3, 'W1', 'Main')`,
+    [d.warehouse, ...base],
+  );
+  await query(
+    url,
+    `INSERT INTO counterparty (id, tenant_id, project_id, external_code, name)
+     VALUES ($1, $2, $3, 'K1', 'Shop Ltd')`,
+    [d.counterparty, ...base],
+  );
+  await query(
+    url,
+    `INSERT INTO contract (id, tenant_id, project_id, external_code, name, outlet_id,
+                           counterparty_id, price_list_id, warehouse_id)
+     VALUES ($1, $2, $3, 'C1', 'Contract 1', $4, $5, $6, $7)`,
+    [d.contract, ...base, w.outlet, d.counterparty, d.priceList, d.warehouse],
+  );
+  return d;
+}
+
+/** An accepted order of the worker with one line, as `PUT /orders/{uuid}` of the API writes it. */
+export async function addOrder(
+  url: string,
+  w: World,
+  d: OrderWorld,
+  number: number,
+  transfer: { status: "pending" | null; nextAt: string | null } = {
+    status: "pending",
+    nextAt: "2026-11-11T08:00:00Z",
+  },
+): Promise<string> {
+  const id = randomUUID();
+  await query(
+    url,
+    `INSERT INTO sales_order (id, tenant_id, project_id, number, user_id, outlet_id, contract_id,
+                              warehouse_id, price_list_id, delivery_date, currency, line_count,
+                              total_quantity, total_sum, total_vat, total_weight_kg,
+                              device_total_sum, content_hash, created_on_device_at, accepted_at,
+                              transfer_status, transfer_next_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, '2026-11-12', 'EUR', 1, 3, 300, 54.1, 1.5, 300,
+             'hash', '2026-11-11T07:00:00Z', '2026-11-11T07:30:00Z', $10, $11)`,
+    [
+      id,
+      w.tenant,
+      w.project,
+      number,
+      w.worker,
+      w.outlet,
+      d.contract,
+      d.warehouse,
+      d.priceList,
+      transfer.status,
+      transfer.nextAt,
+    ],
+  );
+  await query(
+    url,
+    `INSERT INTO sales_order_line (tenant_id, project_id, order_id, position, product_id, quantity,
+                                   price_list_id, unit_price, discounted_unit_price, line_sum,
+                                   vat_rate, vat, weight_kg)
+     VALUES ($1, $2, $3, 0, $4, 3, $5, 100, 100, 300, 22, 54.1, 1.5)`,
+    [w.tenant, w.project, id, w.products[0], d.priceList],
+  );
+  return id;
+}

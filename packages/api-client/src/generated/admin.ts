@@ -7309,7 +7309,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** «Orders» of the project settings (Platform admin, Project admin; ADR-0134) */
+        /** «Orders» of the project settings (Platform admin, Project admin; ADR-0135) */
         get: {
             parameters: {
                 query?: never;
@@ -7368,7 +7368,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change «Orders» of the project settings; a field left out keeps its value (Platform admin, Project admin; ADR-0134)
+         * Change «Orders» of the project settings; a field left out keeps its value (Platform admin, Project admin; ADR-0135)
          * @description Phones learn the change from their next pull (`settings.orders`). Orders cannot be on without a VAT rate: 400 `body/vat_rate …`. Turned off, accepted orders stay.
          */
         patch: {
@@ -8483,6 +8483,303 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/order-connector": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The connector of the orders of a project and its webhook, without the secret (Platform admin, Project admin; ADR-0134) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrderConnectorSettings"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /** Set the connector of the orders of a project; the first webhook gets its secret in this response only (ADR-0134) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetOrderConnectorInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrderConnectorUpdated"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/order-connector/webhook-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue a new webhook secret of a project; the old one stops signing. The secret is in this response only (ADR-0134) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IssuedWebhookSecret"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/orders/{orderId}/retry-transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Повторить передачу»: send the order to the connector again, a new series of attempts; the order does not change (Platform admin, Project admin, supervisor of the author; ADR-0134) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                    orderId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrderTransferRetried"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrderTransferRetryRefused"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/access-log": {
         parameters: {
             query?: never;
@@ -9417,6 +9714,12 @@ export interface components {
             enabled?: boolean;
             /** @description Days a point is kept after its measurement */
             retention_days?: number;
+        };
+        /** @description The first switch to the webhook generates the signing secret and returns it once in `secret` (ADR-0134). */
+        SetOrderConnectorInput: {
+            /** @enum {string} */
+            connector: "none" | "webhook";
+            webhook_url?: string | null;
         };
         /** @description Columns by directory (the header row; case and spaces ignored; * — required; other columns are ignored): product-groups: external_code*, name*, parent_code, sort_index, active; product-group-members: group_code*, product_code*, active; price-lists: external_code*, name*, active; prices: price_list_code*, product_code*, price*; warehouses: external_code*, name*, active; stock: warehouse_code*, product_code*, quantity*; counterparties: external_code*, name*, active; contracts: external_code*, name*, outlet_code*, counterparty_code*, price_list_code*, warehouse_code, active; contract-price-rules: contract_code*, product_code, group_code, price_list_code*, active; promos: external_code*, name*, starts_on*, ends_on*, active; promo-outlets: promo_code*, outlet_code*, active; closed-days: outlet_code*, date*, active. Prices and stock are full by price list or warehouse: pairs of a price list or warehouse in the file that are missing from it are deactivated. The other directories are upserted by key; a missing column keeps the stored value, an empty active cell too (ADR-0130). */
         ImportOrderDirectoryRequestInput: {
@@ -10435,6 +10738,43 @@ export interface components {
             enabled: boolean;
             /** @description Days a point is kept after its measurement */
             retention_days: number;
+        };
+        WebhookSecretInfo: {
+            prefix: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        OrderConnectorSettings: {
+            /** @enum {string} */
+            connector: "none" | "webhook";
+            webhook_url: string | null;
+            webhook_secret: components["schemas"]["WebhookSecretInfo"] | null;
+            secrets_available: boolean;
+        };
+        OrderConnectorUpdated: {
+            /** @enum {string} */
+            connector: "none" | "webhook";
+            webhook_url: string | null;
+            webhook_secret: components["schemas"]["WebhookSecretInfo"] | null;
+            secrets_available: boolean;
+            secret: string | null;
+        };
+        IssuedWebhookSecret: {
+            prefix: string;
+            /** Format: date-time */
+            created_at: string;
+            secret: string;
+        };
+        OrderTransferRetryRefused: {
+            statusCode: number;
+            error: string;
+            message: string;
+            /** @enum {string} */
+            code: "connector_not_configured";
+        };
+        OrderTransferRetried: {
+            /** @enum {string} */
+            transfer_status: "pending";
         };
         ProjectApiKey: {
             prefix: string;

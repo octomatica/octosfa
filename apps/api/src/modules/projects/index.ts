@@ -248,7 +248,7 @@ export interface ProjectSettings {
     projectId: string,
     userId: string,
   ): Promise<OrderAcceptSettings | undefined>;
-  /** «Заказы» of the project settings in the admin (`orders`, task O.9, ADR-0134). */
+  /** «Заказы» of the project settings in the admin (`orders`, task O.9, ADR-0135). */
   orders(tx: AppTransaction, projectId: string): Promise<OrderSettings | undefined>;
   /** Changes them under the row lock; on without a VAT rate — `vat_rate_required`. */
   setOrders(

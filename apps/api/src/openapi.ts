@@ -175,6 +175,7 @@ export function offlineModules() {
       plans: syncPlans,
       configs: configDocuments,
       accessLog,
+      org: orgStructure,
     }),
     // Mobile responses tell `MIN_APP_VERSION` alone: the table cannot be read here.
     releases: createReleases({

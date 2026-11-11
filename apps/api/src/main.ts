@@ -37,6 +37,11 @@ export async function start(
   if (!config.dbKeySecret) {
     logger.warn("DB_KEY_SECRET is not set: database key copy routes answer 503");
   }
+  if (!config.connectorSecretKey) {
+    logger.warn(
+      "CONNECTOR_SECRET_KEY is not set: webhook secrets of orders cannot be issued (503)",
+    );
+  }
   if (!config.assistant.apiKey)
     logger.info("ANTHROPIC_API_KEY is not set: the help assistant is off");
   const app = await buildApp(

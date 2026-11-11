@@ -1,4 +1,4 @@
-// «Orders» of the project settings (task O.9, RFC-7 «Настройки проекта», ADR-0134, scenario O-1):
+// «Orders» of the project settings (task O.9, RFC-7 «Настройки проекта», ADR-0135, scenario O-1):
 // the switch with the VAT rate, the switches of the order form, the connector and the API key shown
 // once — on a fake API.
 import { QueryClient } from "@tanstack/react-query";
@@ -32,10 +32,26 @@ const PROJECT = {
 const ORDERS = `${API}/projects/${IDS.project}/order-settings`;
 const KEY = `${API}/projects/${IDS.project}/api-key`;
 const NEW_KEY = `sfa_${"A".repeat(43)}`;
+const CONNECTOR = `${API}/projects/${IDS.project}/order-connector`;
+const SECRET = `whsec_${"B".repeat(43)}`;
+const SECRET_2 = `whsec_${"C".repeat(43)}`;
 
 type Key = { prefix: string; created_at: string; last_used_at: string | null };
 
-function server(key: Key | null = null) {
+type Connector = {
+  connector: "none" | "webhook";
+  webhook_url: string | null;
+  webhook_secret: { prefix: string; created_at: string } | null;
+  secrets_available: boolean;
+};
+const NONE: Connector = {
+  connector: "none",
+  webhook_url: null,
+  webhook_secret: null,
+  secrets_available: true,
+};
+
+function server(key: Key | null = null, connector: Connector = NONE) {
   let orders = {
     enabled: false,
     allow_price_list_edit: false,
@@ -46,7 +62,36 @@ function server(key: Key | null = null) {
     vat_rate: null as string | null,
   };
   let live = key;
+  let conn = connector;
   return new FakeServer()
+    .on(`GET ${CONNECTOR}`, () => json(200, conn))
+    .on(`PUT ${CONNECTOR}`, async (request) => {
+      const body = (await request.clone().json()) as {
+        connector: "none" | "webhook";
+        webhook_url?: string;
+      };
+      if (body.connector === "webhook" && !conn.secrets_available && !conn.webhook_secret) {
+        return refused(503, "Webhook secrets are not configured on this server");
+      }
+      const first = body.connector === "webhook" && !conn.webhook_secret;
+      conn = {
+        ...conn,
+        connector: body.connector,
+        webhook_url: body.webhook_url ?? conn.webhook_url,
+        webhook_secret: first
+          ? { prefix: "whsec_BBBBBB", created_at: "2026-11-11T10:00:00.000Z" }
+          : conn.webhook_secret,
+      };
+      return json(200, { ...conn, secret: first ? SECRET : null });
+    })
+    .on(`POST ${CONNECTOR}/webhook-secret`, () => {
+      if (!conn.secrets_available) return refused(503, "Webhook secrets are not configured");
+      conn = {
+        ...conn,
+        webhook_secret: { prefix: "whsec_CCCCCC", created_at: "2026-11-11T11:00:00.000Z" },
+      };
+      return json(201, { ...conn.webhook_secret, secret: SECRET_2 });
+    })
     .on(`GET ${API}/projects/${IDS.project}`, () => json(200, PROJECT))
     .on(`GET ${API}/tenants/${IDS.tenant}/projects`, () => json(200, [PROJECT]))
     .on(`GET ${API}/projects/${IDS.project}/settings`, () =>
@@ -150,12 +195,142 @@ describe("order settings (O-1)", () => {
     await userEvent.type(within(form).getByLabelText("VAT rate"), "0");
     expect(within(form).queryByText("The rate is not accepted")).toBeNull();
   });
+});
 
-  test("the connector is «None»", async () => {
-    await open(server());
-    await screen.findByRole("form", { name: "Orders" });
-    const connector = screen.getByRole("region", { name: "Connector" });
-    expect(within(connector).getByText("None")).toBeTruthy();
+const connectorPuts = (fake: FakeServer) =>
+  Promise.all(
+    fake.requests
+      .filter((r) => r.method === "PUT" && new URL(r.url).pathname === CONNECTOR)
+      .map((r) => r.clone().json()),
+  );
+
+describe("connector (task O.8, ADR-0134)", () => {
+  test("«None» by default; «Webhook» needs an https:// address; the first save shows the secret once", async () => {
+    const fake = server();
+    await open(fake);
+    const form = await screen.findByRole("form", { name: "Connector" });
+    const none = within(form).getByRole("radio", { name: /None/ }) as HTMLInputElement;
+    expect(none.checked).toBe(true);
+    const save = within(form).getByRole("button", { name: "Save" });
+    expect(save.hasAttribute("disabled")).toBe(true);
+
+    await userEvent.click(within(form).getByRole("radio", { name: /Webhook/ }));
+    await userEvent.click(save);
+    expect(within(form).getByText("Enter the https:// address of the webhook")).toBeTruthy();
+    const url = within(form).getByLabelText("Webhook address");
+    await userEvent.type(url, "http://erp.example.com");
+    expect(
+      within(form).getByText("An https:// address without a login, at most 2000 characters"),
+    ).toBeTruthy();
+    await userEvent.clear(url);
+    await userEvent.type(url, "https://erp.example.com/orders");
+    expect(await connectorPuts(fake)).toEqual([]);
+    await userEvent.click(save);
+
+    const shown = await screen.findByRole("status", { name: "New webhook secret" });
+    expect((within(shown).getByLabelText("Webhook secret") as HTMLInputElement).value).toBe(SECRET);
+    expect(within(shown).getByText(/shown only now/)).toBeTruthy();
+    const leave = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leave);
+    expect(leave.defaultPrevented).toBe(true);
+    expect(await connectorPuts(fake)).toEqual([
+      { connector: "webhook", webhook_url: "https://erp.example.com/orders" },
+    ]);
+    expect(within(form).getByText("Saved")).toBeTruthy();
+
+    await userEvent.click(within(shown).getByRole("button", { name: "Done" }));
+    expect(screen.queryByDisplayValue(SECRET)).toBeNull();
+    expect(screen.getByText("whsec_BBBBBB…")).toBeTruthy();
+  });
+
+  test("replace the secret asks first; back to «None» keeps the address", async () => {
+    const fake = server(null, {
+      connector: "webhook",
+      webhook_url: "https://erp.example.com/orders",
+      webhook_secret: { prefix: "whsec_BBBBBB", created_at: "2026-11-11T10:00:00.000Z" },
+      secrets_available: true,
+    });
+    await open(fake);
+    expect(await screen.findByText("whsec_BBBBBB…")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Replace secret" }));
+    expect(screen.getByText(/the current one stops signing at once/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Yes, replace secret" }));
+    const shown = await screen.findByRole("status", { name: "New webhook secret" });
+    expect((within(shown).getByLabelText("Webhook secret") as HTMLInputElement).value).toBe(
+      SECRET_2,
+    );
+    await userEvent.click(within(shown).getByRole("button", { name: "Done" }));
+    expect(screen.getByText("whsec_CCCCCC…")).toBeTruthy();
+
+    const form = screen.getByRole("form", { name: "Connector" });
+    await userEvent.click(within(form).getByRole("radio", { name: /None/ }));
+    expect(within(form).queryByLabelText("Webhook address")).toBeNull();
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect(await connectorPuts(fake)).toEqual([{ connector: "none" }]));
+    expect(await screen.findByText("Saved")).toBeTruthy();
+    expect(screen.queryByText("Webhook secret")).toBeNull();
+  });
+
+  test("a server without secrets: a warning, 503 in plain words, no «Replace secret»", async () => {
+    await open(server(null, { ...NONE, secrets_available: false }));
+    const form = await screen.findByRole("form", { name: "Connector" });
+    await userEvent.click(within(form).getByRole("radio", { name: /Webhook/ }));
+    const warning = /Webhook secrets are not set up on this server/;
+    expect(within(form).getByText(warning)).toBeTruthy();
+    await userEvent.type(within(form).getByLabelText("Webhook address"), "https://erp.example.com");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect((await within(form).findByRole("alert")).textContent).toMatch(warning);
+    // An edit takes the refusal away.
+    await userEvent.type(within(form).getByLabelText("Webhook address"), "/x");
+    expect(within(form).queryByRole("alert")).toBeNull();
+  });
+
+  test("a saved webhook on a server without secrets cannot replace it; a refusal of the address is at the field", async () => {
+    const fake = server(null, {
+      connector: "webhook",
+      webhook_url: "https://erp.example.com/orders",
+      webhook_secret: null,
+      secrets_available: false,
+    });
+    fake.on(`PUT ${CONNECTOR}`, () => refused(400, "body/webhook_url The address is refused"));
+    await open(fake);
+    expect(await screen.findByText(/No secret yet/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Replace secret" }).hasAttribute("disabled")).toBe(
+      true,
+    );
+    const form = screen.getByRole("form", { name: "Connector" });
+    const url = within(form).getByLabelText("Webhook address");
+    await userEvent.clear(url);
+    await userEvent.type(url, "https://erp.example.com/v2");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(await within(form).findByText("The address is refused")).toBeTruthy();
+    expect(within(form).queryByRole("alert")).toBeNull();
+  });
+
+  test("the secret cannot be replaced: the refusal in plain words", async () => {
+    const fake = server(null, {
+      connector: "webhook",
+      webhook_url: "https://erp.example.com/orders",
+      webhook_secret: { prefix: "whsec_BBBBBB", created_at: "2026-11-11T10:00:00.000Z" },
+      secrets_available: true,
+    });
+    fake.on(`POST ${CONNECTOR}/webhook-secret`, () => refused(503, "no key"));
+    await open(fake);
+    await userEvent.click(await screen.findByRole("button", { name: "Replace secret" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, replace secret" }));
+    const region = screen.getByRole("region", { name: "Connector" });
+    expect((await within(region).findByRole("alert")).textContent).toMatch(
+      /Webhook secrets are not set up on this server/,
+    );
+  });
+
+  test("the connector cannot be read: the error, the rest of «Orders» works", async () => {
+    const fake = server();
+    fake.on(`GET ${CONNECTOR}`, () => refused(403, "Forbidden"));
+    await open(fake);
+    const region = await screen.findByRole("region", { name: "Connector" });
+    expect((await within(region).findByRole("alert")).textContent).toContain("Forbidden");
+    expect(screen.getByRole("form", { name: "Orders" })).toBeTruthy();
   });
 });
 

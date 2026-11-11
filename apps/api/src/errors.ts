@@ -142,6 +142,8 @@ const TOKEN = /\beyJ[\w-]+\.[\w-]+\.[\w-]+|\bBearer\s+[\w.~+/-]+=*/g;
  */
 /** The API key of a project (ADR-0133 п. 1): `sfa_` and 43 base64url characters. */
 const API_KEY = /\bsfa_[\w-]{43}(?![\w-])/g;
+/** The webhook secret of a project (ADR-0134 п. 2): `whsec_` and 43 base64url characters. */
+const WEBHOOK_SECRET = /\bwhsec_[\w-]{43}(?![\w-])/g;
 const REFRESH_TOKEN = /(?<![\w-])(?=[\w-]*[A-Z])(?=[\w-]*[a-z])[\w-]{43}(?![\w-])/g;
 /**
  * The parameters Drizzle appends to a failed query (`DrizzleQueryError`: "Failed query: …\nparams:
@@ -158,6 +160,7 @@ export function scrubText(text: string): string {
     .replace(QUERY_PARAMS, `$1${FILTERED}`)
     .replace(TOKEN, FILTERED)
     .replace(API_KEY, FILTERED)
+    .replace(WEBHOOK_SECRET, FILTERED)
     .replace(REFRESH_TOKEN, FILTERED)
     .replace(EMAIL, FILTERED);
 }

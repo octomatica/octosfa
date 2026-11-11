@@ -1,4 +1,4 @@
-// Server state of «Orders» in the admin (task O.9, RFC-7 «Админка», ADR-0134): the order settings
+// Server state of «Orders» in the admin (task O.9, RFC-7 «Админка», ADR-0135): the order settings
 // of the project, its API key and the directories of orders — lists and imports (ADR-0130).
 import type { components } from "@sfa/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,6 +9,7 @@ import type { OrderDirectory } from "@/lib/orders";
 export const orderKeys = {
   settings: (projectId: string) => ["projects", projectId, "order-settings"] as const,
   apiKey: (projectId: string) => ["projects", projectId, "api-key"] as const,
+  connector: (projectId: string) => ["projects", projectId, "order-connector"] as const,
   directories: (projectId: string) => ["projects", projectId, "order-directories"] as const,
   list: (projectId: string, name: string, params: object = {}) =>
     ["projects", projectId, "order-directories", name, params] as const,
@@ -90,6 +91,61 @@ export function useRevokeApiKey(projectId: string) {
       if (!res.response.ok && res.response.status !== 404) unwrap(res);
     },
     onSuccess: () => queryClient.setQueryData(orderKeys.apiKey(projectId), { api_key: null }),
+  });
+}
+
+export type OrderConnector = components["schemas"]["OrderConnectorSettings"];
+export type SetOrderConnector = components["schemas"]["SetOrderConnectorInput"];
+
+/** The connector of the orders of the project (task O.8, ADR-0134): without the secret. */
+export function useOrderConnector(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: orderKeys.connector(projectId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/order-connector", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
+/**
+ * Sets the connector. The first switch to the webhook answers its secret once: the caller shows it,
+ * the cache gets the settings without it.
+ */
+export function useSetOrderConnector(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: SetOrderConnector) =>
+      unwrap(
+        await client.PUT("/api/admin/v1/projects/{projectId}/order-connector", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: ({ secret: _, ...settings }) =>
+      queryClient.setQueryData(orderKeys.connector(projectId), settings),
+  });
+}
+
+/** A new webhook secret (the old one stops signing): in the answer only, the cache gets its prefix. */
+export function useIssueWebhookSecret(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/order-connector/webhook-secret", {
+          params: { path: { projectId } },
+        }),
+      ),
+    onSuccess: ({ secret: _, ...info }) =>
+      queryClient.setQueryData<OrderConnector>(orderKeys.connector(projectId), (old) =>
+        old ? { ...old, webhook_secret: info } : old,
+      ),
   });
 }
 

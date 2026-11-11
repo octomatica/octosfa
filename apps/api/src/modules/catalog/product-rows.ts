@@ -55,7 +55,7 @@ export interface ProductRows {
 const WEIGHT = /^(\d{1,9})(?:[.,](\d{1,3}))?$/;
 /**
  * A VAT rate as typed, `numeric(5,2)` from 0 to below 100: up to 2 whole digits and 2 decimals, a
- * point or a comma. One rule for the SKU file and the rate of the project (`orders`, ADR-0134 п. 1).
+ * point or a comma. One rule for the SKU file and the rate of the project (`orders`, ADR-0135 п. 1).
  */
 export const VAT_RATE = /^(\d{1,2})(?:[.,](\d{1,2}))?$/;
 

@@ -853,6 +853,23 @@ components:
           maximum: 365
           description: Days a point is kept after its measurement
       additionalProperties: false
+    SetOrderConnectorInput:
+      type: object
+      properties:
+        connector:
+          type: string
+          enum:
+            - none
+            - webhook
+        webhook_url:
+          nullable: true
+          type: string
+          maxLength: 2000
+      required:
+        - connector
+      additionalProperties: false
+      description: The first switch to the webhook generates the signing secret and
+        returns it once in `secret` (ADR-0134).
     ImportOrderDirectoryRequestInput:
       type: object
       properties:
@@ -4058,6 +4075,116 @@ components:
       required:
         - enabled
         - retention_days
+      additionalProperties: false
+    WebhookSecretInfo:
+      type: object
+      properties:
+        prefix:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - prefix
+        - created_at
+      additionalProperties: false
+    OrderConnectorSettings:
+      type: object
+      properties:
+        connector:
+          type: string
+          enum:
+            - none
+            - webhook
+        webhook_url:
+          nullable: true
+          type: string
+        webhook_secret:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/WebhookSecretInfo"
+        secrets_available:
+          type: boolean
+      required:
+        - connector
+        - webhook_url
+        - webhook_secret
+        - secrets_available
+      additionalProperties: false
+    OrderConnectorUpdated:
+      type: object
+      properties:
+        connector:
+          type: string
+          enum:
+            - none
+            - webhook
+        webhook_url:
+          nullable: true
+          type: string
+        webhook_secret:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/WebhookSecretInfo"
+        secrets_available:
+          type: boolean
+        secret:
+          nullable: true
+          type: string
+      required:
+        - connector
+        - webhook_url
+        - webhook_secret
+        - secrets_available
+        - secret
+      additionalProperties: false
+    IssuedWebhookSecret:
+      type: object
+      properties:
+        prefix:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        secret:
+          type: string
+      required:
+        - prefix
+        - created_at
+        - secret
+      additionalProperties: false
+    OrderTransferRetryRefused:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - connector_not_configured
+      required:
+        - statusCode
+        - error
+        - message
+        - code
+      additionalProperties: false
+    OrderTransferRetried:
+      type: object
+      properties:
+        transfer_status:
+          type: string
+          enum:
+            - pending
+      required:
+        - transfer_status
       additionalProperties: false
     ProjectApiKey:
       type: object
@@ -11376,7 +11503,7 @@ paths:
   /api/admin/v1/projects/{projectId}/order-settings:
     get:
       summary: «Orders» of the project settings (Platform admin, Project admin;
-        ADR-0134)
+        ADR-0135)
       parameters:
         - schema:
             type: string
@@ -11413,7 +11540,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
     patch:
       summary: Change «Orders» of the project settings; a field left out keeps its
-        value (Platform admin, Project admin; ADR-0134)
+        value (Platform admin, Project admin; ADR-0135)
       description: "Phones learn the change from their next pull (`settings.orders`).
         Orders cannot be on without a VAT rate: 400 `body/vat_rate …`. Turned
         off, accepted orders stay."
@@ -12369,6 +12496,195 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/order-connector:
+    get:
+      summary: The connector of the orders of a project and its webhook, without the
+        secret (Platform admin, Project admin; ADR-0134)
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderConnectorSettings"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      summary: Set the connector of the orders of a project; the first webhook gets
+        its secret in this response only (ADR-0134)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOrderConnectorInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderConnectorUpdated"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/order-connector/webhook-secret:
+    post:
+      summary: Issue a new webhook secret of a project; the old one stops signing. The
+        secret is in this response only (ADR-0134)
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "201":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssuedWebhookSecret"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/orders/{orderId}/retry-transfer:
+    post:
+      summary: "«Повторить передачу»: send the order to the connector again, a new
+        series of attempts; the order does not change (Platform admin, Project
+        admin, supervisor of the author; ADR-0134)"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: orderId
+          required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "202":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderTransferRetried"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderTransferRetryRefused"
   /api/admin/v1/access-log:
     get:
       summary: Access of Platform admins to client data, newest first (Platform admin)

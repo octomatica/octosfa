@@ -1,4 +1,4 @@
-// «Orders» in the admin (task O.9, RFC-7 «Настройки проекта», «Справочники: загрузка», ADR-0134):
+// «Orders» in the admin (task O.9, RFC-7 «Настройки проекта», «Справочники: загрузка», ADR-0135):
 // the form of the order settings and its checks, the directories of orders by section of the
 // screen and the templates of their files. Columns mirror `ImportOrderDirectoryRequestInput` in
 // admin.yaml (orders.test.ts compares them); the API stays the authority.
@@ -193,4 +193,28 @@ export function momentText(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date(iso));
+}
+
+/** What is wrong with the webhook address, as the API checks it; `undefined` — it can be saved. */
+export function webhookUrlError(value: string): string | undefined {
+  const o = t().orderSettings;
+  const url = value.trim();
+  if (url === "") return o.webhookUrlRequired;
+  if (url.length > 2000) return o.webhookUrlInvalid;
+  try {
+    const parsed = new URL(url);
+    const ok =
+      parsed.protocol === "https:" &&
+      parsed.hostname !== "" &&
+      !parsed.username &&
+      !parsed.password;
+    return ok ? undefined : o.webhookUrlInvalid;
+  } catch {
+    return o.webhookUrlInvalid;
+  }
+}
+
+/** A refusal of the API about the address (`body/webhook_url …`) — its text; otherwise `undefined`. */
+export function webhookUrlRefusal(message: string): string | undefined {
+  return /^body\/webhook_url\s+(.*)$/s.exec(message)?.[1];
 }

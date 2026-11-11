@@ -423,3 +423,10 @@ INSERT INTO "project_api_key" (id, tenant_id, project_id, key_hash, prefix, crea
 
 INSERT INTO "platform_access_log" (id, at, request_key, request_id, api_key_id, api_key_prefix, tenant_id, project_id, method, route, status) VALUES
   ('0a000000-0000-4000-8000-000000000302', '2026-11-11 08:00+00', '0a000000-0000-4000-8000-000000000303', 'gate-request-4', '0a000000-0000-4000-8000-000000000301', 'sfa_gateA', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000002', 'POST', '/api/connector/v1/projects/:projectId/directories/:directory', 200);
+
+-- Task O.8 (ADR-0134): the webhook connector of project A with a sealed secret (bytes only, no key
+-- opens them); connector «Нет» in projects A2 and B.
+INSERT INTO "order_connector" (tenant_id, project_id, kind, webhook_url, secret_key_id, secret_nonce, secret_ciphertext, secret_prefix, secret_created_at, updated_by) VALUES
+  ('0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000002', 'webhook', 'https://erp.example.com/orders', 'gatekey1', decode('000102030405060708090a0b', 'hex'), decode('00112233445566778899aabbccddeeff0011223344556677', 'hex'), 'whsec_gateA', '2026-11-10 09:00+00', '0c000000-0000-4000-8000-000000000003'),
+  ('0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000012', 'none', NULL, NULL, NULL, NULL, NULL, NULL, '0c000000-0000-4000-8000-000000000003'),
+  ('0b000000-0000-4000-8000-000000000001', '0b000000-0000-4000-8000-000000000002', 'none', NULL, NULL, NULL, NULL, NULL, NULL, '0b000000-0000-4000-8000-000000000003');

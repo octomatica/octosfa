@@ -75,6 +75,13 @@ docker compose --env-file .env -f infra/compose.yaml logs -f postgres   # лог
 | `ASSISTANT_MODEL` | переменная, необязательна | модель помощника; пусто — `claude-opus-5-5`. Менять только после прогона проверочных вопросов (ADR-0122 п. 9) |
 | `ASSISTANT_USER_DAILY_LIMIT`, `ASSISTANT_CLIENT_MONTHLY_LIMIT` | переменные, необязательны | лимиты вопросов: пользователь в сутки, клиент в месяц; пусто — 50 и 3000 (ADR-0122 п. 8) |
 
+**Вебхук заказов в Environment `staging`** (O.8, [ADR-0134](../docs/adr/0134-order-connectors-webhook.md)):
+
+| Имя | Вид | Что |
+|---|---|---|
+| `CONNECTOR_SECRET_KEY` | секрет, необязателен | 32 случайных байта в base64 (`openssl rand -base64 32`) → `CONNECTOR_SECRET_KEY` у `api` (шифрует секреты вебхуков проектов) и `worker` (расшифровывает, чтобы подписать); без него — предупреждение в деплое, выпуск секрета вебхука — 503, заказы не передаются. `make-env.sh` проверяет формат и не печатает значение; `verify` — что ключ есть только у API и воркера. Смена — только по [connector-secret.md](../docs/runbooks/connector-secret.md) |
+| `CONNECTOR_SECRET_KEY_PREVIOUS` | секрет, только на время смены ключа | прежний ключ → `CONNECTOR_SECRET_KEY_PREVIOUS` только у воркера, пока `reseal-connector-secrets` не перешифрует секреты; без `CONNECTOR_SECRET_KEY` — отказ `make-env.sh` |
+
 **Хранилище фото в Environment `staging`** (1.13, дополняют имена ADR-0010):
 
 | Имя | Вид | Что |

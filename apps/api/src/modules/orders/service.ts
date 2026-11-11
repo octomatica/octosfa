@@ -101,7 +101,7 @@ export class DirectoryService {
   }
 
   /**
-   * «Заказы» of the project settings (task O.9, ADR-0134): read, or changed with `change`; the same
+   * «Заказы» of the project settings (task O.9, ADR-0135): read, or changed with `change`; the same
    * rights as the directories. On without a VAT rate — `vat_rate_required`.
    */
   async orderSettings(

@@ -54,7 +54,7 @@ const ProjectUser = z
     supervisor_id: z.uuid().nullable(),
     /**
      * «Может создавать заказы» (RFC-7, ADR-0127 п. 3): a field worker creates orders while the
-     * project has them on; other roles — always `false` (ADR-0134).
+     * project has them on; other roles — always `false` (ADR-0135).
      */
     can_order: z.boolean(),
     /** Set — deactivated (ADR-0038): no sign-in. */

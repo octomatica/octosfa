@@ -49,7 +49,7 @@ export type UserRefusal =
   | "supervisor_unknown"
   /** Only a field worker or supervisor reports to a supervisor. */
   | "supervisor_not_allowed"
-  /** «Может создавать заказы» is a flag of a field worker only (ADR-0134). */
+  /** «Может создавать заказы» is a flag of a field worker only (ADR-0135). */
   | "can_order_not_allowed"
   | "cycle"
   /** The account is also in other projects: only Platform admin changes it (ADR-0051 п. 8). */
@@ -80,7 +80,7 @@ export interface UserChange {
   role?: MembershipRole | undefined;
   /** Left out — kept; `null` — no supervisor. */
   supervisorId?: string | null | undefined;
-  /** Left out — kept, or off when the role stops being a field worker (ADR-0134). */
+  /** Left out — kept, or off when the role stops being a field worker (ADR-0135). */
   canOrder?: boolean | undefined;
 }
 

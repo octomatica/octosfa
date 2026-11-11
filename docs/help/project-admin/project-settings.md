@@ -121,8 +121,14 @@ select **Save**; phones get the change with their next sync.
 - **Order form on the phone**: **Price list can be changed**, **Warehouse can be changed** (on by
   default), **Discounts**, **Delivery method**, **Promos**. Off, the order takes the price list and
   the warehouse from the contract and has no discounts, delivery method or promo choice.
-- **Connector** — **None**: orders stay in the admin; nothing is sent to the client's accounting
-  system.
+- **Connector** — has its own **Save**. **None**: orders stay in the admin; nothing is sent to the
+  client's accounting system. **Webhook**: each accepted order is sent to the **Webhook address**
+  (`https://`, no login in the address), signed with the webhook secret; failed sends are retried
+  for 24 hours. The first save of the webhook issues the **webhook secret**: it is shown **only
+  once**, select **Copy**, hand it to the client's system, then **Done**. The card then shows its
+  first characters and when it was issued. **Replace secret** issues a new one and stops the old one
+  at once. If the server has no secret key set up, the card says so: ask the operator; **None**
+  still works.
 - **API key** — the client's accounting system loads the order directories with this key instead of
   files. Select **Issue API key**: the key is shown **only once**, select **Copy** and hand it to the
   connector, then **Done**. The server keeps only its hash; the card shows the first characters of

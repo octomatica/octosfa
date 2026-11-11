@@ -1,5 +1,5 @@
 // @vitest-environment node
-// «Orders» in the admin (task O.9, ADR-0134): the checks of the form, the body of «Save» and the
+// «Orders» in the admin (task O.9, ADR-0135): the checks of the form, the body of «Save» and the
 // templates of the directory files against admin.yaml.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
@@ -12,6 +12,8 @@ import {
   orderSettingsBody,
   vatRateError,
   vatRateRefusal,
+  webhookUrlError,
+  webhookUrlRefusal,
 } from "./orders";
 
 const schemas = parse(
@@ -84,5 +86,24 @@ describe("directory templates", () => {
     for (const line of lines.slice(1)) {
       expect(line.split(",")).toHaveLength(DIRECTORY_COLUMNS[directory].length);
     }
+  });
+});
+
+describe("webhook address", () => {
+  const invalid = "An https:// address without a login, at most 2000 characters";
+  test.each([
+    ["", "Enter the https:// address of the webhook"],
+    [" https://erp.example.com/orders ", undefined],
+    ["http://erp.example.com", invalid],
+    ["erp", invalid],
+    ["https://u:p@erp.example.com", invalid],
+    [`https://e.com/${"a".repeat(2000)}`, invalid],
+  ])("%j", (url, error) => {
+    expect(webhookUrlError(url)).toBe(error);
+  });
+
+  test("a refusal of the API about the address — its text", () => {
+    expect(webhookUrlRefusal("body/webhook_url Not https")).toBe("Not https");
+    expect(webhookUrlRefusal("Forbidden")).toBeUndefined();
   });
 });

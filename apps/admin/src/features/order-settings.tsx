@@ -6,15 +6,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ConfirmAction } from "@/features/confirm-action";
 import {
+  type OrderConnector,
   type OrderSettings,
   useApiKey,
   useIssueApiKey,
+  useIssueWebhookSecret,
+  useOrderConnector,
   useOrderSettings,
   useRevokeApiKey,
+  useSetOrderConnector,
   useUpdateOrderSettings,
 } from "@/features/orders/queries";
 import { useLeaveWarning } from "@/features/password-dialog";
-import { useT } from "@/i18n";
+import { t, useT } from "@/i18n";
 import { ApiError, errorText } from "@/lib/errors";
 import {
   momentText,
@@ -24,10 +28,12 @@ import {
   orderSettingsBody,
   vatRateError,
   vatRateRefusal,
+  webhookUrlError,
+  webhookUrlRefusal,
 } from "@/lib/orders";
 
 /**
- * «Orders» of the project settings (task O.9, RFC-7 «Настройки проекта», ADR-0134): the switch, the
+ * «Orders» of the project settings (task O.9, RFC-7 «Настройки проекта», ADR-0135): the switch, the
  * VAT rate and the five switches of the order form on the phone — one form, one «Save»; the
  * connector and the API key of the project below. Phones learn the settings from the next sync.
  */
@@ -50,7 +56,7 @@ export function OrderSettingsCard({ projectId }: { projectId: string }) {
           </p>
         )}
         {settings.data && <OrdersForm projectId={projectId} saved={settings.data} />}
-        <ConnectorSection />
+        <ConnectorSection projectId={projectId} />
         <ApiKeySection projectId={projectId} />
       </CardContent>
     </Card>
@@ -154,19 +160,239 @@ function OrdersForm({ projectId, saved }: { projectId: string; saved: OrderSetti
 }
 
 /**
- * The connector of the project (RFC-7 «Коннекторы»). Only «None» exists until task O.8 adds the
- * choice of «Webhook» with its signing secret here.
+ * The connector of the project (RFC-7 «Коннекторы», task O.8, ADR-0134): «None» or «Webhook» with
+ * its https:// address, one «Save»; the first switch to the webhook issues its secret, shown once
+ * right here. A server without `CONNECTOR_SECRET_KEY` cannot issue secrets (503): «None» still works.
  */
-function ConnectorSection() {
-  const o = useT().orderSettings;
+function ConnectorSection({ projectId }: { projectId: string }) {
+  const state = useOrderConnector(projectId);
+  const texts = useT();
+  const o = texts.orderSettings;
   return (
-    <section aria-labelledby="order-connector" className="grid gap-1 border-t pt-4 text-sm">
+    <section aria-labelledby="order-connector" className="grid gap-3 border-t pt-4 text-sm">
       <h3 id="order-connector" className="font-medium">
         {o.connector}
       </h3>
-      <p>{o.connectorNone}</p>
-      <p className="text-muted-foreground">{o.connectorNoneHelp}</p>
+      {state.error && (
+        <p role="alert" className="text-destructive">
+          {texts.common.couldNotLoad(state.error.message)}
+        </p>
+      )}
+      {state.data && <ConnectorForm projectId={projectId} saved={state.data} />}
     </section>
+  );
+}
+
+/** A refusal of the API as the admin should read it: 503 — the server has no secret key. */
+const connectorErrorText = (err: unknown) =>
+  err instanceof ApiError && err.status === 503
+    ? t().orderSettings.secretsUnavailable
+    : errorText(err);
+
+function ConnectorForm({ projectId, saved }: { projectId: string; saved: OrderConnector }) {
+  const update = useSetOrderConnector(projectId);
+  const issue = useIssueWebhookSecret(projectId);
+  const [kind, setKind] = useState(saved.connector);
+  const [url, setUrl] = useState(saved.webhook_url ?? "");
+  const [touched, setTouched] = useState(false);
+  const [shown, setShown] = useState<string | undefined>();
+  const texts = useT();
+  const o = texts.orderSettings;
+  const webhook = kind === "webhook";
+  const urlError = webhook ? webhookUrlError(url) : undefined;
+  const changed = kind !== saved.connector || (webhook && url.trim() !== (saved.webhook_url ?? ""));
+  const refusal =
+    update.error instanceof ApiError ? webhookUrlRefusal(update.error.message) : undefined;
+  const shownUrlError = (touched ? urlError : undefined) ?? refusal;
+  const secret = saved.webhook_secret;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setTouched(true);
+    if (urlError !== undefined || !changed) return;
+    const body = webhook ? { connector: kind, webhook_url: url.trim() } : { connector: kind };
+    const result = await update.mutateAsync(body).catch(() => undefined);
+    if (result?.secret) setShown(result.secret);
+  };
+  const replaceSecret = async () => {
+    const issued = await issue.mutateAsync().catch(() => undefined);
+    if (issued) setShown(issued.secret);
+  };
+  const edit = (apply: () => void) => {
+    if (update.error) update.reset();
+    apply();
+  };
+
+  return (
+    <>
+      <form aria-label={o.connector} className="grid gap-3" onSubmit={submit} noValidate>
+        <fieldset className="grid gap-2">
+          <legend className="sr-only">{o.connector}</legend>
+          {(["none", "webhook"] as const).map((value) => (
+            <label key={value} className="flex items-start gap-3">
+              <input
+                type="radio"
+                name="order-connector"
+                className="mt-0.5 size-4"
+                value={value}
+                checked={kind === value}
+                disabled={update.isPending}
+                onChange={() => edit(() => setKind(value))}
+              />
+              <span>
+                <span>{value === "none" ? o.connectorNone : o.connectorWebhook}</span>
+                <span className="block text-muted-foreground">
+                  {value === "none" ? o.connectorNoneHelp : o.connectorWebhookHelp}
+                </span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {webhook && (
+          <div className="grid gap-1">
+            <Label htmlFor="order-webhook-url">{o.webhookUrl}</Label>
+            <Input
+              id="order-webhook-url"
+              type="url"
+              inputMode="url"
+              className="max-w-xl"
+              value={url}
+              disabled={update.isPending}
+              aria-invalid={shownUrlError !== undefined}
+              aria-describedby="order-webhook-url-help"
+              onChange={(e) => edit(() => setUrl(e.target.value))}
+            />
+            {shownUrlError && <p className="text-xs text-destructive">{shownUrlError}</p>}
+            <p id="order-webhook-url-help" className="text-xs text-muted-foreground">
+              {o.webhookUrlHelp}
+            </p>
+          </div>
+        )}
+        {webhook && !saved.secrets_available && (
+          <p className="text-warning">{o.secretsUnavailable}</p>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" size="sm" disabled={!changed || update.isPending}>
+            {update.isPending ? texts.common.saving : texts.common.save}
+          </Button>
+          {update.isSuccess && !changed && (
+            <span className="text-muted-foreground">{o.connectorSaved}</span>
+          )}
+        </div>
+        {update.error && refusal === undefined && (
+          <p role="alert" className="text-destructive">
+            {connectorErrorText(update.error)}
+          </p>
+        )}
+      </form>
+      {saved.connector === "webhook" && (
+        <div className="grid gap-2">
+          <div className="grid gap-1">
+            <h4 className="font-medium">{o.webhookSecret}</h4>
+            <p className="text-muted-foreground">{o.webhookSecretHelp}</p>
+          </div>
+          {secret ? (
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+              <dt className="text-muted-foreground">{o.secretStarts}</dt>
+              <dd className="font-mono">{`${secret.prefix}…`}</dd>
+              <dt className="text-muted-foreground">{o.keyCreated}</dt>
+              <dd>{momentText(secret.created_at)}</dd>
+            </dl>
+          ) : (
+            !shown && <p>{o.noSecret}</p>
+          )}
+          {shown && (
+            <ShownOnce
+              title={o.newSecret}
+              label={o.webhookSecret}
+              value={shown}
+              note={o.secretShownOnce}
+              onDone={() => setShown(undefined)}
+            />
+          )}
+          {!shown && (
+            <div>
+              <ConfirmAction
+                label={o.replaceSecret}
+                icon={ReplaceIcon}
+                disabled={issue.isPending || !saved.secrets_available}
+                onConfirm={replaceSecret}
+              >
+                {o.replaceSecretConfirm}
+              </ConfirmAction>
+            </div>
+          )}
+          {issue.error && (
+            <p role="alert" className="text-destructive">
+              {connectorErrorText(issue.error)}
+            </p>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * A secret shown once with «Copy» (the API key, the webhook secret): closing the tab asks while it is
+ * on the screen; «Done» hides it for good.
+ */
+function ShownOnce({
+  title,
+  label,
+  value,
+  note,
+  onDone,
+}: {
+  title: string;
+  label: string;
+  value: string;
+  note: string;
+  onDone: () => void;
+}) {
+  const [copied, setCopied] = useState<"yes" | "failed" | undefined>();
+  useLeaveWarning(true);
+  const texts = useT();
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied("yes");
+    } catch {
+      setCopied("failed");
+    }
+  };
+  return (
+    <div
+      role="status"
+      aria-label={title}
+      className="grid gap-2 rounded-lg border border-warning bg-warning-surface p-4"
+    >
+      <p className="font-medium">{title}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          readOnly
+          aria-label={label}
+          value={value}
+          onFocus={(e) => e.target.select()}
+          className="min-w-0 flex-1 bg-muted font-mono"
+        />
+        <Button type="button" variant="outline" onClick={() => void copy()}>
+          <CopyIcon className="size-4" />
+          {texts.password.copy}
+        </Button>
+      </div>
+      {copied && (
+        <p className="text-muted-foreground">
+          {copied === "yes" ? texts.orderSettings.keyCopied : texts.password.copyFailed}
+        </p>
+      )}
+      <p>{note}</p>
+      <div>
+        <Button type="button" size="sm" onClick={onDone}>
+          {texts.password.done}
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -179,27 +405,14 @@ function ApiKeySection({ projectId }: { projectId: string }) {
   const issue = useIssueApiKey(projectId);
   const revoke = useRevokeApiKey(projectId);
   const [shown, setShown] = useState<string | undefined>();
-  const [copied, setCopied] = useState<"yes" | "failed" | undefined>();
-  useLeaveWarning(shown !== undefined);
   const texts = useT();
   const o = texts.orderSettings;
   const key = state.data?.api_key;
 
   const issueKey = async () => {
-    setCopied(undefined);
     const issued = await issue.mutateAsync().catch(() => undefined);
     if (issued) setShown(issued.key);
   };
-  const copy = async () => {
-    if (!shown) return;
-    try {
-      await navigator.clipboard.writeText(shown);
-      setCopied("yes");
-    } catch {
-      setCopied("failed");
-    }
-  };
-
   return (
     <section aria-labelledby="order-api-key" className="grid gap-3 border-t pt-4 text-sm">
       <div className="grid gap-1">
@@ -225,37 +438,13 @@ function ApiKeySection({ projectId }: { projectId: string }) {
         </dl>
       )}
       {shown && (
-        <div
-          role="status"
-          aria-label={o.newKey}
-          className="grid gap-2 rounded-lg border border-warning bg-warning-surface p-4"
-        >
-          <p className="font-medium">{o.newKey}</p>
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              readOnly
-              aria-label={o.apiKey}
-              value={shown}
-              onFocus={(e) => e.target.select()}
-              className="min-w-0 flex-1 bg-muted font-mono"
-            />
-            <Button type="button" variant="outline" onClick={() => void copy()}>
-              <CopyIcon className="size-4" />
-              {texts.password.copy}
-            </Button>
-          </div>
-          {copied && (
-            <p className="text-muted-foreground">
-              {copied === "yes" ? o.keyCopied : texts.password.copyFailed}
-            </p>
-          )}
-          <p>{o.keyShownOnce}</p>
-          <div>
-            <Button type="button" size="sm" onClick={() => setShown(undefined)}>
-              {texts.password.done}
-            </Button>
-          </div>
-        </div>
+        <ShownOnce
+          title={o.newKey}
+          label={o.apiKey}
+          value={shown}
+          note={o.keyShownOnce}
+          onDone={() => setShown(undefined)}
+        />
       )}
       {state.data && !shown && (
         <div className="flex flex-wrap items-start gap-2">

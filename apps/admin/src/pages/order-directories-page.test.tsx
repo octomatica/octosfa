@@ -1,4 +1,4 @@
-// The directories of orders (task O.9, RFC-7 «Справочники: загрузка», ADR-0130, ADR-0134): a tab
+// The directories of orders (task O.9, RFC-7 «Справочники: загрузка», ADR-0130, ADR-0135): a tab
 // per section, the import of its files with counts and the list with the rows of an owner — on a
 // fake API.
 import { QueryClient } from "@tanstack/react-query";

@@ -1,4 +1,4 @@
-import { generateKeyPairSync } from "node:crypto";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { expect, test } from "vitest";
 import { ConfigError, loadConfig } from "./config.ts";
 
@@ -12,6 +12,8 @@ test("defaults; Sentry only with a DSN", () => {
     storage: undefined,
     redisUrl: undefined,
     fcm: undefined,
+    connectorKeys: undefined,
+    connectorAllowPrivate: false,
     retentionMinutes: 60,
     sentry: undefined,
   });
@@ -119,4 +121,38 @@ test("push: the service account of FCM is parsed; a bad one is named, not printe
     "FCM_SERVICE_ACCOUNT_JSON must be the JSON key of a service account (project_id, client_email, private_key)",
   ]);
   expect((error as Error).message).not.toContain("secret");
+});
+
+test("connector keys (ADR-0134 п. 2): 32 bytes in base64, the previous one only with a current one", () => {
+  const db = { DATABASE_URL_APP: "postgres://sfa_app:x@db/sfa" };
+  const current = randomBytes(32);
+  const previous = randomBytes(32);
+  const keys = loadConfig({
+    ...db,
+    CONNECTOR_SECRET_KEY: current.toString("base64"),
+    CONNECTOR_SECRET_KEY_PREVIOUS: previous.toString("base64"),
+    CONNECTOR_ALLOW_PRIVATE_ADDRESSES: "true",
+  });
+  expect(keys.connectorKeys?.current.equals(current)).toBe(true);
+  expect(keys.connectorKeys?.previous?.equals(previous)).toBe(true);
+  expect(keys.connectorAllowPrivate).toBe(true);
+  const short = randomBytes(16).toString("base64");
+  let error: unknown;
+  try {
+    loadConfig({
+      ...db,
+      CONNECTOR_SECRET_KEY: short,
+      CONNECTOR_ALLOW_PRIVATE_ADDRESSES: "yes",
+    });
+  } catch (err) {
+    error = err;
+  }
+  expect((error as ConfigError).problems).toEqual([
+    "CONNECTOR_SECRET_KEY must be 32 bytes in base64 (openssl rand -base64 32)",
+    "CONNECTOR_ALLOW_PRIVATE_ADDRESSES must be true or false",
+  ]);
+  expect((error as Error).message).not.toContain(short);
+  expect(() =>
+    loadConfig({ ...db, CONNECTOR_SECRET_KEY_PREVIOUS: previous.toString("base64") }),
+  ).toThrow("CONNECTOR_SECRET_KEY_PREVIOUS is set without CONNECTOR_SECRET_KEY");
 });

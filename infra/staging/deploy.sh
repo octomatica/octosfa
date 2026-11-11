@@ -300,6 +300,12 @@ verify_release() {
       cut -d= -f1 | grep -x FCM_SERVICE_ACCOUNT_JSON >/dev/null; then
       problems+=("${service:-$container} container has FCM_SERVICE_ACCOUNT_JSON")
     fi
+    # The keys of the webhook secrets (ADR-0134 п. 2): the API seals, the worker opens.
+    if [ "$service" != worker ] &&
+      docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" |
+      cut -d= -f1 | grep -xE 'CONNECTOR_SECRET_KEY|CONNECTOR_SECRET_KEY_PREVIOUS' >/dev/null; then
+      problems+=("${service:-$container} container has a connector secret key")
+    fi
     # The key of the Claude API (ADR-0122): only the API asks the model.
     if docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" |
       cut -d= -f1 | grep -x ANTHROPIC_API_KEY >/dev/null; then
