@@ -416,6 +416,57 @@ describe("checkOrder: prices of the server", () => {
   });
 });
 
+describe("checkOrder: sums beyond the columns", () => {
+  const big = (quantity: number, n = 1) => ({
+    productId: sku(n),
+    quantity,
+    priceListId: P,
+    discountPercent: null,
+  });
+
+  test("a line whose sum or weight does not fit: quantity too_large at the line", () => {
+    const money = checkOrder(
+      input({ lines: [big(1_000_000)] }),
+      facts({ prices: new Map([[priceKey(P, sku(1)), "10000000000"]]) }),
+      switches,
+    );
+    expect(money).toEqual({
+      ok: false,
+      code: "validation",
+      errors: [{ field: "quantity", line: 0, code: "too_large" }],
+    });
+    const weight = checkOrder(
+      input({ lines: [big(1_000_000)] }),
+      facts({ products: new Map([[sku(1), { active: true, weightKg: "1000", vatRate: null }]]) }),
+      switches,
+    );
+    expect(errorsOf(weight)).toEqual([{ field: "quantity", line: 0, code: "too_large" }]);
+  });
+
+  test("lines that fit but a total that does not: lines too_large", () => {
+    const r = checkOrder(
+      input({ lines: [big(1_000_000, 1), big(1_000_000, 2)] }),
+      facts({
+        prices: new Map([
+          [priceKey(P, sku(1)), "60000000"],
+          [priceKey(P, sku(2)), "60000000"],
+        ]),
+      }),
+      switches,
+    );
+    expect(errorsOf(r)).toEqual([{ field: "lines", line: null, code: "too_large" }]);
+  });
+
+  test("the largest sum that fits is accepted", () => {
+    const r = checkOrder(
+      input({ lines: [big(1_000_000)] }),
+      facts({ prices: new Map([[priceKey(P, sku(1)), "99999999"]]) }),
+      switches,
+    );
+    expect(r.ok && r.order.totalSum).toBe("99999999000000.00");
+  });
+});
+
 describe("orderContentHash and sameAmount", () => {
   test("the same order sent at the same instant in another offset has the same hash", () => {
     const a = orderContentHash(input({ createdOnDeviceAt: "2026-11-11T09:00:00+01:00" }));

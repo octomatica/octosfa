@@ -69,8 +69,8 @@ const OrderFieldError = z
     line: z.number().int().nullable(),
     /**
      * Why: `unknown`, `not_assigned`, `inactive`, `not_future`, `too_late`, `invalid`, `closed`,
-     * `required`, `too_long`, `not_configured`, `duplicate`, `not_positive`, `no_price`; new reasons
-     * may come, show an unknown one as a generic error.
+     * `required`, `too_long`, `not_configured`, `duplicate`, `not_positive`, `no_price`, `too_large`;
+     * new reasons may come, show an unknown one as a generic error.
      */
     code: z.string(),
   })

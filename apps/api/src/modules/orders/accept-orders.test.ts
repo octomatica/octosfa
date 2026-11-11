@@ -501,6 +501,16 @@ describe("«today» by the project's time zone (O-8)", () => {
     h.advance((start - h.now().getTime()) / 1000);
     expect(res.json()).toMatchObject({ code: "delivery_date_not_future" });
   });
+
+  test("at 00:30 in Warsaw delivery the day after is accepted", async () => {
+    const start = h.now().getTime();
+    h.advance((Date.parse("2026-11-11T23:30:00Z") - start) / 1000);
+    const token = await mobileToken(h, USERS.fieldWorker.email);
+    const res = await put(ORDER(41), body({ delivery_date: "2026-11-14" }), token);
+    h.advance((start - h.now().getTime()) / 1000);
+    expect(res.statusCode).toBe(201);
+    expect(res.json().delivery_date).toBe("2026-11-14");
+  });
 });
 
 describe("the right to order (O-1) and isolation (O-13)", () => {
@@ -621,6 +631,209 @@ describe("the right to order (O-1) and isolation (O-13)", () => {
     const own = await put(id(8, 99), orderB, tokens.workerB, B.project);
     expect(own.statusCode).toBe(201);
     expect(own.json()).toMatchObject({ number: 1, currency: "EUR", total_vat: "0.8000" });
+  });
+});
+
+describe("what only the database decides (ADR-0132 п. 3)", () => {
+  const X = {
+    pastOutlet: id(9, 2),
+    planOutlet: id(9, 3),
+    pastContract: id(6, 4),
+    planContract: id(6, 5),
+    rule: id(2, 1),
+    plan: id(2, 2),
+    endedPromo: id(7, 2),
+    futurePromo: id(7, 3),
+    unlinkedPromo: id(7, 4),
+    oldList: id(3, 3),
+    oldWarehouse: id(4, 2),
+    gold: id(1, 10),
+  };
+
+  beforeAll(async () => {
+    await sql(
+      h.db,
+      `INSERT INTO outlet (id, tenant_id, project_id, external_code, name, timezone)
+       VALUES ($1, $3, $4, 'O-3', 'Was assigned', 'Europe/Warsaw'),
+              ($2, $3, $4, 'O-4', 'Planned', 'Europe/Warsaw')`,
+      [X.pastOutlet, X.planOutlet, T, P],
+    );
+    // An assignment removed since (deactivated) and a planned visit without an assignment.
+    await sql(
+      h.db,
+      `INSERT INTO assignment (tenant_id, project_id, user_id, outlet_id, active)
+       VALUES ($1, $2, $3, $4, false)`,
+      [T, P, USERS.fieldWorker.id, X.pastOutlet],
+    );
+    await sql(
+      h.db,
+      `INSERT INTO visit_plan_rule (id, tenant_id, project_id, user_id, outlet_id, weekdays, valid_from)
+       VALUES ($1, $2, $3, $4, $5, '{1,2,3,4,5,6,7}', '2026-11-01')`,
+      [X.rule, T, P, USERS.fieldWorker.id, X.planOutlet],
+    );
+    await sql(
+      h.db,
+      `INSERT INTO visit_plan (id, tenant_id, project_id, user_id, outlet_id, plan_date, rule_id)
+       VALUES ($1, $2, $3, $4, $5, '2026-11-12', $6)`,
+      [X.plan, T, P, USERS.fieldWorker.id, X.planOutlet, X.rule],
+    );
+    await sql(
+      h.db,
+      `INSERT INTO contract (id, tenant_id, project_id, external_code, name, outlet_id,
+                             counterparty_id, price_list_id, active)
+       VALUES ($1, $3, $4, 'K-4', 'Past', $5, $7, $8, true),
+              ($2, $3, $4, 'K-5', 'Plan', $6, $7, $8, true)`,
+      [
+        X.pastContract,
+        X.planContract,
+        T,
+        P,
+        X.pastOutlet,
+        X.planOutlet,
+        COUNTERPARTY,
+        PRICE_LIST.base,
+      ],
+    );
+    await sql(
+      h.db,
+      `INSERT INTO promo (id, tenant_id, project_id, external_code, name, starts_on, ends_on)
+       VALUES ($1, $4, $5, 'PR-2', 'Ended', '2026-11-01', '2026-11-10'),
+              ($2, $4, $5, 'PR-3', 'Future', '2026-11-20', '2026-11-30'),
+              ($3, $4, $5, 'PR-4', 'Elsewhere', '2026-11-01', '2026-11-30')`,
+      [X.endedPromo, X.futurePromo, X.unlinkedPromo, T, P],
+    );
+    await sql(
+      h.db,
+      `INSERT INTO promo_outlet (tenant_id, project_id, promo_id, outlet_id)
+       VALUES ($1, $2, $3, $5), ($1, $2, $4, $5)`,
+      [T, P, X.endedPromo, X.futurePromo, OUTLET.a],
+    );
+    await sql(
+      h.db,
+      `INSERT INTO price_list (id, tenant_id, project_id, external_code, name, active)
+       VALUES ($1, $2, $3, 'PL-3', 'Old', false)`,
+      [X.oldList, T, P],
+    );
+    await sql(
+      h.db,
+      `INSERT INTO warehouse (id, tenant_id, project_id, external_code, name, active)
+       VALUES ($1, $2, $3, 'W-2', 'Old', false)`,
+      [X.oldWarehouse, T, P],
+    );
+    await sql(
+      h.db,
+      `INSERT INTO product (id, tenant_id, project_id, external_code, name, weight_kg, active)
+       VALUES ($1, $2, $3, 'SKU-10', 'Gold', 0, true)`,
+      [X.gold, T, P],
+    );
+    await sql(
+      h.db,
+      `INSERT INTO product_price (tenant_id, project_id, price_list_id, product_id, price)
+       VALUES ($1, $2, $3, $5, 1), ($1, $2, $4, $5, 10000000000)`,
+      [T, P, X.oldList, PRICE_LIST.base, X.gold],
+    );
+  });
+
+  test("an outlet assigned before, or only in the plan window, is in the user's scope", async () => {
+    const past = await put(
+      ORDER(70),
+      body({ outlet_id: X.pastOutlet, contract_id: X.pastContract, warehouse_id: WAREHOUSE.main }),
+    );
+    expect(past.statusCode).toBe(201);
+    const planned = await put(
+      ORDER(71),
+      body({ outlet_id: X.planOutlet, contract_id: X.planContract }),
+    );
+    expect(planned.statusCode).toBe(201);
+  });
+
+  test("promos: kept on the device's last day, refused before the start or elsewhere", async () => {
+    await sql(h.db, "UPDATE project SET order_promo_enabled = true WHERE id = $1", [P]);
+    try {
+      const lastDay = await put(
+        ORDER(72),
+        body({ promo_id: X.endedPromo, created_on_device_at: "2026-11-10T18:00:00+01:00" }),
+      );
+      expect(lastDay.statusCode).toBe(201);
+      expect(lastDay.json().promo_id).toBe(X.endedPromo);
+      const ended = await put(ORDER(73), body({ promo_id: X.endedPromo }));
+      expect(ended.json()).toMatchObject({ errors: [{ field: "promo_id", code: "unknown" }] });
+      for (const promoId of [X.futurePromo, X.unlinkedPromo]) {
+        const res = await put(ORDER(73), body({ promo_id: promoId }));
+        expect(res.json()).toMatchObject({
+          code: "validation",
+          errors: [{ field: "promo_id", line: null, code: "unknown" }],
+        });
+      }
+    } finally {
+      await sql(h.db, "UPDATE project SET order_promo_enabled = false WHERE id = $1", [P]);
+    }
+  });
+
+  test("a deactivated price list or warehouse does not exist", async () => {
+    await sql(h.db, "UPDATE project SET order_allow_warehouse_edit = true WHERE id = $1", [P]);
+    try {
+      const res = await put(
+        ORDER(74),
+        body({
+          warehouse_id: X.oldWarehouse,
+          lines: [{ product_id: SKU.juice, quantity: 1, price_list_id: X.oldList }],
+        }),
+      );
+      expect(res.statusCode).toBe(422);
+      expect(res.json().errors).toEqual(
+        expect.arrayContaining([
+          { field: "warehouse_id", line: null, code: "unknown" },
+          { field: "price_list_id", line: 0, code: "unknown" },
+        ]),
+      );
+    } finally {
+      await sql(h.db, "UPDATE project SET order_allow_warehouse_edit = false WHERE id = $1", [P]);
+    }
+  });
+
+  test("sums beyond the columns: 422 too_large, not a 500 repeated forever", async () => {
+    const res = await put(
+      ORDER(74),
+      body({
+        lines: [{ product_id: X.gold, quantity: 1_000_000, price_list_id: PRICE_LIST.base }],
+      }),
+    );
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toMatchObject({
+      code: "validation",
+      errors: [{ field: "quantity", line: 0, code: "too_large" }],
+    });
+  });
+
+  test("two identical sends at once: one order, one number", async () => {
+    const before = await lastNumber();
+    const [a, b] = await Promise.all([put(ORDER(75), body()), put(ORDER(75), body())]);
+    expect([a.statusCode, b.statusCode].sort()).toEqual([200, 201]);
+    expect(a.json().number).toBe(b.json().number);
+    expect(await lastNumber()).toBe((before ?? 0) + 1);
+    const rows = await owner("SELECT 1 FROM sales_order WHERE id = $1", [ORDER(75)]);
+    expect(rows.length).toBe(1);
+  });
+
+  test("no published configuration: currency not_configured", async () => {
+    const current = await owner<{ v: string }>(
+      "SELECT current_config_version_id AS v FROM project WHERE id = $1",
+      [P],
+    );
+    await sql(h.db, "UPDATE project SET current_config_version_id = NULL WHERE id = $1", [P]);
+    try {
+      const res = await put(ORDER(76), body());
+      expect(res.json()).toMatchObject({
+        code: "validation",
+        errors: [{ field: "currency", line: null, code: "not_configured" }],
+      });
+    } finally {
+      await sql(h.db, "UPDATE project SET current_config_version_id = $2 WHERE id = $1", [
+        P,
+        current[0]?.v,
+      ]);
+    }
   });
 });
 

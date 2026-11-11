@@ -178,6 +178,13 @@ function topCode(errors: readonly OrderFieldError[]): OrderRejectionCode {
   return "validation";
 }
 
+/** Whole digits of a decimal string. */
+const wholeDigits = (value: string) =>
+  (value.replace(/^-/, "").split(".")[0] ?? "").replace(/^0+/, "").length;
+/** Money columns are `numeric(18,4)`, weight `numeric(12,3)` (ADR-0128 п. 3). */
+const fitsMoney = (value: string) => wholeDigits(value) <= 14;
+const fitsWeight = (value: string) => wholeDigits(value) <= 9;
+
 /** `12.50`, `012.5000` and `12.5` are the same amount. */
 export function sameAmount(a: string, b: string): boolean {
   const norm = (s: string) => {
@@ -283,6 +290,21 @@ export function checkOrder(input: OrderInput, facts: OrderFacts, s: OrderSwitche
       weightKg: product?.weightKg ?? "0",
     })),
   });
+  // What does not fit the columns is refused, not a 500 the phone would repeat forever.
+  const tooLarge: OrderFieldError[] = [];
+  totals.lines.forEach((t, index) => {
+    if (t && (![t.discountedUnit, t.sum, t.vat].every(fitsMoney) || !fitsWeight(t.weightKg))) {
+      tooLarge.push({ field: "quantity", line: index, code: "too_large" });
+    }
+  });
+  if (
+    tooLarge.length === 0 &&
+    (![totals.totalSum, totals.totalVat].every(fitsMoney) || !fitsWeight(totals.totalWeightKg))
+  ) {
+    tooLarge.push({ field: "lines", line: null, code: "too_large" });
+  }
+  if (tooLarge.length > 0) return { ok: false, code: "validation", errors: tooLarge };
+
   const priced = lines.map(({ line, product, price, discount }, position): PricedLine => {
     const t = totals.lines[position];
     if (!t || price === undefined) throw new Error(`line ${position} has no price`);
