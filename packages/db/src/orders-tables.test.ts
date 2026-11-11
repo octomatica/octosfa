@@ -305,6 +305,15 @@ describe("change_seq of directories and orders (RFC-1)", () => {
     expect(await changeSeq("price_list", id)).toBeGreaterThan(inserted);
   });
 
+  test("a hand-over attempt keeps the order's number: the device does not see it", async () => {
+    const before = await changeSeq("sales_order", SEED.order);
+    await inA(sql`UPDATE sales_order SET transfer_status = 'failed', transfer_error = 'HTTP 500',
+      transfer_attempts = transfer_attempts + 1, updated_at = now() WHERE id = ${SEED.order}`);
+    expect(await changeSeq("sales_order", SEED.order)).toBe(before);
+    await inA(sql`UPDATE sales_order SET transfer_status = 'pending', transfer_error = NULL
+      WHERE id = ${SEED.order}`);
+  });
+
   test("arrival of final lines moves the order's number (stream `orders`)", async () => {
     const before = await changeSeq("sales_order", SEED.order);
     await inA(sql`UPDATE sales_order SET final_lines_at = now() WHERE id = ${SEED.order}`);
@@ -418,6 +427,23 @@ describe("an accepted order (RFC-7 «Приём заказа на сервере
             100, 100, 0, 22, 0, 0)`),
       ),
     ).toBe("23514");
+  });
+
+  test("the contract of an order belongs to the order's outlet", async () => {
+    const outlet = randomUUID();
+    await inA(sql`INSERT INTO outlet (id, tenant_id, project_id, external_code, name, timezone)
+      VALUES (${outlet}, ${A.tenant}, ${A.project}, ${`OUT-${outlet}`}, 'Other', 'Europe/Warsaw')`);
+    expect(
+      await rejectionCode(
+        inA(sql`INSERT INTO sales_order (id, tenant_id, project_id, number, user_id, outlet_id,
+            contract_id, warehouse_id, price_list_id, delivery_date, currency, line_count,
+            total_quantity, total_sum, total_vat, total_weight_kg, content_hash,
+            created_on_device_at)
+          VALUES (${randomUUID()}, ${A.tenant}, ${A.project}, ${nextNumber++}, ${A.user},
+            ${outlet}, ${SEED.contract}, ${SEED.warehouse}, ${SEED.priceList},
+            '2026-11-12', 'EUR', 1, 1, 1, 0, 0, 'h', now())`),
+      ),
+    ).toBe("23503");
   });
 
   test("an order cannot point to a contract of another project (O-13)", async () => {

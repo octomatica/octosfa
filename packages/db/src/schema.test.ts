@@ -237,8 +237,8 @@ test("order tables reference rows of their own project", () => {
   expect(references(promoOutlet)).toEqual([to("outlet_id", "outlet"), to("promo_id", "promo")]);
   expect(references(outletClosedDay)).toEqual([to("outlet_id", "outlet")]);
   expect(references(salesOrder)).toEqual([
-    to("contract_id", "contract"),
     to("outlet_id", "outlet"),
+    "tenant_id,project_id,outlet_id,contract_id -> contract.tenant_id,project_id,outlet_id,id",
     to("price_list_id", "price_list"),
     to("promo_id", "promo"),
     to("warehouse_id", "warehouse"),

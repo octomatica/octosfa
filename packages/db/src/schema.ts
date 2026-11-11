@@ -2707,6 +2707,13 @@ export const contract = pgTable(
     }),
     unique("contract_project_external_code_unique").on(t.projectId, t.externalCode),
     unique("contract_tenant_project_id_unique").on(t.tenantId, t.projectId, t.id),
+    // Target of the order's key: the contract of an order is a contract of its outlet.
+    unique("contract_tenant_project_outlet_id_unique").on(
+      t.tenantId,
+      t.projectId,
+      t.outletId,
+      t.id,
+    ),
     index("contract_outlet_idx").on(t.outletId),
     index("contract_project_change_seq_idx").on(t.projectId, t.changeSeq),
   ],
@@ -2916,10 +2923,11 @@ export const salesOrder = pgTable(
       columns: [t.tenantId, t.projectId, t.outletId],
       foreignColumns: [outlet.tenantId, outlet.projectId, outlet.id],
     }),
+    // The contract belongs to the outlet of the order (RFC-7 «Приём заказа», ADR-0128 п. 7).
     foreignKey({
       name: "sales_order_contract_fk",
-      columns: [t.tenantId, t.projectId, t.contractId],
-      foreignColumns: [contract.tenantId, contract.projectId, contract.id],
+      columns: [t.tenantId, t.projectId, t.outletId, t.contractId],
+      foreignColumns: [contract.tenantId, contract.projectId, contract.outletId, contract.id],
     }),
     foreignKey({
       name: "sales_order_warehouse_fk",
@@ -3015,7 +3023,7 @@ export const salesOrderLine = pgTable(
     check("sales_order_line_position", sql`${t.position} >= 0`),
     check("sales_order_line_quantity", sql`${t.quantity} > 0`),
     check("sales_order_line_discount", discountRange(t.discountPercent)),
-    check("sales_order_line_vat_rate", vatRateRange(t.vatRate)),
+    check("sales_order_line_vat_rate", sql`${t.vatRate} >= 0 AND ${t.vatRate} < 100`),
     check(
       "sales_order_line_amounts",
       sql`${t.unitPrice} >= 0 AND ${t.discountedUnitPrice} >= 0 AND ${t.lineSum} >= 0 AND ${t.vat} >= 0 AND ${t.weightKg} >= 0`,

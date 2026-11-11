@@ -24,7 +24,8 @@ CREATE TABLE "contract" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "contract_project_external_code_unique" UNIQUE("project_id","external_code"),
-	CONSTRAINT "contract_tenant_project_id_unique" UNIQUE("tenant_id","project_id","id")
+	CONSTRAINT "contract_tenant_project_id_unique" UNIQUE("tenant_id","project_id","id"),
+	CONSTRAINT "contract_tenant_project_outlet_id_unique" UNIQUE("tenant_id","project_id","outlet_id","id")
 );
 --> statement-breakpoint
 CREATE TABLE "contract_price_rule" (
@@ -250,7 +251,7 @@ CREATE TABLE "sales_order_line" (
 	CONSTRAINT "sales_order_line_position" CHECK ("sales_order_line"."position" >= 0),
 	CONSTRAINT "sales_order_line_quantity" CHECK ("sales_order_line"."quantity" > 0),
 	CONSTRAINT "sales_order_line_discount" CHECK ("sales_order_line"."discount_percent" IS NULL OR ("sales_order_line"."discount_percent" BETWEEN 0.5 AND 99 AND "sales_order_line"."discount_percent" * 2 = trunc("sales_order_line"."discount_percent" * 2))),
-	CONSTRAINT "sales_order_line_vat_rate" CHECK ("sales_order_line"."vat_rate" IS NULL OR ("sales_order_line"."vat_rate" >= 0 AND "sales_order_line"."vat_rate" < 100)),
+	CONSTRAINT "sales_order_line_vat_rate" CHECK ("sales_order_line"."vat_rate" >= 0 AND "sales_order_line"."vat_rate" < 100),
 	CONSTRAINT "sales_order_line_amounts" CHECK ("sales_order_line"."unit_price" >= 0 AND "sales_order_line"."discounted_unit_price" >= 0 AND "sales_order_line"."line_sum" >= 0 AND "sales_order_line"."vat" >= 0 AND "sales_order_line"."weight_kg" >= 0)
 );
 --> statement-breakpoint
@@ -316,7 +317,7 @@ ALTER TABLE "promo_outlet" ADD CONSTRAINT "promo_outlet_promo_fk" FOREIGN KEY ("
 ALTER TABLE "promo_outlet" ADD CONSTRAINT "promo_outlet_outlet_fk" FOREIGN KEY ("tenant_id","project_id","outlet_id") REFERENCES "public"."outlet"("tenant_id","project_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_outlet_fk" FOREIGN KEY ("tenant_id","project_id","outlet_id") REFERENCES "public"."outlet"("tenant_id","project_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_contract_fk" FOREIGN KEY ("tenant_id","project_id","contract_id") REFERENCES "public"."contract"("tenant_id","project_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_contract_fk" FOREIGN KEY ("tenant_id","project_id","outlet_id","contract_id") REFERENCES "public"."contract"("tenant_id","project_id","outlet_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_warehouse_fk" FOREIGN KEY ("tenant_id","project_id","warehouse_id") REFERENCES "public"."warehouse"("tenant_id","project_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_price_list_fk" FOREIGN KEY ("tenant_id","project_id","price_list_id") REFERENCES "public"."price_list"("tenant_id","project_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_promo_fk" FOREIGN KEY ("tenant_id","project_id","promo_id") REFERENCES "public"."promo"("tenant_id","project_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -394,8 +395,30 @@ CREATE TRIGGER promo_outlet_change_seq BEFORE INSERT OR UPDATE ON "promo_outlet"
   FOR EACH ROW EXECUTE FUNCTION sfa_set_change_seq();--> statement-breakpoint
 CREATE TRIGGER outlet_closed_day_change_seq BEFORE INSERT OR UPDATE ON "outlet_closed_day"
   FOR EACH ROW EXECUTE FUNCTION sfa_set_change_seq();--> statement-breakpoint
+-- An order changes its number like sfa_set_change_seq (same project lock), except that the
+-- hand-over to the connector does not count: the staff member never sees it, and every attempt of
+-- the worker would otherwise send the order to the device again and take the project lock.
+CREATE FUNCTION sfa_set_order_change_seq() RETURNS trigger
+  LANGUAGE plpgsql
+  SET search_path = public, pg_temp
+  AS $$
+BEGIN
+  IF TG_OP = 'UPDATE'
+     AND to_jsonb(NEW) - 'change_seq' - 'updated_at' - 'transfer_status' - 'transfer_attempts'
+         - 'transfer_error' - 'transferred_at'
+       = to_jsonb(OLD) - 'change_seq' - 'updated_at' - 'transfer_status' - 'transfer_attempts'
+         - 'transfer_error' - 'transferred_at'
+  THEN
+    NEW.change_seq := OLD.change_seq;
+  ELSE
+    PERFORM pg_advisory_xact_lock(hashtextextended('change_seq:' || NEW.project_id::text, 0));
+    NEW.change_seq := nextval('change_seq');
+  END IF;
+  RETURN NEW;
+END
+$$;--> statement-breakpoint
 CREATE TRIGGER sales_order_change_seq BEFORE INSERT OR UPDATE ON "sales_order"
-  FOR EACH ROW EXECUTE FUNCTION sfa_set_change_seq();--> statement-breakpoint
+  FOR EACH ROW EXECUTE FUNCTION sfa_set_order_change_seq();--> statement-breakpoint
 
 -- Project-level like every table with client data (ADR-0001): a row is visible and writable only
 -- when both tenant_id and project_id match the transaction context. Who sees which order (the

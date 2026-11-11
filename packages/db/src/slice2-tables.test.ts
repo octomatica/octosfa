@@ -64,7 +64,10 @@ const newList = (kind: "static" | "matrix" = "static") =>
 
 const SYNCED = ["product", "product_list", "product_list_item", "outlet_assortment"] as const;
 type Synced = (typeof SYNCED)[number];
-/** Order directories and accepted orders (task O.2, ADR-0128 п. 2); lines go with their order. */
+/**
+ * Order directories (task O.2, ADR-0128 п. 2). Accepted orders have their own trigger function
+ * (orders-tables.test.ts); lines go with their order.
+ */
 const ORDER_SYNCED = [
   "contract",
   "contract_price_rule",
@@ -76,7 +79,6 @@ const ORDER_SYNCED = [
   "product_price",
   "promo",
   "promo_outlet",
-  "sales_order",
   "stock",
   "warehouse",
 ];

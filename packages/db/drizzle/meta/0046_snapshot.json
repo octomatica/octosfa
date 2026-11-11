@@ -1,5 +1,5 @@
 {
-  "id": "7f704e71-8747-45c8-9ebc-85ef40676da2",
+  "id": "c040f0e8-1f23-4a75-a339-35b770f5b926",
   "prevId": "d747ac06-409c-4935-b8fe-991b49d49dee",
   "version": "7",
   "dialect": "postgresql",
@@ -2141,6 +2141,16 @@
           "columns": [
             "tenant_id",
             "project_id",
+            "id"
+          ]
+        },
+        "contract_tenant_project_outlet_id_unique": {
+          "name": "contract_tenant_project_outlet_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "project_id",
+            "outlet_id",
             "id"
           ]
         }
@@ -8859,11 +8869,13 @@
           "columnsFrom": [
             "tenant_id",
             "project_id",
+            "outlet_id",
             "contract_id"
           ],
           "columnsTo": [
             "tenant_id",
             "project_id",
+            "outlet_id",
             "id"
           ],
           "onDelete": "no action",
@@ -9321,7 +9333,7 @@
         },
         "sales_order_line_vat_rate": {
           "name": "sales_order_line_vat_rate",
-          "value": "\"sales_order_line\".\"vat_rate\" IS NULL OR (\"sales_order_line\".\"vat_rate\" >= 0 AND \"sales_order_line\".\"vat_rate\" < 100)"
+          "value": "\"sales_order_line\".\"vat_rate\" >= 0 AND \"sales_order_line\".\"vat_rate\" < 100"
         },
         "sales_order_line_amounts": {
           "name": "sales_order_line_amounts",
