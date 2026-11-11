@@ -1504,7 +1504,7 @@ export const en = {
   accessLog: {
     title: "Access log",
     intro:
-      "Every request of a Platform admin to data of a client: who, when, which client and project, what operation. Kept for 24 months. Clients do not see this page; send them the CSV.",
+      "Every request of a Platform admin to data of a client: who, when, which client and project, what operation; also every request of a connector with the API key of a project. Kept for 24 months. Clients do not see this page; send them the CSV.",
     admin: "Platform admin",
     allAdmins: "All admins",
     client: "Client",
@@ -1531,6 +1531,7 @@ export const en = {
     deletedClient: (id: string) => `Deleted client ${id}`,
     deletedProject: (id: string) => `Deleted project ${id}`,
     clientLevel: "Client level",
+    apiKey: (prefix: string) => `API key ${prefix}…`,
   },
   rejections: {
     title: (project?: string) => (project ? `Rejected uploads: ${project}` : "Rejected uploads"),

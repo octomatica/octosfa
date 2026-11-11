@@ -165,6 +165,11 @@ test("order tables are project-level", () => {
   );
 });
 
+// O-13 (SQL part, ADR-0133): the API key of another project is invisible.
+test("API key table is project-level", () => {
+  expect(projectTables.map((t) => t.name)).toEqual(expect.arrayContaining(["project_api_key"]));
+});
+
 // S1-11 (SQL part), S1-D1: two projects of one tenant (A and A2) see only their own rows.
 describe.each(projectTables)("$name (project-level)", ({ name }) => {
   const table = sql.raw(quoteTable(name));

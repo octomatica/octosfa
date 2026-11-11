@@ -31,6 +31,7 @@ const entry = (n: number, overrides: Partial<AccessLogEntry> = {}): AccessLogEnt
   id: `0e000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
   at: "2026-10-22T09:00:00.000Z",
   user: ADMIN,
+  api_key: null,
   tenant: { id: IDS.tenant, name: "Demo" },
   project: { id: IDS.project, name: "Demo Merch" },
   method: "GET",

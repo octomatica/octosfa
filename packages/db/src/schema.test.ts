@@ -36,6 +36,7 @@ import {
   productListItem,
   productListRule,
   productPrice,
+  projectApiKey,
   projectMembership,
   promo,
   promoOutlet,
@@ -252,5 +253,13 @@ test("order tables reference rows of their own project", () => {
   expect(references(salesOrderFinalLine)).toEqual([
     to("order_id", "sales_order"),
     to("product_id", "product"),
+  ]);
+});
+
+// API key of a project (ADR-0133 п. 1): belongs to its project, issued by an account.
+test("project_api_key refers to its project and to the account that issued it", () => {
+  expect(references(projectApiKey)).toEqual([
+    "created_by -> user.id",
+    "tenant_id,project_id -> project.tenant_id,id",
   ]);
 });

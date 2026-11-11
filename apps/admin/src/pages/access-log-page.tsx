@@ -17,6 +17,7 @@ import { useT } from "@/i18n";
 import { intlLocale } from "@/i18n/format";
 import {
   accessLogQuery,
+  actorText,
   csvFileName,
   NO_FILTERS,
   operationText,
@@ -171,7 +172,7 @@ export function AccessLogPage() {
               {rows.map((e) => (
                 <TableRow key={e.id}>
                   <TableCell className="whitespace-nowrap">{timeText(e.at)}</TableCell>
-                  <TableCell>{e.user.name ?? e.user.id}</TableCell>
+                  <TableCell>{actorText(e)}</TableCell>
                   <TableCell>{tenantText(e)}</TableCell>
                   <TableCell>{projectText(e)}</TableCell>
                   <TableCell className="font-mono text-xs">{operationText(e)}</TableCell>

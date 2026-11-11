@@ -1,5 +1,6 @@
 // The CSV statement of the access log (slice 7 В5): what we hand to a client asking who of us saw
 // their data. RFC 4180, UTF-8 with BOM (Excel opens it as UTF-8), `,` as the delimiter, times in UTC.
+import { messages } from "../../i18n/index.ts";
 import type { Entry } from "./repository.ts";
 
 const HEADER = [
@@ -38,8 +39,8 @@ export function entriesCsv(entries: readonly Entry[]): string {
     HEADER,
     ...entries.map((e) => [
       timeOf(e.at),
-      e.user.name ?? e.user.id,
-      e.user.email ?? "",
+      e.user ? (e.user.name ?? e.user.id) : messages().accessLog.apiKey(e.apiKey?.prefix ?? ""),
+      e.user?.email ?? "",
       e.tenant.name ?? e.tenant.id,
       e.project ? (e.project.name ?? e.project.id) : "",
       e.method,

@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   type AccessLogEntry,
   accessLogQuery,
+  actorText,
   csvFileName,
   NO_FILTERS,
   operationText,
@@ -15,6 +16,7 @@ const entry = (overrides: Partial<AccessLogEntry> = {}): AccessLogEntry => ({
   id: "0e000000-0000-4000-8000-000000000001",
   at: "2026-10-22T09:00:00.000Z",
   user: { id: "u", name: "Ops", email: "ops@example.test" },
+  api_key: null,
   tenant: { id: "t", name: "Demo" },
   project: { id: "p", name: "Demo Merch" },
   method: "GET",
@@ -65,4 +67,12 @@ test("csvFileName", () => {
     "access-log_Żabka-Polska-S-A_2026-10-01_now.csv",
   );
   expect(csvFileName({ ...NO_FILTERS, to: "2026-10-31" })).toBe("access-log_start_2026-10-31.csv");
+});
+
+test("who accessed: the Platform admin or the API key of a connector", () => {
+  expect(actorText(entry())).toBe("Ops");
+  expect(actorText(entry({ user: { id: "u", name: null, email: null } }))).toBe("u");
+  expect(actorText(entry({ user: null, api_key: { id: "k", prefix: "sfa_AbCd1234" } }))).toBe(
+    "API key sfa_AbCd1234…",
+  );
 });

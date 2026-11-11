@@ -323,6 +323,13 @@ export const en = {
     settingsForbidden: "Only Platform admin and the Project admin manage the location log",
   },
   orders: {
+    apiKeyForbidden: "Only Platform admin and the Project admin manage the API key of a project",
+    apiKeyNotFound: "The project has no API key",
+    connectorUnauthorized: "A valid API key of the project is required",
+    connectorRateLimited: (seconds: number) =>
+      `Too many requests with this API key: retry in ${seconds} s`,
+    connectorUnknownField: (path: string, directory: string) =>
+      `${path} is not a column of ${directory}`,
     forbidden: "Only Platform admin and the Project admin manage the directories of orders",
     codeRequired: "The code is required",
     nameRequired: "The name is required",
@@ -347,6 +354,7 @@ export const en = {
       "The outlet of a contract cannot change: give the new outlet a new contract code",
   },
   accessLog: {
+    apiKey: (prefix: string) => `API key ${prefix}…`,
     tooManyRows: (max: number) => `More than ${max} rows: narrow the period or choose a client`,
   },
 };

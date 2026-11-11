@@ -82,6 +82,9 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     sales_order: ["SELECT", "INSERT"],
     sales_order_line: ["SELECT", "INSERT"],
     sales_order_final_line: ["SELECT", "INSERT", "DELETE"],
+    // Task O.5 (ADR-0133 п. 1): API keys are issued and revoked, never deleted; revocation and the
+    // last use are column grants.
+    project_api_key: ["SELECT", "INSERT"],
     "rpt.dim_outlet": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.dim_product": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.dim_user": ["SELECT", "INSERT", "UPDATE", "DELETE"],
@@ -190,8 +193,11 @@ const EXPECTED_COLUMNS: Record<
     // ADR-0062 п. 7: the worker locks events (FOR UPDATE SKIP LOCKED) and puts off a failed one.
     rpt_outbox: { UPDATE: ["attempts", "available_at", "last_error"] },
     // ADR-0085: the API appends to the access journal (never its time or status) and never reads it.
+    // ADR-0133 п. 5: or the API key of a connector's request instead of the Platform admin.
     platform_access_log: {
       INSERT: [
+        "api_key_id",
+        "api_key_prefix",
         "method",
         "project_id",
         "request_id",
@@ -201,6 +207,8 @@ const EXPECTED_COLUMNS: Record<
         "user_id",
       ],
     },
+    // ADR-0133 п. 1, 6: a key is revoked once; its last use is noted at most once a minute.
+    project_api_key: { UPDATE: ["last_used_at", "revoked_at"] },
     // ADR-0128 п. 5: the status, the hand-over to the connector and the time of final lines;
     // never the content, the staff member, the outlet or the sums.
     sales_order: {

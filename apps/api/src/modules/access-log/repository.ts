@@ -12,7 +12,10 @@ import type { PlatformDatabase } from "@sfa/db/platform";
 export interface NewEntry {
   requestKey: string;
   requestId: string;
-  userId: string;
+  /** Platform admin; empty — the request of a connector, with its API key (ADR-0133 п. 5). */
+  userId: string | null;
+  apiKeyId: string | null;
+  apiKeyPrefix: string | null;
   tenantId: string;
   projectId: string | null;
   method: string;
@@ -23,9 +26,10 @@ export interface NewEntry {
 export async function appendEntry(tx: AppTransaction, e: NewEntry): Promise<void> {
   await tx.execute(
     sql`INSERT INTO platform_access_log
-          (request_key, request_id, user_id, tenant_id, project_id, method, route)
-        VALUES (${e.requestKey}, ${e.requestId}, ${e.userId}, ${e.tenantId}, ${e.projectId},
-                ${e.method}, ${e.route})
+          (request_key, request_id, user_id, api_key_id, api_key_prefix, tenant_id, project_id,
+           method, route)
+        VALUES (${e.requestKey}, ${e.requestId}, ${e.userId}, ${e.apiKeyId}, ${e.apiKeyPrefix},
+                ${e.tenantId}, ${e.projectId}, ${e.method}, ${e.route})
         ON CONFLICT DO NOTHING`,
   );
 }
@@ -56,7 +60,10 @@ export interface EntryFilter {
 export interface Entry {
   id: string;
   at: Date;
-  user: { id: string; name: string | null; email: string | null };
+  /** Empty: the request of a connector, see `apiKey`. */
+  user: { id: string; name: string | null; email: string | null } | null;
+  /** The API key of a connector's request (ADR-0133 п. 5); empty — a Platform admin's request. */
+  apiKey: { id: string; prefix: string } | null;
   tenant: { id: string; name: string | null };
   project: { id: string; name: string | null } | null;
   method: string;
@@ -68,7 +75,9 @@ export interface Entry {
 interface EntryRow extends Record<string, unknown> {
   id: string;
   at: Date | string;
-  user_id: string;
+  user_id: string | null;
+  api_key_id: string | null;
+  api_key_prefix: string | null;
   user_name: string | null;
   user_email: string | null;
   tenant_id: string;
@@ -84,7 +93,8 @@ interface EntryRow extends Record<string, unknown> {
 const toEntry = (r: EntryRow): Entry => ({
   id: r.id,
   at: new Date(r.at),
-  user: { id: r.user_id, name: r.user_name, email: r.user_email },
+  user: r.user_id ? { id: r.user_id, name: r.user_name, email: r.user_email } : null,
+  apiKey: r.api_key_id && r.api_key_prefix ? { id: r.api_key_id, prefix: r.api_key_prefix } : null,
   tenant: { id: r.tenant_id, name: r.tenant_name },
   project: r.project_id ? { id: r.project_id, name: r.project_name } : null,
   method: r.method,
@@ -120,7 +130,8 @@ export async function listEntries(
       (
         await tx.execute<EntryRow>(
           sql`SELECT l.id, l.at, l.user_id, u.name AS user_name, u.email AS user_email,
-                     l.tenant_id, t.name AS tenant_name, l.project_id, p.name AS project_name,
+                     l.api_key_id, l.api_key_prefix, l.tenant_id, t.name AS tenant_name,
+                     l.project_id, p.name AS project_name,
                      l.method, l.route, l.status, l.request_id
                 FROM platform_access_log l
                 LEFT JOIN "user" u ON u.id = l.user_id

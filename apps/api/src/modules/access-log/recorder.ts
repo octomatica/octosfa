@@ -19,6 +19,12 @@ interface RequestScope {
   touched: boolean;
 }
 
+/** The API key of a connector's request (ADR-0133 п. 5): the journal names it instead of a user. */
+export interface ApiKeyActor {
+  id: string;
+  prefix: string;
+}
+
 export interface Recorder {
   /** `appDb` with the journal added to the transactions of Platform admin requests. */
   db: AppDatabase;
@@ -30,6 +36,11 @@ export interface Recorder {
   bind(request: FastifyRequest, reply: FastifyReply, done: () => void): void;
   /** Key of the request's rows if a row was appended for it. */
   touchedKey(request: FastifyRequest): string | undefined;
+  /**
+   * The request came with the API key of a project (ADR-0133 п. 5): its every transaction under a
+   * client context writes a row of the key, as a Platform admin's request does.
+   */
+  actAsApiKey(request: FastifyRequest, key: ApiKeyActor): void;
 }
 
 export function createRecorder(
@@ -38,21 +49,29 @@ export function createRecorder(
 ): Recorder {
   const scopes = new AsyncLocalStorage<RequestScope>();
   const byRequest = new WeakMap<FastifyRequest, RequestScope>();
+  const apiKeys = new WeakMap<FastifyRequest, ApiKeyActor>();
 
-  /** The row to append for a transaction, or none: not a request, not Platform admin, no client. */
+  /**
+   * The row to append for a transaction, or none: not a request, neither Platform admin nor an API
+   * key, no client.
+   */
   const entryFor = (ctx: SessionContext) => {
     const scope = scopes.getStore();
     if (!scope || ctx.tenantId === undefined) return undefined;
-    const user = userOf(scope.request);
-    if (!user?.isPlatformAdmin) return undefined;
-    return { scope, user, tenantId: ctx.tenantId, projectId: ctx.projectId ?? null };
+    const apiKey = apiKeys.get(scope.request);
+    const user = apiKey ? undefined : userOf(scope.request);
+    if (!apiKey && !user?.isPlatformAdmin) return undefined;
+    const actor = apiKey
+      ? { userId: null, apiKeyId: apiKey.id, apiKeyPrefix: apiKey.prefix }
+      : { userId: user?.id ?? null, apiKeyId: null, apiKeyPrefix: null };
+    return { scope, actor, tenantId: ctx.tenantId, projectId: ctx.projectId ?? null };
   };
 
   const db: AppDatabase = {
     withContext(ctx, fn, options) {
       const entry = entryFor(ctx);
       if (!entry) return appDb.withContext(ctx, fn, options);
-      const { scope, user, tenantId, projectId } = entry;
+      const { scope, actor, tenantId, projectId } = entry;
       const { request } = scope;
       scope.touched = true;
       // A read-only transaction becomes one after the row: Postgres allows read write → read only
@@ -64,7 +83,7 @@ export function createRecorder(
           await appendEntry(tx, {
             requestKey: scope.key,
             requestId: request.id,
-            userId: user.id,
+            ...actor,
             tenantId,
             projectId,
             method: request.method,
@@ -92,6 +111,9 @@ export function createRecorder(
     touchedKey(request) {
       const scope = byRequest.get(request);
       return scope?.touched ? scope.key : undefined;
+    },
+    actAsApiKey(request, key) {
+      apiKeys.set(request, key);
     },
   };
 }
