@@ -265,6 +265,7 @@ describe("every admin route refuses the observer unless ADR-0074 opens it", () =
       .replace("{projectId}", P)
       .replace("{tenantId}", T)
       .replace("{version}", "1")
+      .replace("{directory}", "prices")
       .replace(/\{[^}]+\}/g, () => randomUUID());
 
   test("403 on everything else, whatever the body; the opened ones answer", async () => {

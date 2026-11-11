@@ -27,6 +27,7 @@ import {
   configCatalog,
   createCatalog,
   importFiles,
+  orderCatalog,
   planOutlets,
   reportAttributes,
   syncOutlets,
@@ -38,6 +39,7 @@ import {
 import { type Chat, createChat, type RealtimeOptions } from "../src/modules/chat/index.ts";
 import { configDocuments, createConfig } from "../src/modules/config/index.ts";
 import { createLocation } from "../src/modules/location/index.ts";
+import { createOrders } from "../src/modules/orders/index.ts";
 import {
   createPlans,
   type Plans,
@@ -365,6 +367,12 @@ export async function harness(
     settings: projectSettings,
     now: () => now,
   });
+  const orders = createOrders({
+    appDb,
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    catalog: orderCatalog,
+  });
   const sink = new LogSink();
   /** The API over the same modules; each has its own `chat`, as each process has its own sockets. */
   const build = (chat: Chat) =>
@@ -384,6 +392,7 @@ export async function harness(
         reports,
         chat,
         location,
+        orders,
         releases,
         assistant,
         errors: options.errors,

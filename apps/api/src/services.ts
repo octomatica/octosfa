@@ -13,6 +13,7 @@ import {
   configCatalog,
   createCatalog,
   importFiles,
+  orderCatalog,
   planOutlets,
   reportAttributes,
   syncOutlets,
@@ -24,6 +25,7 @@ import {
 import { createChat } from "./modules/chat/index.ts";
 import { configDocuments, createConfig } from "./modules/config/index.ts";
 import { createLocation } from "./modules/location/index.ts";
+import { createOrders } from "./modules/orders/index.ts";
 import { createPlans, planTemplates, syncPlans, visitPlans } from "./modules/plans/index.ts";
 import {
   createProjects,
@@ -186,6 +188,12 @@ export function createServices(
     settings: projectSettings,
     ...now,
   });
+  const orders = createOrders({
+    appDb: db,
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    catalog: orderCatalog,
+  });
   // ADR-0069 п. 4: the minimum from `app_release` (sfa_platform), `MIN_APP_VERSION` its floor.
   const releases = createReleases({
     db: authDb,
@@ -237,6 +245,7 @@ export function createServices(
     reports,
     chat,
     location,
+    orders,
     releases,
     assistant,
     async close() {
