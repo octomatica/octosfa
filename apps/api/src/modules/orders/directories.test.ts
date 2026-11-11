@@ -270,6 +270,17 @@ describe("prices and stock: full by price list or warehouse", () => {
     );
     expect(other?.active).toBe(true);
 
+    // A price list only in rows with errors keeps all its prices.
+    await load("prices", ["price_list_code,product_code,price", "PL-2,SKU-1,4", "PL-2,SKU-2,4"]);
+    const typo = await load("prices", [
+      "price_list_code,product_code,price",
+      "PL-1,SKU-1,10.5",
+      "PL-1,SKU-3,2",
+      "PL-2,SKU-3,x",
+    ]);
+    expect(typo).toMatchObject({ unchanged: 2, deactivated: 0 });
+    expect(typo.errors.map((e) => e.code)).toEqual(["invalid_number"]);
+
     // The price comes back with the SKU.
     const back = await load("prices", [
       "price_list_code,product_code,price",
@@ -359,6 +370,40 @@ describe("groups", () => {
       "G-JUICE,Juice drinks,G-DRINKS",
     ]);
 
+    // Only the row that changes a parent is refused; a row repeating its parent is written.
+    await load("product-groups", [
+      "external_code,name,parent_code",
+      "G-T,T,",
+      "G-S,S,G-T",
+      "G-R,R,G-S",
+    ]);
+    const closing = await load("product-groups", [
+      "external_code,name,parent_code",
+      "G-T,T,G-R",
+      "G-S,S renamed,G-T",
+    ]);
+    expect(closing).toMatchObject({ updated: 1 });
+    expect(closing.errors.map((e) => [e.row, e.code])).toEqual([[2, "group_cycle"]]);
+    // Two new groups in a cycle are both refused, and then a child of one has no parent.
+    const loop = await load("product-groups", [
+      "external_code,name,parent_code",
+      "G-A,A,G-B",
+      "G-B,B,G-A",
+      "G-C,C,G-A",
+    ]);
+    expect(loop).toMatchObject({ created: 0 });
+    expect(loop.errors.map((e) => [e.row, e.code])).toEqual([
+      [2, "group_cycle"],
+      [3, "group_cycle"],
+      [4, "unknown_group"],
+    ]);
+    await load("product-groups", [
+      "external_code,name,active",
+      "G-T,T,false",
+      "G-S,S,false",
+      "G-R,R,false",
+    ]);
+
     const members = await load("product-group-members", [
       "group_code,product_code,active",
       "G-JUICE,SKU-1,",
@@ -371,7 +416,7 @@ describe("groups", () => {
     expect(members.errors.map((e) => e.code)).toEqual(["unknown_group", "unknown_product"]);
     await load("product-group-members", ["group_code,product_code,active", "G-DRINKS,SKU-2,false"]);
 
-    const tree = await list("product-groups");
+    const tree = await list("product-groups?active=true");
     expect(
       tree.map((g: { external_code: string; parent_id: string | null; products: number }) => [
         g.external_code,
@@ -524,7 +569,7 @@ describe("contracts and outlet data", () => {
     expect(closed.days.map((d: { date: string }) => d.date)).toEqual(["2026-12-31"]);
   });
 
-  test("RLS: the rows of the other project stay unseen and untouched", async () => {
+  test("the same codes in the other project are other rows (codes resolve only in the project, see SKU-OTHER and O-OTHER above)", async () => {
     const res = await call(
       "POST",
       `/projects/${OTHER}/order-directories/price-lists/import`,

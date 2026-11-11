@@ -105,11 +105,21 @@ const ProductGroup = z
   .meta({ id: "ProductGroup" });
 
 const PriceListRow = z
-  .object({ ...DirectoryRef.shape, active: z.boolean(), prices: z.number().int() })
+  .object({
+    ...DirectoryRef.shape,
+    active: z.boolean(),
+    /** Active prices, deactivated SKU included: the phone leaves those out. */
+    prices: z.number().int(),
+  })
   .meta({ id: "PriceList" });
 
 const WarehouseRow = z
-  .object({ ...DirectoryRef.shape, active: z.boolean(), stock: z.number().int() })
+  .object({
+    ...DirectoryRef.shape,
+    active: z.boolean(),
+    /** Active stock, deactivated SKU included: the phone leaves those out. */
+    stock: z.number().int(),
+  })
   .meta({ id: "Warehouse" });
 
 const CounterpartyPage = z

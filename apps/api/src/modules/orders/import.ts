@@ -153,9 +153,14 @@ const productGroups: Importer = async ({ tx, ctx, parsed, r, header }) => {
       }
       if (node === start) for (const n of seen) inCycle.add(n);
     }
-    const cyclic = accepted.filter(
-      (g) => inCycle.has(str(g, "external_code")) && opt(g, "parent_code") !== undefined,
-    );
+    // The stored tree has no cycle, so every cycle has an edge the file changes: only those rows
+    // are refused, a row repeating its stored parent keeps its other values.
+    const cyclic = accepted.filter((g) => {
+      const code = str(g, "external_code");
+      const parent = opt(g, "parent_code");
+      if (!inCycle.has(code) || parent === undefined) return false;
+      return !storedParent.has(code) || storedParent.get(code) !== parent;
+    });
     for (const g of cyclic) r.fail(g, header("parent_code"), "group_cycle", m.orders.groupCycle);
     accepted = accepted.filter((g) => !cyclic.includes(g));
     if (unknown.length === 0 && cyclic.length === 0) break;
@@ -330,10 +335,8 @@ const fullByOwner =
     );
     // Held rows name their pair by code; a code unknown to the project names nothing to keep.
     const heldIds = await resolveQuietly(run, held, ownerColumn, ownerRef);
-    for (const row of held) {
-      const owner = heldIds.id(row, ownerColumn);
-      if (owner) owners.add(owner);
-    }
+    // An owner only in rows with errors is not imported in full: one typo must not empty its
+    // whole price list or warehouse.
     const kept = [
       ...rows.map((row) => ({
         owner: id(row, ownerColumn) ?? "",
