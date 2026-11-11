@@ -79,6 +79,8 @@ const productColumns = {
   name: product.name,
   brand: product.brand,
   category: product.category,
+  weightKg: product.weightKg,
+  vatRate: product.vatRate,
   attributes: product.attributes,
   active: product.active,
 };

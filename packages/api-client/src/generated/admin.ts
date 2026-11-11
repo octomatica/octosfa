@@ -9026,6 +9026,7 @@ export interface components {
         CreateOutletRequestInput: {
             external_code: string;
             name: string;
+            public_name?: string | null;
             address?: string | null;
             city?: string | null;
             region?: string | null;
@@ -9044,6 +9045,7 @@ export interface components {
         UpdateOutletRequestInput: {
             external_code?: string;
             name?: string;
+            public_name?: string | null;
             address?: string | null;
             city?: string | null;
             region?: string | null;
@@ -9058,7 +9060,7 @@ export interface components {
             };
             active?: boolean;
         };
-        /** @description Known columns (the header row; case and spaces ignored): external_code, name, address, city, region, chain, channel, latitude, longitude, geofence_radius_m, timezone, active. Any other column is an outlet attribute named by its header. */
+        /** @description Known columns (the header row; case and spaces ignored): external_code, name, public_name, address, city, region, chain, channel, latitude, longitude, geofence_radius_m, timezone, active. Any other column is an outlet attribute named by its header. */
         ImportOutletsRequestInput: {
             /** @enum {string} */
             format: "csv" | "xlsx";
@@ -9072,7 +9074,7 @@ export interface components {
         UnassignRequestInput: {
             outlet_ids: string[];
         };
-        /** @description Known columns (the header row; case and spaces ignored): external_code, name, brand, category, active. Any other column is a SKU attribute named by its header. */
+        /** @description Known columns (the header row; case and spaces ignored): external_code, name, brand, category, weight_kg, vat_rate, active. Any other column is a SKU attribute named by its header. */
         ImportProductsRequestInput: {
             /** @enum {string} */
             format: "csv" | "xlsx";
@@ -9874,6 +9876,7 @@ export interface components {
             id: string;
             external_code: string;
             name: string;
+            public_name: string | null;
             address: string | null;
             city: string | null;
             region: string | null;
@@ -9917,6 +9920,10 @@ export interface components {
             name: string;
             brand: string | null;
             category: string | null;
+            /** @description Weight of one unit, kg: a decimal string without trailing zeros (0 — unknown). */
+            weight_kg: string;
+            /** @description VAT rate, %, a decimal string; null — the VAT rate of the project. */
+            vat_rate: string | null;
             attributes: {
                 [key: string]: string;
             };

@@ -108,6 +108,7 @@ describe("S3-6: create an outlet", () => {
     const res = await create({
       external_code: " G-1 ",
       name: "Gdańsk shop",
+      public_name: "Shop on Długa",
       address: "Długa 1",
       city: "Gdańsk",
       latitude: 54.3487,
@@ -120,6 +121,7 @@ describe("S3-6: create an outlet", () => {
       id: expect.any(String),
       external_code: "G-1",
       name: "Gdańsk shop",
+      public_name: "Shop on Długa",
       address: "Długa 1",
       city: "Gdańsk",
       region: null,

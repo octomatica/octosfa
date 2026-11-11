@@ -23,6 +23,7 @@ const OUTLET: components["schemas"]["Outlet"] = {
   id: "0e000000-0000-4000-8000-000000000001",
   external_code: "SHOP-1",
   name: "Hypermarket",
+  public_name: null,
   address: "Main st 1",
   city: "Gdańsk",
   region: null,

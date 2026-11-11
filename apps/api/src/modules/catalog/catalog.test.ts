@@ -231,6 +231,18 @@ describe("S1-3: import of outlets", () => {
     expect((await byCode("E-4")).active).toBe(true);
   });
 
+  test("public name: written, kept by a file without the column, cleared by an empty cell", async () => {
+    let res = await importFile(csv(["external_code,name,public_name", "E-4,Also good,Shop No. 4"]));
+    expect(res.json()).toMatchObject({ updated: 1 });
+    expect((await byCode("E-4")).public_name).toBe("Shop No. 4");
+    res = await importFile(csv(["external_code,name", "E-4,Also good"]));
+    expect(res.json()).toMatchObject({ unchanged: 1 });
+    expect((await byCode("E-4")).public_name).toBe("Shop No. 4");
+    res = await importFile(csv(["external_code,name,public_name", "E-4,Also good,"]));
+    expect(res.json()).toMatchObject({ updated: 1 });
+    expect((await byCode("E-4")).public_name).toBeNull();
+  });
+
   test("a file without the `timezone` column keeps the stored zone (ADR-0003: the file wins)", async () => {
     const before = await changeSeqs();
     const res = await importFile(

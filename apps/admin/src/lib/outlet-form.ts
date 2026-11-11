@@ -94,6 +94,7 @@ export function osmUrl(latitude: number, longitude: number): string {
 export const STANDARD_FIELDS = [
   "external_code",
   "name",
+  "public_name",
   ...TEXT_FIELDS,
   "latitude",
   "longitude",

@@ -5,6 +5,7 @@ import type { OutletInput } from "./outlet-rows.ts";
 
 const stored: OutletValues = {
   name: "Shop",
+  publicName: "Shop No. 1",
   address: "Main st 1",
   city: "Warsaw",
   region: "Mazovia",
@@ -35,6 +36,7 @@ describe("mergeOutlet", () => {
   test("a new outlet: defaults, active, zone of the project without coordinates", () => {
     expect(mergeOutlet(undefined, input(), zones)).toEqual({
       name: "Shop",
+      publicName: null,
       address: null,
       city: null,
       region: null,
@@ -110,5 +112,6 @@ describe("sameOutlet", () => {
     );
     expect(sameOutlet(stored, { ...stored, latitude: 52.2300001 })).toBe(false);
     expect(sameOutlet(stored, { ...stored, address: null })).toBe(false);
+    expect(sameOutlet(stored, { ...stored, publicName: null })).toBe(false);
   });
 });

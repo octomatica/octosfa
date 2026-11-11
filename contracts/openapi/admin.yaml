@@ -584,6 +584,10 @@ components:
         name:
           type: string
           maxLength: 500
+        public_name:
+          nullable: true
+          type: string
+          maxLength: 500
         address:
           nullable: true
           type: string
@@ -644,6 +648,10 @@ components:
           type: string
           maxLength: 500
         name:
+          type: string
+          maxLength: 500
+        public_name:
+          nullable: true
           type: string
           maxLength: 500
         address:
@@ -714,9 +722,9 @@ components:
         - format
         - content_base64
       description: "Known columns (the header row; case and spaces ignored):
-        external_code, name, address, city, region, chain, channel, latitude,
-        longitude, geofence_radius_m, timezone, active. Any other column is an
-        outlet attribute named by its header."
+        external_code, name, public_name, address, city, region, chain, channel,
+        latitude, longitude, geofence_radius_m, timezone, active. Any other
+        column is an outlet attribute named by its header."
     AssignRequestInput:
       type: object
       properties:
@@ -764,8 +772,8 @@ components:
         - format
         - content_base64
       description: "Known columns (the header row; case and spaces ignored):
-        external_code, name, brand, category, active. Any other column is a SKU
-        attribute named by its header."
+        external_code, name, brand, category, weight_kg, vat_rate, active. Any
+        other column is a SKU attribute named by its header."
     ProductListKindInput:
       type: string
       enum:
@@ -3241,6 +3249,9 @@ components:
           type: string
         name:
           type: string
+        public_name:
+          nullable: true
+          type: string
         address:
           nullable: true
           type: string
@@ -3283,6 +3294,7 @@ components:
         - id
         - external_code
         - name
+        - public_name
         - address
         - city
         - region
@@ -3397,6 +3409,14 @@ components:
         category:
           nullable: true
           type: string
+        weight_kg:
+          type: string
+          description: "Weight of one unit, kg: a decimal string without trailing zeros (0
+            — unknown)."
+        vat_rate:
+          nullable: true
+          description: VAT rate, %, a decimal string; null — the VAT rate of the project.
+          type: string
         attributes:
           type: object
           additionalProperties:
@@ -3409,6 +3429,8 @@ components:
         - name
         - brand
         - category
+        - weight_kg
+        - vat_rate
         - attributes
         - active
       additionalProperties: false

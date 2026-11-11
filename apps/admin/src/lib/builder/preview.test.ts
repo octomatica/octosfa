@@ -19,6 +19,7 @@ const outlet = (code: string, extra: Partial<Outlet> = {}): Outlet => ({
   id: `id-${code}`,
   external_code: code,
   name: `Shop ${code}`,
+  public_name: null,
   address: null,
   city: "Warsaw",
   region: null,
@@ -40,6 +41,8 @@ const product = (code: string, brand: string | null, attributes = {}): ProjectPr
   name: `SKU ${code}`,
   brand,
   category: null,
+  weight_kg: "0",
+  vat_rate: null,
   attributes,
   active: true,
 });

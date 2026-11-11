@@ -26,6 +26,9 @@ listed and import the file again: outlets already imported are not duplicated.
 The time zone of an outlet comes from the `timezone` column; if it is empty, from the coordinates;
 without coordinates, the project's time zone is used.
 
+The `public_name` column is the name of the outlet for customers, such as the sign over the shop;
+orders show it next to `name`. It may be left empty.
+
 ## Add an outlet by hand
 
 Select **New outlet**, fill in the outlet, its location and attributes, and select
