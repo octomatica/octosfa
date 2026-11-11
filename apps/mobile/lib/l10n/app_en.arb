@@ -1176,5 +1176,78 @@
     }
   },
   "locationOpenSettings": "Open phone settings",
-  "locationFootnote": "Without location access, visits go on as usual, just without coordinates. Only the project office can turn the log on or off."
+  "locationFootnote": "Without location access, visits go on as usual, just without coordinates. Only the project office can turn the log on or off.",
+  "tabOrders": "Orders",
+  "ordersDrafts": "Drafts · {count}",
+  "@ordersDrafts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ordersEmpty": "No drafts created",
+  "orderStatusDraft": "Draft",
+  "orderCreate": "Create order",
+  "orderDraftEntry": "Order draft",
+  "orderEntrySummary": "{lines, plural, =0{No items} =1{1 item} other{{lines} items}} · {total}",
+  "@orderEntrySummary": {
+    "placeholders": {
+      "lines": {
+        "type": "int"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "orderMoney": "{amount} {currency}",
+  "@orderMoney": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
+  "orderVisitCard": "Order",
+  "orderAccepted": "No. {number} · {total}",
+  "@orderAccepted": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "orderDetailsTitle": "Order details",
+  "orderContract": "Contract",
+  "orderCounterparty": "Counterparty",
+  "orderNotChosen": "Not chosen",
+  "orderDeliveryDate": "Delivery date",
+  "orderWarehouse": "Warehouse",
+  "orderPriceList": "Price type",
+  "orderFromContract": "from contract",
+  "orderDeliveryMethod": "Delivery method",
+  "orderShipment": "Shipment",
+  "orderPickup": "Pickup",
+  "orderAddress": "Delivery address",
+  "orderDiscount": "Order discount, %",
+  "orderPromo": "Promotion",
+  "orderNoPromo": "None",
+  "orderPromoParticipation": "Participates in a promotion",
+  "orderComment": "Comment",
+  "orderToProducts": "To products",
+  "orderCatalogUnavailable": "Order data is not available right now",
+  "orderOutletUnavailable": "Store data is not available right now",
+  "orderNoContracts": "This store has no contracts. An order can't be created.",
+  "orderContractGone": "The selected contract is no longer available. Select another contract.",
+  "orderDetailsIncomplete": "Order details are not filled in",
+  "orderSaveFailed": "Failed to save changes",
+  "orderDateNotFuture": "Delivery date must be in the future",
+  "orderDiscountInvalid": "Enter a discount from 0 to 99 in steps of 0.5%"
 }

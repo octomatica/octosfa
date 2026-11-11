@@ -16,6 +16,7 @@ import '../chat/chat_cards.dart';
 import '../chat/chat_screen.dart';
 import '../chat/chat_tools.dart';
 import '../chat/chats_tab.dart';
+import '../orders/orders_tab.dart';
 import '../team/team_tab.dart';
 import '../update/update_app_screen.dart';
 import '../update/update_available_banner.dart';
@@ -27,7 +28,8 @@ import '../settings/settings_screen.dart';
 import 'sign_out.dart';
 
 /// The main screen of a signed-in worker (RFC-4 «Карта экранов»): «My day» and «Outlets», and
-/// «Team» for a supervisor (RFC-4 «Режим супервайзера»), «Chats» last while the project has the
+/// «Team» for a supervisor (RFC-4 «Режим супервайзера»), «Orders» while the user may order (RFC-4
+/// «Заказы»), «Chats» last while the project has the
 /// messenger on (RFC-4 «Мессенджер», ADR-0100 p. 8); the project name and `SyncBadge` on top. Everything comes from the local database: it opens without
 /// network (S0-6). An app older than the minimum version shows «Update the app» instead, once no
 /// visit is in progress and the outbox is sent (ADR-0044); an app older than the latest released
@@ -61,7 +63,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 /// The tabs of the main screen, in their order.
-enum HomeTab { day, outlets, team, chats }
+enum HomeTab { day, outlets, team, orders, chats }
 
 class _HomeScreenState extends State<HomeScreen> {
   HomeTab _tab = HomeTab.day;
@@ -70,6 +72,10 @@ class _HomeScreenState extends State<HomeScreen> {
   /// The user is a supervisor: the «Team» tab (RFC-4).
   bool _supervisor = false;
   StreamSubscription<bool>? _supervision;
+
+  /// The user may create orders (RFC-7 «Мобилка: где заказы»): the «Orders» tab.
+  bool _orders = false;
+  StreamSubscription<bool>? _ordersSwitch;
 
   /// The messenger while the project has it on; its tab is «Chats».
   Messenger? _messenger;
@@ -93,6 +99,13 @@ class _HomeScreenState extends State<HomeScreen> {
     _supervision = widget.work.team?.watchSupervisor().listen((value) {
       if (value != _supervisor) setState(() => _supervisor = value);
     });
+    _ordersSwitch = widget.work.orders
+        ?.watchSettings()
+        .map((s) => s.enabled)
+        .distinct()
+        .listen((value) {
+          if (value != _orders) setState(() => _orders = value);
+        });
     if (widget.work.messenger != null) {
       _messengerSwitch = widget.work.data.watchMessengerEnabled().listen(
         _messengerChanged,
@@ -166,6 +179,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _lifecycle.dispose();
     unawaited(_taps?.cancel());
     unawaited(_supervision?.cancel());
+    unawaited(_ordersSwitch?.cancel());
     unawaited(_messengerSwitch?.cancel());
     unawaited(_locationSwitch?.cancel());
     unawaited(_messenger?.dispose());
@@ -331,9 +345,10 @@ class _HomeScreenState extends State<HomeScreen> {
       HomeTab.day,
       HomeTab.outlets,
       if (supervisor) HomeTab.team,
+      if (_orders) HomeTab.orders,
       if (messenger != null) HomeTab.chats,
     ];
-    // No longer a supervisor or the messenger turned off (the last pull said so): «My day».
+    // No longer a supervisor, orders or the messenger turned off (the last pull said so): «My day».
     final tab = tabs.contains(_tab) ? _tab : HomeTab.day;
     final available = status?.availableAppVersion;
     final dismiss = sync?.dismissAppUpdate;
@@ -435,6 +450,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 selectedIcon: const Icon(Icons.groups),
                 label: l10n.tabTeam,
               ),
+              HomeTab.orders => TestId(
+                'tab.orders',
+                child: NavigationDestination(
+                  key: const Key('tab.orders'),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  selectedIcon: const Icon(Icons.receipt_long),
+                  label: l10n.tabOrders,
+                ),
+              ),
               HomeTab.chats => TestId(
                 'tab.chats',
                 child: StreamBuilder<int>(
@@ -518,6 +542,10 @@ class _HomeScreenState extends State<HomeScreen> {
             onRefresh: _refresh,
             // Up only, as a finished visit: the task goes at once.
             onTaskSaved: sync?.visitCompleted,
+          ),
+          HomeTab.orders => OrdersTab(
+            session: widget.session,
+            work: widget.work,
           ),
           HomeTab.chats => ChatsTab(
             key: ObjectKey(messenger),

@@ -1809,4 +1809,130 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get locationFootnote =>
       'Without location access, visits go on as usual, just without coordinates. Only the project office can turn the log on or off.';
+
+  @override
+  String get tabOrders => 'Orders';
+
+  @override
+  String ordersDrafts(int count) {
+    return 'Drafts · $count';
+  }
+
+  @override
+  String get ordersEmpty => 'No drafts created';
+
+  @override
+  String get orderStatusDraft => 'Draft';
+
+  @override
+  String get orderCreate => 'Create order';
+
+  @override
+  String get orderDraftEntry => 'Order draft';
+
+  @override
+  String orderEntrySummary(int lines, String total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      lines,
+      locale: localeName,
+      other: '$lines items',
+      one: '1 item',
+      zero: 'No items',
+    );
+    return '$_temp0 · $total';
+  }
+
+  @override
+  String orderMoney(String amount, String currency) {
+    return '$amount $currency';
+  }
+
+  @override
+  String get orderVisitCard => 'Order';
+
+  @override
+  String orderAccepted(int number, String total) {
+    return 'No. $number · $total';
+  }
+
+  @override
+  String get orderDetailsTitle => 'Order details';
+
+  @override
+  String get orderContract => 'Contract';
+
+  @override
+  String get orderCounterparty => 'Counterparty';
+
+  @override
+  String get orderNotChosen => 'Not chosen';
+
+  @override
+  String get orderDeliveryDate => 'Delivery date';
+
+  @override
+  String get orderWarehouse => 'Warehouse';
+
+  @override
+  String get orderPriceList => 'Price type';
+
+  @override
+  String get orderFromContract => 'from contract';
+
+  @override
+  String get orderDeliveryMethod => 'Delivery method';
+
+  @override
+  String get orderShipment => 'Shipment';
+
+  @override
+  String get orderPickup => 'Pickup';
+
+  @override
+  String get orderAddress => 'Delivery address';
+
+  @override
+  String get orderDiscount => 'Order discount, %';
+
+  @override
+  String get orderPromo => 'Promotion';
+
+  @override
+  String get orderNoPromo => 'None';
+
+  @override
+  String get orderPromoParticipation => 'Participates in a promotion';
+
+  @override
+  String get orderComment => 'Comment';
+
+  @override
+  String get orderToProducts => 'To products';
+
+  @override
+  String get orderCatalogUnavailable => 'Order data is not available right now';
+
+  @override
+  String get orderOutletUnavailable => 'Store data is not available right now';
+
+  @override
+  String get orderNoContracts =>
+      'This store has no contracts. An order can\'t be created.';
+
+  @override
+  String get orderContractGone =>
+      'The selected contract is no longer available. Select another contract.';
+
+  @override
+  String get orderDetailsIncomplete => 'Order details are not filled in';
+
+  @override
+  String get orderSaveFailed => 'Failed to save changes';
+
+  @override
+  String get orderDateNotFuture => 'Delivery date must be in the future';
+
+  @override
+  String get orderDiscountInvalid =>
+      'Enter a discount from 0 to 99 in steps of 0.5%';
 }
