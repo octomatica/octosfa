@@ -15,28 +15,43 @@ import {
   chatMessage,
   configDraft,
   configVersion,
+  contract,
+  contractPriceRule,
+  counterparty,
   dbKeyCopy,
   device,
   locationPoint,
   outlet,
   outletAssortment,
   outletAttribute,
+  outletClosedDay,
   photo,
   platformAccessLog,
+  priceList,
   product,
   productAttribute,
+  productGroup,
+  productGroupMember,
   productList,
   productListItem,
   productListRule,
+  productPrice,
   projectMembership,
+  promo,
+  promoOutlet,
   refreshToken,
   reportExport,
+  salesOrder,
+  salesOrderFinalLine,
+  salesOrderLine,
+  stock,
   userSyncState,
   visit,
   visitPlan,
   visitPlanRule,
   visitRejection,
   visitTask,
+  warehouse,
 } from "./schema.ts";
 
 function references(table: PgTable) {
@@ -185,5 +200,57 @@ test("location log points reference the account and the project", () => {
   expect(references(locationPoint)).toEqual([
     "tenant_id,project_id -> project.tenant_id,id",
     "user_id -> user.id",
+  ]);
+});
+
+// Orders (ADR-0128): every directory row and every order row refers to rows of its own project; the
+// staff member of an order is an account; the visit has no key (it may come later, O-7); the
+// parent of a group is in the hand-written migration (ON DELETE SET NULL of one column).
+test("order tables reference rows of their own project", () => {
+  const toProject = "tenant_id,project_id -> project.tenant_id,id";
+  const to = (column: string, table: string) =>
+    `tenant_id,project_id,${column} -> ${table}.tenant_id,project_id,id`;
+  for (const table of [productGroup, priceList, warehouse, counterparty, promo]) {
+    expect(references(table)).toEqual([toProject]);
+  }
+  expect(references(productGroupMember)).toEqual([
+    to("group_id", "product_group"),
+    to("product_id", "product"),
+  ]);
+  expect(references(productPrice)).toEqual([
+    to("price_list_id", "price_list"),
+    to("product_id", "product"),
+  ]);
+  expect(references(stock)).toEqual([to("product_id", "product"), to("warehouse_id", "warehouse")]);
+  expect(references(contract)).toEqual([
+    to("counterparty_id", "counterparty"),
+    to("outlet_id", "outlet"),
+    to("price_list_id", "price_list"),
+    to("warehouse_id", "warehouse"),
+  ]);
+  expect(references(contractPriceRule)).toEqual([
+    to("contract_id", "contract"),
+    to("group_id", "product_group"),
+    to("price_list_id", "price_list"),
+    to("product_id", "product"),
+  ]);
+  expect(references(promoOutlet)).toEqual([to("outlet_id", "outlet"), to("promo_id", "promo")]);
+  expect(references(outletClosedDay)).toEqual([to("outlet_id", "outlet")]);
+  expect(references(salesOrder)).toEqual([
+    to("outlet_id", "outlet"),
+    "tenant_id,project_id,outlet_id,contract_id -> contract.tenant_id,project_id,outlet_id,id",
+    to("price_list_id", "price_list"),
+    to("promo_id", "promo"),
+    to("warehouse_id", "warehouse"),
+    "user_id -> user.id",
+  ]);
+  expect(references(salesOrderLine)).toEqual([
+    to("order_id", "sales_order"),
+    to("price_list_id", "price_list"),
+    to("product_id", "product"),
+  ]);
+  expect(references(salesOrderFinalLine)).toEqual([
+    to("order_id", "sales_order"),
+    to("product_id", "product"),
   ]);
 });

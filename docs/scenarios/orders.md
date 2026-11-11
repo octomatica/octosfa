@@ -55,6 +55,8 @@
 
 Порядок: O.1 → O.2 → (O.3, O.4, O.5, O.9 параллельно) → O.6 и O.7 после O.2 и O.3 → O.8 после O.7 → O.10 после O.7 → O.11 сразу, параллельно серверу → O.12 после O.6 и O.11 → O.13 после O.3 и O.12 → O.14 после O.7 и O.13 → O.15 после O.13 → O.16 после O.7 → O.17. Начинаем с O.2 и O.11: без таблиц нельзя ни API, ни экраны, а макеты нужны владельцу заранее.
 
+Issues: O.2 — [#415](https://github.com/champion-automatica/octosfa/issues/415), O.3 — [#416](https://github.com/champion-automatica/octosfa/issues/416), O.4 — [#417](https://github.com/champion-automatica/octosfa/issues/417), O.5 — [#418](https://github.com/champion-automatica/octosfa/issues/418), O.6 — [#419](https://github.com/champion-automatica/octosfa/issues/419), O.7 — [#420](https://github.com/champion-automatica/octosfa/issues/420), O.8 — [#421](https://github.com/champion-automatica/octosfa/issues/421), O.9 — [#422](https://github.com/champion-automatica/octosfa/issues/422), O.10 — [#423](https://github.com/champion-automatica/octosfa/issues/423), O.11 — [#424](https://github.com/champion-automatica/octosfa/issues/424), O.12 — [#425](https://github.com/champion-automatica/octosfa/issues/425), O.13 — [#426](https://github.com/champion-automatica/octosfa/issues/426), O.14 — [#427](https://github.com/champion-automatica/octosfa/issues/427), O.15 — [#428](https://github.com/champion-automatica/octosfa/issues/428), O.16 — [#429](https://github.com/champion-automatica/octosfa/issues/429), O.17 — [#430](https://github.com/champion-automatica/octosfa/issues/430).
+
 ### O.1 Docs: RFC-7, ADR-0127, план
 RFC-7, исходная спека и ADR-0127 — PR [#413](https://github.com/champion-automatica/octosfa/pull/413) (слит 2026-11-10); этот PR — план, статус RFC-7 «утверждён». Чувствительное изменение: нет.
 
@@ -120,6 +122,7 @@ RFC-7, исходная спека и ADR-0127 — PR [#413](https://github.com/
 
 ### O.17 Приёмка: e2e, демо-данные, staging
 - Демо-справочники заказов в `demo/` и команда их загрузки на staging, e2e админки и интеграционные тесты мобилки по сценариям, таблица покрытия, шаги приёмки владельца в `demo/README.md`.
+- Строка о заказах в реестре обработки `docs/gdpr/processing-register.md` (сотрудник и точка в заказе, срок — как у визитов, RFC-7 «Права и безопасность»).
 - Чувствительное изменение: нет.
 
 ## Что нужно от владельца

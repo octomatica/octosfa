@@ -49,6 +49,23 @@ export const BATCHED_TABLES = [
   "visit",
   "visit_plan",
   "visit_plan_rule",
+  // Orders (ADR-0128 п. 7): lines, then orders, then the directories they point to; groups point
+  // to their parents with SET NULL, so a batch may take a parent first.
+  "sales_order_final_line",
+  "sales_order_line",
+  "sales_order",
+  "contract_price_rule",
+  "contract",
+  "counterparty",
+  "promo_outlet",
+  "promo",
+  "outlet_closed_day",
+  "stock",
+  "warehouse",
+  "product_price",
+  "price_list",
+  "product_group_member",
+  "product_group",
   // Catalog.
   "outlet_assortment",
   "product_list_item",

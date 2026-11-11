@@ -65,6 +65,22 @@ describe("migrations on an empty database (S0-D1)", () => {
         "rpt.fact_task",
         "rpt.fact_visit",
         "rpt.last_price",
+        // Orders (task O.2, ADR-0128).
+        "contract",
+        "contract_price_rule",
+        "counterparty",
+        "outlet_closed_day",
+        "price_list",
+        "product_group",
+        "product_group_member",
+        "product_price",
+        "promo",
+        "promo_outlet",
+        "sales_order",
+        "sales_order_final_line",
+        "sales_order_line",
+        "stock",
+        "warehouse",
       ].sort((x, y) => x.localeCompare(y)),
     );
     for (const t of tables) {
