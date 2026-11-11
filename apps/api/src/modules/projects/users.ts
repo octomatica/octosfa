@@ -49,6 +49,8 @@ export type UserRefusal =
   | "supervisor_unknown"
   /** Only a field worker or supervisor reports to a supervisor. */
   | "supervisor_not_allowed"
+  /** «Может создавать заказы» is a flag of a field worker only (ADR-0135). */
+  | "can_order_not_allowed"
   | "cycle"
   /** The account is also in other projects: only Platform admin changes it (ADR-0051 п. 8). */
   | "shared_account"
@@ -78,6 +80,8 @@ export interface UserChange {
   role?: MembershipRole | undefined;
   /** Left out — kept; `null` — no supervisor. */
   supervisorId?: string | null | undefined;
+  /** Left out — kept, or off when the role stops being a field worker (ADR-0135). */
+  canOrder?: boolean | undefined;
 }
 
 export interface UsersServiceDeps {
@@ -90,6 +94,8 @@ type Ctx = { tenantId: string; projectId: string; userId: string };
 
 const refuse = (reason: UserRefusal) => ({ ok: false, reason }) as const;
 const isMobile = (role: MembershipRole) => APP_ROLES.mobile.includes(role);
+/** Only a field worker creates orders (ADR-0127 п. 3): the flag of other roles is off. */
+const ordersRole = (role: MembershipRole) => role === "field_worker";
 
 export class UsersService {
   private readonly deps: UsersServiceDeps;
@@ -125,7 +131,13 @@ export class UsersService {
   async create(
     user: CurrentUser,
     projectId: string,
-    values: { email: string; name: string; role: MembershipRole; supervisorId: string | null },
+    values: {
+      email: string;
+      name: string;
+      role: MembershipRole;
+      supervisorId: string | null;
+      canOrder?: boolean | undefined;
+    },
     log?: SecurityLog,
   ): Promise<UserResult<CreatedUser>> {
     const scope = await this.scope(user, projectId);
@@ -136,6 +148,7 @@ export class UsersService {
     // has its row (or the request fails) before anything of the client is read or written.
     if (scope.role === "platform_admin") await this.deps.appDb.withContext(ctx, async () => {});
     if (values.supervisorId && !isMobile(values.role)) return refuse("supervisor_not_allowed");
+    if (values.canOrder && !ordersRole(values.role)) return refuse("can_order_not_allowed");
     if (values.supervisorId && !(await this.isSupervisor(ctx, values.supervisorId))) {
       return refuse("supervisor_unknown");
     }
@@ -178,6 +191,7 @@ export class UsersService {
         userId,
         role: values.role,
         supervisorId: values.supervisorId,
+        canOrder: values.canOrder ?? false,
       });
     });
     if (!added.ok) return added;
@@ -231,6 +245,8 @@ export class UsersService {
       if (!member) return refuse("not_found");
       const role = change.role ?? member.role;
       if (change.supervisorId && !isMobile(role)) return refuse("supervisor_not_allowed");
+      if (change.canOrder && !ordersRole(role)) return refuse("can_order_not_allowed");
+      const canOrder = ordersRole(role) && (change.canOrder ?? member.canOrder);
       const supervisorId = !isMobile(role)
         ? null
         : change.supervisorId === undefined
@@ -253,8 +269,12 @@ export class UsersService {
       const moved = leavesSupervisor
         ? await moveReports(tx, projectId, userId, member.supervisorId)
         : [];
-      if (role !== member.role || supervisorId !== member.supervisorId) {
-        await updateMember(tx, projectId, userId, { role, supervisorId });
+      if (
+        role !== member.role ||
+        supervisorId !== member.supervisorId ||
+        canOrder !== member.canOrder
+      ) {
+        await updateMember(tx, projectId, userId, { role, supervisorId, canOrder });
       }
       return { ok: true, value: moved };
     });
@@ -263,7 +283,12 @@ export class UsersService {
     const moved = written.value.value;
 
     if (renamed) await this.deps.accounts.rename(userId, change.name as string, log);
-    if (roleChanged || moved.length > 0 || change.supervisorId !== undefined) {
+    if (
+      roleChanged ||
+      moved.length > 0 ||
+      change.supervisorId !== undefined ||
+      change.canOrder !== undefined
+    ) {
       log?.info(
         {
           event: "projects.member_changed",
@@ -271,6 +296,7 @@ export class UsersService {
           user_id: userId,
           by: user.id,
           role_changed: roleChanged,
+          can_order: change.canOrder,
           moved_reports: moved,
         },
         "member changed",

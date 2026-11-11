@@ -1030,7 +1030,7 @@ export interface paths {
         put?: never;
         /**
          * Import users of a project from CSV or XLSX (ADR-0052)
-         * @description Platform admin and the Project admin of the project; supervisor and observer — 403. A new email creates an account with a generated password; an email of a member updates the name, role and supervisor; an email with an account elsewhere adds only the membership, as when adding one user. A row with an error is skipped, the others are imported. Importing the same file again creates nothing and changes no password. Without the supervisor_email column supervisors stay. The response is not cached.
+         * @description Platform admin and the Project admin of the project; supervisor and observer — 403. A new email creates an account with a generated password; an email of a member updates the name, role and supervisor; an email with an account elsewhere adds only the membership, as when adding one user. A row with an error is skipped, the others are imported. Importing the same file again creates nothing and changes no password. Without the supervisor_email column supervisors stay, without can_order — the flags. The response is not cached.
          */
         post: {
             parameters: {
@@ -7302,6 +7302,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/order-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Orders» of the project settings (Platform admin, Project admin; ADR-0135) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrderSettings"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change «Orders» of the project settings; a field left out keeps its value (Platform admin, Project admin; ADR-0135)
+         * @description Phones learn the change from their next pull (`settings.orders`). Orders cannot be on without a VAT rate: 400 `body/vat_rate …`. Turned off, accepted orders stay.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateOrderSettingsRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrderSettings"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/admin/v1/projects/{projectId}/api-key": {
         parameters: {
             query?: never;
@@ -9317,6 +9453,7 @@ export interface components {
             role: "project_admin" | "observer" | "supervisor" | "field_worker";
             /** Format: uuid */
             supervisor_id?: string | null;
+            can_order?: boolean;
         };
         UpdateUserRequestInput: {
             name?: string;
@@ -9324,6 +9461,7 @@ export interface components {
             role?: "project_admin" | "observer" | "supervisor" | "field_worker";
             /** Format: uuid */
             supervisor_id?: string | null;
+            can_order?: boolean;
         };
         /** @description In the project's time zone (ADR-0065 п. 5) */
         ReportRelativeDateInput: {
@@ -9589,6 +9727,15 @@ export interface components {
             format: "csv" | "xlsx";
             content_base64: string;
         };
+        UpdateOrderSettingsRequestInput: {
+            enabled?: boolean;
+            allow_price_list_edit?: boolean;
+            allow_warehouse_edit?: boolean;
+            discount_edit?: boolean;
+            delivery_type_enabled?: boolean;
+            promo_enabled?: boolean;
+            vat_rate?: string | null;
+        };
         /** @description weekdays null — a one-off visit on valid_from (required then). valid_from left out — today of the project. The rule assigns the outlet to the field worker. */
         CreatePlanRuleRequestInput: {
             /** Format: uuid */
@@ -9702,6 +9849,7 @@ export interface components {
             role: "project_admin" | "observer" | "supervisor" | "field_worker";
             /** Format: uuid */
             supervisor_id: string | null;
+            can_order: boolean;
             /** Format: date-time */
             deactivated_at: string | null;
             /** Format: date-time */
@@ -9737,7 +9885,7 @@ export interface components {
             row: number;
             column?: string;
             /** @enum {string} */
-            code: "required" | "too_long" | "invalid_email" | "invalid_role" | "duplicate_email" | "supervisor_not_allowed" | "unknown_supervisor" | "cycle" | "already_member" | "other_client" | "other_project" | "shared_account" | "self" | "conflict";
+            code: "required" | "too_long" | "invalid_email" | "invalid_role" | "duplicate_email" | "supervisor_not_allowed" | "invalid_value" | "can_order_not_allowed" | "unknown_supervisor" | "cycle" | "already_member" | "other_client" | "other_project" | "shared_account" | "self" | "conflict";
             message: string;
         };
         ImportedUsers: {
@@ -10791,6 +10939,15 @@ export interface components {
             total: number;
             days: components["schemas"]["OutletClosedDay"][];
         };
+        OrderSettings: {
+            enabled: boolean;
+            allow_price_list_edit: boolean;
+            allow_warehouse_edit: boolean;
+            discount_edit: boolean;
+            delivery_type_enabled: boolean;
+            promo_enabled: boolean;
+            vat_rate: string | null;
+        };
         PlanPerson: {
             /** Format: uuid */
             id: string;
@@ -11214,7 +11371,7 @@ export interface components {
         TaskCreated: {
             tasks: components["schemas"]["AdminTask"][];
         };
-        /** @description Known columns (the header row; case and spaces ignored): email, name, role, supervisor_email. email, name and role are required; role is project_admin, observer, supervisor or field_worker. supervisor_email names a supervisor of the project or of the same file, in any row. Other columns are ignored. */
+        /** @description Known columns (the header row; case and spaces ignored): email, name, role, supervisor_email, can_order. email, name and role are required; role is project_admin, observer, supervisor or field_worker. supervisor_email names a supervisor of the project or of the same file, in any row. can_order — yes or no (true/false, 1/0, да/нет; empty — no): «can create orders», only for field_worker; without the column the flag stays. Other columns are ignored. */
         ImportUsersRequest: {
             /** @enum {string} */
             format: "csv" | "xlsx";

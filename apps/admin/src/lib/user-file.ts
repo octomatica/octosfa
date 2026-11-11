@@ -7,11 +7,23 @@ import { csvText, type Template } from "./outlet-file";
 export type ImportedCredential = components["schemas"]["ImportedUsers"]["credentials"][number];
 
 /** Columns of the import, as `ImportUsersRequest` in admin.yaml lists them (the test compares). */
-export const USER_TEMPLATE_COLUMNS = ["email", "name", "role", "supervisor_email"] as const;
+export const USER_TEMPLATE_COLUMNS = [
+  "email",
+  "name",
+  "role",
+  "supervisor_email",
+  "can_order",
+] as const;
 
 const USER_EXAMPLE_ROWS = [
-  ["anna.supervisor@example.com", "Anna Nowak", "supervisor", ""],
-  ["piotr.field@example.com", "Piotr Kowalski", "field_worker", "anna.supervisor@example.com"],
+  ["anna.supervisor@example.com", "Anna Nowak", "supervisor", "", ""],
+  [
+    "piotr.field@example.com",
+    "Piotr Kowalski",
+    "field_worker",
+    "anna.supervisor@example.com",
+    "yes",
+  ],
 ];
 
 export const USER_TEMPLATE: Template = {

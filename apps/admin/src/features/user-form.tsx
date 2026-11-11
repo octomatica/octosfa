@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
 import { ROLE_LABELS } from "@/lib/access";
 import {
+  canTakeOrders,
   EMAIL_MAX_LENGTH,
   hasSupervisor,
   type ProjectUser,
@@ -20,8 +21,8 @@ import { Field, FormError } from "./field";
 const SELECT = "h-9 rounded-md border bg-transparent px-2 text-sm";
 
 /**
- * Fields of a user (task 4.4, ADR-0049 В1): email (only when adding), name, role and — for a field
- * worker or supervisor — the supervisor. `onSubmit` returns the errors of a refused request.
+ * Fields of a user (task 4.4, ADR-0049 В1): email (only when adding), name, role, — for a field
+ * worker or supervisor — the supervisor and — for a field worker — «Can create orders» (task O.9). `onSubmit` returns the errors of a refused request.
  * `lockRole` keeps the role as is (the admin's own: the API refuses to change it).
  */
 export function UserForm({
@@ -44,6 +45,7 @@ export function UserForm({
     name: user?.name ?? "",
     role: user?.role ?? "field_worker",
     supervisorId: user?.supervisor_id ?? "",
+    canOrder: user?.can_order ?? false,
   });
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<UserFormErrors>({});
@@ -130,6 +132,28 @@ export function UserForm({
               {errors.supervisorId}
             </p>
           )}
+        </div>
+      )}
+      {canTakeOrders(values.role) && (
+        <div className="grid gap-1 sm:col-span-2">
+          <label className="flex items-start gap-3 text-sm">
+            <input
+              id={`${prefix}-can-order`}
+              type="checkbox"
+              className="mt-0.5 size-4"
+              checked={values.canOrder}
+              aria-invalid={errors.canOrder ? true : undefined}
+              aria-describedby={`${prefix}-can-order-help`}
+              onChange={(e) => setValues((v) => ({ ...v, canOrder: e.target.checked }))}
+            />
+            <span>
+              <span className="font-medium">{t.canOrder}</span>
+              <span id={`${prefix}-can-order-help`} className="block text-muted-foreground">
+                {t.canOrderHelp}
+              </span>
+            </span>
+          </label>
+          {errors.canOrder && <p className="text-sm text-destructive">{errors.canOrder}</p>}
         </div>
       )}
       <div className="grid gap-2 sm:col-span-2">

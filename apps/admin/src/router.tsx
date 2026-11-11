@@ -17,6 +17,7 @@ import { useT } from "./i18n";
 import { type Area, listPath, redirectFor } from "./lib/access";
 import type { Api } from "./lib/api";
 import { isDay } from "./lib/day-map";
+import { isOrderSection, type OrderSection } from "./lib/orders";
 import { parseReportSearch } from "./lib/reports";
 import { AccessLogPage } from "./pages/access-log-page";
 import { AppLayout } from "./pages/app-layout";
@@ -25,6 +26,7 @@ import { LoginPage } from "./pages/login-page";
 import { MyProjectsPage } from "./pages/my-projects-page";
 import { NewOutletPage } from "./pages/new-outlet-page";
 import { NewTaskPage } from "./pages/new-task-page";
+import { OrderDirectoriesPage } from "./pages/order-directories-page";
 import { OutletPage } from "./pages/outlet-page";
 import { OutletsPage } from "./pages/outlets-page";
 import { ProductListsPage } from "./pages/product-lists-page";
@@ -186,6 +188,15 @@ const productListsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/projects/$projectId/product-lists",
   component: ProductListsPage,
+});
+
+/** Directories of field orders (task O.9): Platform admin and the Project admin, as SKU. */
+const orderDirectoriesRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/order-directories",
+  validateSearch: (search: Record<string, unknown>): { section?: OrderSection } =>
+    isOrderSection(search.section) ? { section: search.section } : {},
+  component: OrderDirectoriesPage,
 });
 
 /** Settings of a project for devices (task 2.6): Platform admin and the Project admin. */
@@ -359,6 +370,7 @@ const routeTree = rootRoute.addChildren([
     outletRoute,
     productsRoute,
     productListsRoute,
+    orderDirectoriesRoute,
     projectSettingsRoute,
     visitPlanRoute,
     usersRoute,

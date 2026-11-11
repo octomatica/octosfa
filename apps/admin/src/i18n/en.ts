@@ -212,6 +212,7 @@ export const en = {
     products: "Products",
     productLists: "Product lists",
     visitTemplate: "Visit template",
+    orderDirectories: "Order directories",
     users: "Users",
     settings: "Settings",
   },
@@ -536,7 +537,7 @@ export const en = {
     importCounts: (created: number, joined: number, updated: number, unchanged: number) =>
       `Created: ${created}, existing accounts added: ${joined}, updated: ${updated}, unchanged: ${unchanged}`,
     importHelp:
-      "CSV (UTF-8) or XLSX, first row — column names: {email}, {name}, {role} ({roles}) and {supervisor_email} — a supervisor of the project or of the same file. Users are matched by email: a known one is updated, a new one gets a password. Up to 300 rows per file.",
+      "CSV (UTF-8) or XLSX, first row — column names: {email}, {name}, {role} ({roles}), {supervisor_email} — a supervisor of the project or of the same file, and {can_order} — yes or no: «Can create orders», for field workers only; without the column the flags stay. Users are matched by email: a known one is updated, a new one gets a password. Up to 300 rows per file.",
     importPasswords: "Passwords of the import",
     passwordsSaved: (n: number, file: string) =>
       `Passwords of ${n === 1 ? "1 new user" : `${n} new users`} are saved to ${file} in your downloads.`,
@@ -594,6 +595,9 @@ export const en = {
         ? "1 direct report now has no supervisor."
         : `${n} direct reports now have no supervisor.`,
     form: "User",
+    canOrder: "Can create orders",
+    canOrderHelp:
+      "When orders are on in the project settings, the app shows this field worker the «Orders» tab and «Create order».",
     ownRole: "You cannot change your own role.",
     devices: "Devices",
     noDevices: "No phone has signed in yet.",
@@ -688,6 +692,179 @@ export const en = {
     priceHint: "Last price hint",
     priceHintHelp:
       "At a price question of a per-product block, the phone shows the last price entered at this outlet in the last 90 days. Reaches field workers with their next sync. Off by default.",
+  },
+  orderSettings: {
+    title: "Orders",
+    help: "Field orders in the mobile app: who sees them, what the order form allows and the VAT rate. Phones get the change with their next sync.",
+    enabled: "Orders on",
+    onHelp:
+      "Field workers with «Can create orders» on their card see the «Orders» tab and «Create order» at outlets with a contract.",
+    offHelp:
+      "Phones show no «Orders» tab and no buttons. Accepted orders stay in the admin. Set the VAT rate to turn orders on.",
+    vatRate: "VAT rate",
+    vatRateHelp:
+      "Prices in the directories include VAT. A VAT rate set on a SKU wins over this one. Required to turn orders on.",
+    vatRequired: "Set the VAT rate to turn orders on",
+    vatInvalid: "A number from 0 to less than 100, at most 2 decimal places",
+    phone: "Order form on the phone",
+    switches: {
+      allow_price_list_edit: "Price list can be changed",
+      allow_warehouse_edit: "Warehouse can be changed",
+      discount_edit: "Discounts",
+      delivery_type_enabled: "Delivery method",
+      promo_enabled: "Promos",
+    },
+    switchHelp: {
+      allow_price_list_edit:
+        "The field worker picks the price list of the order and of each line; otherwise it comes from the contract.",
+      allow_warehouse_edit:
+        "The field worker picks the warehouse; otherwise it comes from the contract. On by default.",
+      discount_edit: "Discounts on the order and on lines, from 0.5 to 99 %.",
+      delivery_type_enabled: "The order asks for a delivery method, and it is required.",
+      promo_enabled:
+        "The order picks a promo of the outlet instead of the yes/no «takes part in a promo».",
+    },
+    connector: "Connector",
+    connectorNone: "None",
+    connectorNoneHelp:
+      "Orders stay in the admin; nothing is sent to the client's accounting system.",
+    connectorWebhook: "Webhook",
+    connectorWebhookHelp:
+      "Each accepted order is sent to the address of the client's accounting system, signed with the webhook secret; failed sends are retried for 24 hours.",
+    webhookUrl: "Webhook address",
+    webhookUrlHelp: "An https:// address of the client's system, without a login in it.",
+    webhookUrlRequired: "Enter the https:// address of the webhook",
+    webhookUrlInvalid: "An https:// address without a login, at most 2000 characters",
+    connectorSaved: "Saved",
+    secretsUnavailable:
+      "Webhook secrets are not set up on this server (CONNECTOR_SECRET_KEY): ask the operator. «None» still works.",
+    webhookSecret: "Webhook secret",
+    webhookSecretHelp:
+      "Signs every request of the webhook (HMAC-SHA256). The client's system checks the signature with it.",
+    secretStarts: "Secret",
+    noSecret: "No secret yet: it is issued when the webhook is saved.",
+    replaceSecret: "Replace secret",
+    replaceSecretConfirm:
+      "A new secret is issued and the current one stops signing at once: the client's system needs the new secret.",
+    newSecret: "New webhook secret",
+    secretShownOnce:
+      "The secret is shown only now: the server keeps it encrypted. Copy it to the client's system. If it is lost, replace the secret.",
+    apiKey: "API key",
+    apiKeyHelp:
+      "The client's accounting system loads the directories of orders with this key instead of files. Give it only to the connector; the key works for this project alone.",
+    noApiKey: "No API key.",
+    issueKey: "Issue API key",
+    replaceKey: "Replace key",
+    replaceKeyConfirm:
+      "A new key is issued and the current one stops working at once: the connector needs the new key.",
+    revokeKey: "Revoke key",
+    revokeKeyConfirm:
+      "The key stops working at once: the connector can no longer load directories.",
+    keyStarts: "Key",
+    keyCreated: "Issued",
+    keyUsed: "Last used",
+    keyNeverUsed: "Never",
+    newKey: "New API key",
+    keyCopied: "Copied to the clipboard.",
+    keyShownOnce:
+      "The key is shown only now: the server keeps only its hash. Copy it to the connector. If it is lost, replace the key.",
+  },
+  orderDirectories: {
+    title: (project?: string) => (project ? `Order directories — ${project}` : "Order directories"),
+    intro:
+      "Groups, price lists and prices, warehouses and stock, contracts, promos and days off for field orders. Load them from files here or by the connector with the API key in {settings}.",
+    settingsLink: "Settings → Orders",
+    sections: "Directories",
+    section: {
+      groups: "SKU groups",
+      "price-lists": "Price lists",
+      warehouses: "Warehouses",
+      counterparties: "Counterparties",
+      contracts: "Contracts",
+      promos: "Promos",
+      "closed-days": "Days off",
+    },
+    importTitle: {
+      "product-groups": "Import SKU groups",
+      "product-group-members": "Import SKU of groups",
+      "price-lists": "Import price lists",
+      prices: "Import prices",
+      warehouses: "Import warehouses",
+      stock: "Import stock",
+      counterparties: "Import counterparties",
+      contracts: "Import contracts",
+      "contract-price-rules": "Import individual prices",
+      promos: "Import promos",
+      "promo-outlets": "Import outlets of promos",
+      "closed-days": "Import days off",
+    },
+    fileLabel: (title: string) => `File: ${title}`,
+    importHelp: "CSV (UTF-8) or XLSX, first row — column names: {columns}.",
+    fileHelp: {
+      "product-groups":
+        "A group is found by its code; parent_code makes it a subgroup. active = false deactivates it.",
+      "product-group-members":
+        "Links SKU to groups; a SKU can be in several groups. active = false takes it out.",
+      "price-lists": "A price list is found by its code. active = false deactivates it.",
+      prices:
+        "Prices include VAT. The file is the whole price list: prices of a price list in the file that are missing from it are deactivated.",
+      warehouses: "A warehouse is found by its code. active = false deactivates it.",
+      stock:
+        "Whole numbers from 0. The file is the whole warehouse: stock of a warehouse in the file that is missing from it is deactivated.",
+      counterparties: "A counterparty is found by its code. active = false deactivates it.",
+      contracts:
+        "A contract of one outlet with a counterparty, its default price list and, optionally, warehouse. The outlet of a contract does not change.",
+      "contract-price-rules":
+        "A SKU or a group of the contract gets another price list: fill in product_code or group_code, not both.",
+      promos: "Start and end dates, both inclusive: YYYY-MM-DD or DD.MM.YYYY.",
+      "promo-outlets": "Outlets that take part in a promo. active = false takes an outlet out.",
+      "closed-days": "No delivery on these dates: YYYY-MM-DD or DD.MM.YYYY.",
+    },
+    importCounts: (created: number, updated: number, unchanged: number, deactivated: number) =>
+      `Created: ${created}, updated: ${updated}, unchanged: ${unchanged}, deactivated: ${deactivated}`,
+    search: (list: string) => `Search: ${list}`,
+    searchPlaceholder: "Search by code or name",
+    statusFilter: (list: string) => `Status: ${list}`,
+    anyStatus: "Any status",
+    active: "Active",
+    inactive: "Deactivated",
+    none: "Nothing loaded yet: import a file.",
+    noMatch: "Nothing matches.",
+    code: "Code",
+    name: "Name",
+    status: "Status",
+    parent: "Parent group",
+    sortIndex: "Order",
+    productCount: "SKU",
+    products: "SKU",
+    product: "SKU",
+    groupProducts: (group: string) => `SKU of the group ${group}`,
+    priceCount: "Prices",
+    prices: "Prices",
+    pricesOf: (list: string) => `Prices of ${list}`,
+    price: "Price",
+    updated: "Updated",
+    stockCount: "Stock",
+    stock: "Stock",
+    stockOf: (warehouse: string) => `Stock of ${warehouse}`,
+    quantity: "Quantity",
+    contractCount: "Contracts",
+    outlet: "Outlet",
+    counterparty: "Counterparty",
+    priceList: "Price list",
+    warehouse: "Warehouse",
+    ruleCount: "Individual prices",
+    priceRules: "Individual prices",
+    rulesOf: (contract: string) => `Individual prices of ${contract}`,
+    ruleFor: "For",
+    ruleProduct: (sku: string) => `SKU ${sku}`,
+    ruleGroup: (group: string) => `Group ${group}`,
+    startsOn: "Starts",
+    endsOn: "Ends",
+    outletCount: "Outlets",
+    outlets: "Outlets",
+    outletsOf: (promo: string) => `Outlets of ${promo}`,
+    date: "Date",
   },
   messengerSettings: {
     title: "Messenger",

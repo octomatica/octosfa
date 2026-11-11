@@ -3,7 +3,8 @@
 // of its connector under `/api/connector/v1` (ADR-0133). Task O.6: the order streams of the mobile
 // pull (`syncOrders`, ADR-0131). Task O.7: accepting an order from the phone, `PUT /orders/{uuid}`
 // (ADR-0132). Task O.8: the connector of orders, its webhook secret and «Повторить передачу»
-// (ADR-0134); the hand-over itself is the worker's.
+// (ADR-0134); the hand-over itself is the worker's. Task O.9: «Заказы» of the project settings,
+// `…/order-settings` (ADR-0135).
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase, ConnectorSecretKeys } from "@sfa/db";
@@ -60,7 +61,10 @@ export interface OrdersOptions {
   /** Requests per API key; 60 a minute by default (ADR-0133 п. 6). */
   connectorLimits?: ConnectorLimits | undefined;
   /** «Заказы» of the project and the order counter (`projectSettings` of `projects`). */
-  settings: Pick<ProjectSettings, "orderAcceptSettings" | "nextOrderNumber">;
+  settings: Pick<
+    ProjectSettings,
+    "orderAcceptSettings" | "nextOrderNumber" | "orders" | "setOrders"
+  >;
   /** The outlet of an order and whether it is or was the user's (`visitOutlets` of `catalog`). */
   outlets: Pick<VisitOutlets, "find" | "wasAssigned">;
   /** Outlets of the user's plan window (`syncPlans` of `plans`). */
@@ -77,8 +81,8 @@ export interface OrdersOptions {
 
 export interface Orders {
   /**
-   * `/projects/{projectId}/order-directories…`, `…/api-key`, `…/order-connector…` and
-   * `…/orders/{orderId}/retry-transfer` under the admin prefix.
+   * `/projects/{projectId}/order-directories…`, `…/api-key`, `…/order-settings`,
+   * `…/order-connector…` and `…/orders/{orderId}/retry-transfer` under the admin prefix.
    */
   adminRoutes: FastifyPluginAsyncZod;
   /** `PUT /projects/{projectId}/orders/{uuid}` under the mobile prefix. */
@@ -92,6 +96,7 @@ export function createOrders(options: OrdersOptions): Orders {
     appDb: options.appDb,
     adminScope: options.adminScope,
     catalog: options.catalog,
+    settings: options.settings,
   });
   const accept = new OrderAcceptService({
     appDb: options.appDb,

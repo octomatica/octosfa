@@ -12,7 +12,13 @@ import {
   readTable,
   type Table,
 } from "../catalog/index.ts";
-import type { AdminProjectScope, AdminRole } from "../projects/index.ts";
+import type {
+  AdminProjectScope,
+  AdminRole,
+  OrderSettings,
+  OrderSettingsChange,
+  ProjectSettings,
+} from "../projects/index.ts";
 import { type ApiKeyInfo, issueKey, liveKey, revokeKey } from "./api-keys.ts";
 import type { ConnectorKey } from "./connector.ts";
 import { type ImportSummary, importDirectory, type ProjectContext } from "./import.ts";
@@ -27,10 +33,15 @@ export type Result<T> =
   /** The file cannot be read at all; the message is safe to show. */
   | { ok: false; reason: "invalid_file"; message: string };
 
+/** A result without a file: the rights to the project decide alone. */
+type Access<T> = { ok: true; value: T } | { ok: false; reason: "not_found" | "forbidden" };
+
 export interface DirectoryServiceDeps {
   appDb: AppDatabase;
   adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
   catalog: OrderCatalog;
+  /** «Заказы» of the project settings (`projectSettings` of `projects`, task O.9). */
+  settings: Pick<ProjectSettings, "orders" | "setOrders">;
 }
 
 export class DirectoryService {
@@ -44,7 +55,7 @@ export class DirectoryService {
     return this.deps.catalog;
   }
 
-  private async project(user: CurrentUser, projectId: string): Promise<Result<ProjectContext>> {
+  private async project(user: CurrentUser, projectId: string): Promise<Access<ProjectContext>> {
     const scope = await this.deps.adminScope(user, projectId);
     if (!scope) return { ok: false, reason: "not_found" };
     if (!DIRECTORY_EDITOR_ROLES.includes(scope.role)) return { ok: false, reason: "forbidden" };
@@ -86,6 +97,27 @@ export class DirectoryService {
     const value = await this.deps.appDb.withContext(project.value, (tx) =>
       importDirectory(tx, project.value, this.deps.catalog, directory, parsed, header),
     );
+    return { ok: true, value };
+  }
+
+  /**
+   * «Заказы» of the project settings (task O.9, ADR-0135): read, or changed with `change`; the same
+   * rights as the directories. On without a VAT rate — `vat_rate_required`.
+   */
+  async orderSettings(
+    user: CurrentUser,
+    projectId: string,
+    change?: OrderSettingsChange,
+  ): Promise<Access<OrderSettings> | { ok: false; reason: "vat_rate_required" }> {
+    const project = await this.project(user, projectId);
+    if (!project.ok) return project;
+    const value = await this.deps.appDb.withContext(project.value, (tx) =>
+      change
+        ? this.deps.settings.setOrders(tx, projectId, change)
+        : this.deps.settings.orders(tx, projectId),
+    );
+    if (value === undefined) return { ok: false, reason: "not_found" };
+    if (value === "vat_rate_required") return { ok: false, reason: value };
     return { ok: true, value };
   }
 

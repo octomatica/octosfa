@@ -28,7 +28,8 @@ import {
 type ImportRowError =
   | components["schemas"]["ImportRowError"]
   | components["schemas"]["PlanImportRowError"]
-  | components["schemas"]["UserImportRowError"];
+  | components["schemas"]["UserImportRowError"]
+  | components["schemas"]["OrderImportRowError"];
 
 export interface ImportFile {
   format: "csv" | "xlsx";

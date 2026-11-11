@@ -106,3 +106,31 @@ draws no track. Change the fields and select **Save**.
 - **Keep points, days** — from 7 to 365, 90 by default, counted from the measurement. A longer term
   applies at once. A **shorter** term asks to confirm: older points are deleted within an hour.
   Select **Shorten retention** to confirm. Deleted points cannot be restored.
+
+## Orders
+
+Field orders in the mobile app (taken in the field, sent to the office). Change the fields and
+select **Save**; phones get the change with their next sync.
+
+- **Orders on** — off by default. Field workers with **Can create orders** on their
+  [card](users.md) then see the **Orders** tab and **Create order** at outlets with a contract;
+  supervisors do not create orders. Turned off, the tab and the buttons disappear at the next sync;
+  accepted orders stay.
+- **VAT rate**, % — required to turn orders on. Prices in the
+  [order directories](order-directories.md) include VAT; a VAT rate set on a SKU wins over this one.
+- **Order form on the phone**: **Price list can be changed**, **Warehouse can be changed** (on by
+  default), **Discounts**, **Delivery method**, **Promos**. Off, the order takes the price list and
+  the warehouse from the contract and has no discounts, delivery method or promo choice.
+- **Connector** — has its own **Save**. **None**: orders stay in the admin; nothing is sent to the
+  client's accounting system. **Webhook**: each accepted order is sent to the **Webhook address**
+  (`https://`, no login in the address), signed with the webhook secret; failed sends are retried
+  for 24 hours. The first save of the webhook issues the **webhook secret**: it is shown **only
+  once**, select **Copy**, hand it to the client's system, then **Done**. The card then shows its
+  first characters and when it was issued. **Replace secret** issues a new one and stops the old one
+  at once. If the server has no secret key set up, the card says so: ask the operator; **None**
+  still works.
+- **API key** — the client's accounting system loads the order directories with this key instead of
+  files. Select **Issue API key**: the key is shown **only once**, select **Copy** and hand it to the
+  connector, then **Done**. The server keeps only its hash; the card shows the first characters of
+  the key, when it was issued and last used. **Replace key** issues a new key and stops the old one
+  at once; **Revoke key** stops it without a new one. Each request with the key is in the access log.

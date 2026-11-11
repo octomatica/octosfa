@@ -20,6 +20,9 @@ export const USER_ROLES: readonly UserRole[] = [
   "project_admin",
 ];
 
+/** «Can create orders» is a flag of a field worker only (RFC-7, ADR-0127 п. 3, ADR-0135). */
+export const canTakeOrders = (role: UserRole) => role === "field_worker";
+
 /** Only a field worker or a supervisor reports to a supervisor (ADR-0051 п. 5). */
 export const hasSupervisor = (role: UserRole) => role === "field_worker" || role === "supervisor";
 
@@ -29,9 +32,13 @@ export interface UserFormValues {
   role: UserRole;
   /** Id of the supervisor; empty — none. */
   supervisorId: string;
+  /** «Can create orders»; sent only for a field worker. */
+  canOrder: boolean;
 }
 
-export type UserFormErrors = Partial<Record<"email" | "name" | "supervisorId" | "form", string>>;
+export type UserFormErrors = Partial<
+  Record<"email" | "name" | "supervisorId" | "canOrder" | "form", string>
+>;
 
 /** Same shape the API checks first; whether the mailbox exists nobody checks. */
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -61,12 +68,18 @@ export function createRequest(values: UserFormValues) {
     name: values.name.trim(),
     role: values.role,
     supervisor_id: hasSupervisor(values.role) && values.supervisorId ? values.supervisorId : null,
+    can_order: canTakeOrders(values.role) && values.canOrder,
   };
 }
 
 /** Body of `PATCH /users/{id}`: only what differs from `user`; `undefined` — nothing changed. */
 export function updateRequest(user: ProjectUser, values: UserFormValues) {
-  const body: { name?: string; role?: UserRole; supervisor_id?: string | null } = {};
+  const body: {
+    name?: string;
+    role?: UserRole;
+    supervisor_id?: string | null;
+    can_order?: boolean;
+  } = {};
   const name = values.name.trim();
   if (name !== user.name) body.name = name;
   if (values.role !== user.role) body.role = values.role;
@@ -74,6 +87,9 @@ export function updateRequest(user: ProjectUser, values: UserFormValues) {
   // A role without a supervisor clears it on the server; sending it too would be refused.
   if (supervisor !== user.supervisor_id && hasSupervisor(values.role))
     body.supervisor_id = supervisor;
+  // Another role turns the flag off on the server; sending `true` with it would be refused.
+  if (canTakeOrders(values.role) && values.canOrder !== user.can_order)
+    body.can_order = values.canOrder;
   return Object.keys(body).length > 0 ? body : undefined;
 }
 
@@ -84,9 +100,14 @@ export function updateRequest(user: ProjectUser, values: UserFormValues) {
  */
 export function userFormErrors(err: unknown, creating = true): UserFormErrors {
   if (!(err instanceof ApiError)) return { form: cannotReach() };
-  const field = /^body\/(email|name|supervisor_id)\s+(.*)$/s.exec(err.message);
+  const field = /^body\/(email|name|supervisor_id|can_order)\s+(.*)$/s.exec(err.message);
   if (field) {
-    const key = field[1] === "supervisor_id" ? "supervisorId" : (field[1] as "email" | "name");
+    const key =
+      field[1] === "supervisor_id"
+        ? "supervisorId"
+        : field[1] === "can_order"
+          ? "canOrder"
+          : (field[1] as "email" | "name");
     if (key !== "email" || creating) return { [key]: field[2] };
   }
   if (!creating) return { form: err.message.replace(/^body\/email\s+/, "") };

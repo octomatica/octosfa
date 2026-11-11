@@ -29,6 +29,7 @@ const user = (id: string, overrides: Partial<ProjectUser> = {}): ProjectUser => 
   name: `User ${id}`,
   role: "field_worker",
   supervisor_id: null,
+  can_order: false,
   deactivated_at: null,
   upload_until: null,
   created_at: "2026-10-21T08:00:00.000Z",
@@ -44,7 +45,13 @@ describe("form rules", () => {
   });
 
   test("email only when adding; name required and limited", () => {
-    const values = { email: "", name: " ", role: "field_worker" as const, supervisorId: "" };
+    const values = {
+      email: "",
+      name: " ",
+      role: "field_worker" as const,
+      canOrder: false,
+      supervisorId: "",
+    };
     expect(validateUserForm(values, true)).toEqual({
       email: "Email is required",
       name: "Name is required",
@@ -66,25 +73,57 @@ describe("form rules", () => {
 describe("requests", () => {
   test("create: trimmed, a supervisor only for a field worker or supervisor", () => {
     expect(
-      createRequest({ email: " a@b.cd ", name: " Ann ", role: "field_worker", supervisorId: "s" }),
-    ).toEqual({ email: "a@b.cd", name: "Ann", role: "field_worker", supervisor_id: "s" });
+      createRequest({
+        email: " a@b.cd ",
+        name: " Ann ",
+        role: "field_worker",
+        canOrder: false,
+        supervisorId: "s",
+      }),
+    ).toEqual({
+      email: "a@b.cd",
+      name: "Ann",
+      role: "field_worker",
+      supervisor_id: "s",
+      can_order: false,
+    });
     expect(
-      createRequest({ email: "a@b.cd", name: "Ann", role: "observer", supervisorId: "s" })
-        .supervisor_id,
+      createRequest({
+        email: "a@b.cd",
+        name: "Ann",
+        role: "observer",
+        canOrder: false,
+        supervisorId: "s",
+      }).supervisor_id,
     ).toBeNull();
     expect(
-      createRequest({ email: "a@b.cd", name: "Ann", role: "supervisor", supervisorId: "" })
-        .supervisor_id,
+      createRequest({
+        email: "a@b.cd",
+        name: "Ann",
+        role: "supervisor",
+        canOrder: false,
+        supervisorId: "",
+      }).supervisor_id,
     ).toBeNull();
   });
 
   test("update: only what differs", () => {
     const u = user("u", { supervisor_id: "s1" });
-    const same = { email: u.email, name: u.name, role: u.role, supervisorId: "s1" };
+    const same = {
+      email: u.email,
+      name: u.name,
+      role: u.role,
+      canOrder: false,
+      supervisorId: "s1",
+    };
     expect(updateRequest(u, same)).toBeUndefined();
     expect(updateRequest(u, { ...same, name: " New " })).toEqual({ name: "New" });
-    expect(updateRequest(u, { ...same, supervisorId: "" })).toEqual({ supervisor_id: null });
-    expect(updateRequest(u, { ...same, supervisorId: "s2" })).toEqual({ supervisor_id: "s2" });
+    expect(updateRequest(u, { ...same, canOrder: false, supervisorId: "" })).toEqual({
+      supervisor_id: null,
+    });
+    expect(updateRequest(u, { ...same, canOrder: false, supervisorId: "s2" })).toEqual({
+      supervisor_id: "s2",
+    });
     // A role without a supervisor: the server clears it, the request does not send it.
     expect(updateRequest(u, { ...same, role: "observer" })).toEqual({ role: "observer" });
     expect(
@@ -92,6 +131,7 @@ describe("requests", () => {
         email: "",
         name: "User o",
         role: "field_worker",
+        canOrder: false,
         supervisorId: "s1",
       }),
     ).toEqual({ role: "field_worker", supervisor_id: "s1" });
@@ -109,6 +149,36 @@ describe("requests", () => {
     });
   });
 
+  test("can_order: only a field worker sends it; a change of the flag alone is a change", () => {
+    expect(
+      createRequest({
+        email: "a@b.cd",
+        name: "Ann",
+        role: "field_worker",
+        supervisorId: "",
+        canOrder: true,
+      }).can_order,
+    ).toBe(true);
+    expect(
+      createRequest({
+        email: "a@b.cd",
+        name: "Ann",
+        role: "supervisor",
+        supervisorId: "",
+        canOrder: true,
+      }).can_order,
+    ).toBe(false);
+    const u = user("w", { can_order: true });
+    const same = { email: u.email, name: u.name, role: u.role, supervisorId: "", canOrder: true };
+    expect(updateRequest(u, same)).toBeUndefined();
+    expect(updateRequest(u, { ...same, canOrder: false })).toEqual({ can_order: false });
+    // Another role: the server turns the flag off; the request does not send it.
+    expect(updateRequest(u, { ...same, role: "supervisor" })).toEqual({ role: "supervisor" });
+    expect(updateRequest(u, { ...same, role: "supervisor", canOrder: false })).toEqual({
+      role: "supervisor",
+    });
+  });
+
   test("a refusal goes next to its field", () => {
     expect(userFormErrors(new Error("offline"))).toEqual({ form: cannotReach() });
     expect(
@@ -116,6 +186,9 @@ describe("requests", () => {
         new ApiError(409, "body/supervisor_id Cycle in the org structure: this supervisor reports"),
       ),
     ).toEqual({ supervisorId: "Cycle in the org structure: this supervisor reports" });
+    expect(
+      userFormErrors(new ApiError(400, "body/can_order Only a field worker creates orders")),
+    ).toEqual({ canOrder: "Only a field worker creates orders" });
     expect(userFormErrors(new ApiError(400, "body/email Invalid email address"))).toEqual({
       email: "Invalid email address",
     });

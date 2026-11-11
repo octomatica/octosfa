@@ -457,3 +457,51 @@ describe("deactivation, demotion order and Platform admin", () => {
     expect((await members()).get(OTHER.admin.email)?.name).toBe("Other Admin");
   });
 });
+
+describe("O.9 the column can_order", () => {
+  const flags = async () =>
+    new Map(
+      [...(await members())].map(([email, m]) => [
+        email,
+        (m as unknown as { can_order: boolean }).can_order,
+      ]),
+    );
+
+  test("sets and clears the flag; without the column it stays; a non-field role — row error", async () => {
+    const first = await importCsv([
+      "email,name,role,can_order",
+      "co1@example.test,Order One,field_worker,yes",
+      "co2@example.test,Order Two,field_worker,",
+      "co3@example.test,Order Lead,supervisor,да",
+      "co4@example.test,Order Four,field_worker,perhaps",
+    ]);
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({ created: 2 });
+    expect(first.body.errors.map((e) => [e.row, e.column, e.code])).toEqual([
+      [4, "can_order", "can_order_not_allowed"],
+      [5, "can_order", "invalid_value"],
+    ]);
+    let all = await flags();
+    expect(all.get("co1@example.test")).toBe(true);
+    expect(all.get("co2@example.test")).toBe(false);
+
+    const kept = await importCsv(["email,name,role", "co1@example.test,Order One,field_worker"]);
+    expect(kept.body).toMatchObject({ unchanged: 1, updated: 0 });
+    expect((await flags()).get("co1@example.test")).toBe(true);
+
+    const changed = await importCsv([
+      "email,name,role,can_order",
+      "co1@example.test,Order One,field_worker,no",
+      "co2@example.test,Order Two,field_worker,1",
+    ]);
+    expect(changed.body).toMatchObject({ updated: 2, errors: [] });
+    all = await flags();
+    expect(all.get("co1@example.test")).toBe(false);
+    expect(all.get("co2@example.test")).toBe(true);
+
+    // A new role other than field worker turns the flag off, as on the screen.
+    const promoted = await importCsv(["email,name,role", "co2@example.test,Order Two,supervisor"]);
+    expect(promoted.body).toMatchObject({ updated: 1, errors: [] });
+    expect((await flags()).get("co2@example.test")).toBe(false);
+  });
+});

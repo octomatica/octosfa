@@ -33,8 +33,10 @@ export {
   // One picture for now; two names so «download photos» can change alone.
   Images as PhotosIcon,
   Images as PhotosDownloadIcon,
+  Key as ApiKeyIcon,
   KeyRound as PasswordIcon,
   LayoutDashboard as HomeIcon,
+  Library as OrderDirectoriesIcon,
   ListChecks as ProductListsIcon,
   LogOut as SignOutIcon,
   MapPinCheck as VisitsIcon,

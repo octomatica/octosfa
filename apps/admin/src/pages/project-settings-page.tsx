@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { CancelReasonsCard } from "@/features/cancel-reasons";
 import { LocationSettingsCard } from "@/features/location-settings";
 import { MessengerSettingsCard } from "@/features/messenger-settings";
+import { OrderSettingsCard } from "@/features/order-settings";
 import { useProjectSettings, useProjects, useUpdateProjectSettings } from "@/features/queries";
 import { ReportSettingsCard } from "@/features/report-settings";
 import { PhotoRetentionCard } from "@/features/retention";
@@ -29,7 +30,8 @@ export function editWindowText(hours: number): string {
  * Platform admin, Project admin: settings of a project for devices (tasks 2.6 and 3.6, ADR-0031
  * п. 8, ADR-0036 п. 7), its cancellation reasons, the questions of its reports (task 5.7) and the
  * photo retention (task 7.4, ADR-0086), the messenger (task M.9, ADR-0111) and the location log
- * (task L.6, ADR-0124 п. 9).
+ * (task L.6, ADR-0124 п. 9) and the field orders with the API key of the connector (task O.9,
+ * ADR-0135).
  * Device settings reach the phones with the next sync, no new config version needed.
  */
 export function ProjectSettingsPage() {
@@ -82,6 +84,7 @@ export function ProjectSettingsPage() {
       {settings.data && <PhotoRetentionCard projectId={projectId} />}
       {settings.data && <MessengerSettingsCard projectId={projectId} />}
       {settings.data && <LocationSettingsCard projectId={projectId} />}
+      {settings.data && <OrderSettingsCard projectId={projectId} />}
     </>
   );
 }

@@ -146,6 +146,7 @@ function ImportCard({ projectId }: { projectId: string }) {
               </>
             ),
             supervisor_email: <code>supervisor_email</code>,
+            can_order: <code>can_order</code>,
           }}
         />
       </FileImport>

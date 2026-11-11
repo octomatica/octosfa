@@ -91,6 +91,8 @@ components:
           type: string
           format: uuid
           pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        can_order:
+          type: boolean
       required:
         - email
         - name
@@ -115,6 +117,8 @@ components:
           type: string
           format: uuid
           pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        can_order:
+          type: boolean
       additionalProperties: false
     ReportRelativeDateInput:
       type: object
@@ -898,6 +902,26 @@ components:
         missing from it are deactivated. The other directories are upserted by
         key; a missing column keeps the stored value, an empty active cell too
         (ADR-0130)."
+    UpdateOrderSettingsRequestInput:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        allow_price_list_edit:
+          type: boolean
+        allow_warehouse_edit:
+          type: boolean
+        discount_edit:
+          type: boolean
+        delivery_type_enabled:
+          type: boolean
+        promo_enabled:
+          type: boolean
+        vat_rate:
+          nullable: true
+          type: string
+          pattern: ^(\d{1,2})(?:[.,](\d{1,2}))?$
+      additionalProperties: false
     CreatePlanRuleRequestInput:
       type: object
       properties:
@@ -1228,6 +1252,8 @@ components:
           type: string
           format: uuid
           pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        can_order:
+          type: boolean
         deactivated_at:
           nullable: true
           type: string
@@ -1248,6 +1274,7 @@ components:
         - name
         - role
         - supervisor_id
+        - can_order
         - deactivated_at
         - upload_until
         - created_at
@@ -1339,6 +1366,8 @@ components:
             - invalid_role
             - duplicate_email
             - supervisor_not_allowed
+            - invalid_value
+            - can_order_not_allowed
             - unknown_supervisor
             - cycle
             - already_member
@@ -4692,6 +4721,33 @@ components:
         - total
         - days
       additionalProperties: false
+    OrderSettings:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        allow_price_list_edit:
+          type: boolean
+        allow_warehouse_edit:
+          type: boolean
+        discount_edit:
+          type: boolean
+        delivery_type_enabled:
+          type: boolean
+        promo_enabled:
+          type: boolean
+        vat_rate:
+          nullable: true
+          type: string
+      required:
+        - enabled
+        - allow_price_list_edit
+        - allow_warehouse_edit
+        - discount_edit
+        - delivery_type_enabled
+        - promo_enabled
+        - vat_rate
+      additionalProperties: false
     PlanPerson:
       type: object
       properties:
@@ -6038,10 +6094,12 @@ components:
         - content_base64
       additionalProperties: false
       description: "Known columns (the header row; case and spaces ignored): email,
-        name, role, supervisor_email. email, name and role are required; role is
-        project_admin, observer, supervisor or field_worker. supervisor_email
-        names a supervisor of the project or of the same file, in any row. Other
-        columns are ignored."
+        name, role, supervisor_email, can_order. email, name and role are
+        required; role is project_admin, observer, supervisor or field_worker.
+        supervisor_email names a supervisor of the project or of the same file,
+        in any row. can_order — yes or no (true/false, 1/0, да/нет; empty — no):
+        «can create orders», only for field_worker; without the column the flag
+        stays. Other columns are ignored."
     CreateExportRequest:
       oneOf:
         - type: object
@@ -6913,8 +6971,8 @@ paths:
         email with an account elsewhere adds only the membership, as when adding
         one user. A row with an error is skipped, the others are imported.
         Importing the same file again creates nothing and changes no password.
-        Without the supervisor_email column supervisors stay. The response is
-        not cached.
+        Without the supervisor_email column supervisors stay, without can_order
+        — the flags. The response is not cached.
       requestBody:
         required: true
         content:
@@ -11418,6 +11476,96 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ImportOrderDirectoryResult"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/order-settings:
+    get:
+      summary: «Orders» of the project settings (Platform admin, Project admin;
+        ADR-0135)
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderSettings"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      summary: Change «Orders» of the project settings; a field left out keeps its
+        value (Platform admin, Project admin; ADR-0135)
+      description: "Phones learn the change from their next pull (`settings.orders`).
+        Orders cannot be on without a VAT rate: 400 `body/vat_rate …`. Turned
+        off, accepted orders stay."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOrderSettingsRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderSettings"
         "400":
           description: Default Response
           content:

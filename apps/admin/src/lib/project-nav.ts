@@ -6,6 +6,7 @@ import {
   ChatsIcon,
   DayMapIcon,
   HomeIcon,
+  OrderDirectoriesIcon,
   OutletsIcon,
   PlanIcon,
   ProductListsIcon,
@@ -41,6 +42,7 @@ export type ProjectSectionPath =
   | "/projects/$projectId/outlets"
   | "/projects/$projectId/products"
   | "/projects/$projectId/product-lists"
+  | "/projects/$projectId/order-directories"
   | "/projects/$projectId/template"
   | "/projects/$projectId/users"
   | "/projects/$projectId/settings";
@@ -135,6 +137,11 @@ export function projectSections(
           to: "/projects/$projectId/product-lists",
           label: m.productLists,
           icon: ProductListsIcon,
+        }),
+        ...when(manage, {
+          to: "/projects/$projectId/order-directories",
+          label: m.orderDirectories,
+          icon: OrderDirectoriesIcon,
         }),
         ...when(team, {
           to: "/projects/$projectId/template",
