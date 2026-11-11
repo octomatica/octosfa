@@ -193,6 +193,11 @@ export function createServices(
     auth,
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     catalog: orderCatalog,
+    settings: projectSettings,
+    outlets: visitOutlets,
+    plans: syncPlans,
+    configs: configDocuments,
+    ...now,
   });
   // ADR-0069 п. 4: the minimum from `app_release` (sfa_platform), `MIN_APP_VERSION` its floor.
   const releases = createReleases({

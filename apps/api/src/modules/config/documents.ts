@@ -115,3 +115,21 @@ export function productListKeys(document: unknown): string[] {
   }
   return [...keys].sort();
 }
+
+/**
+ * ISO 4217 code of the currency of the current published version (RFC-2 `currency`); `null` —
+ * nothing is published. An accepted order keeps it (ADR-0128 п. 3). The document passed the schema
+ * at publication, so the field is read as is. Throws if the project is not visible in the context.
+ */
+export async function currentCurrency(tx: Transaction, projectId: string): Promise<string | null> {
+  const id = await currentConfigVersion.get(tx, projectId);
+  if (id === undefined) throw new Error(`project ${projectId} not visible in its context`);
+  if (id === null) return null;
+  const [row] = await tx
+    .select({ document: configVersion.document })
+    .from(configVersion)
+    .where(eq(configVersion.id, id));
+  if (!row) throw new Error(`current config version of project ${projectId} not visible`);
+  const currency = (row.document as { currency?: unknown } | null)?.currency;
+  return typeof currency === "string" && /^[A-Z]{3}$/.test(currency) ? currency : null;
+}

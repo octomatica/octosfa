@@ -493,3 +493,63 @@ export async function hasCancelReason(
     .where(and(eq(cancelReason.projectId, projectId), eq(cancelReason.key, key)));
   return rows.length > 0;
 }
+
+/**
+ * «Заказы» of the project for accepting an order of `userId` (`orders`, task O.7, RFC-7 «Приём
+ * заказа на сервере»): the same right as `settings.orders.enabled` of the pull (ADR-0131 п. 2),
+ * the switches, the VAT rate and the time zone; `undefined` — no such project in the context.
+ */
+export interface OrderAcceptSettings {
+  /** `orders_enabled` of the project and the user a field worker with `can_order` (ADR-0127 п. 3). */
+  canOrder: boolean;
+  allowPriceListEdit: boolean;
+  allowWarehouseEdit: boolean;
+  discountEdit: boolean;
+  deliveryTypeEnabled: boolean;
+  promoEnabled: boolean;
+  /** VAT rate of the project, %, decimal string; never empty while orders are on. */
+  vatRate: string | null;
+  timezone: string;
+}
+
+export async function orderAcceptSettings(
+  tx: Transaction,
+  projectId: string,
+  userId: string,
+): Promise<OrderAcceptSettings | undefined> {
+  const [row] = await tx
+    .select({
+      ordersEnabled: project.ordersEnabled,
+      allowPriceListEdit: project.orderAllowPriceListEdit,
+      allowWarehouseEdit: project.orderAllowWarehouseEdit,
+      discountEdit: project.orderDiscountEdit,
+      deliveryTypeEnabled: project.orderDeliveryTypeEnabled,
+      promoEnabled: project.orderPromoEnabled,
+      vatRate: project.orderVatRate,
+      timezone: project.timezone,
+      // Spelled out with table names: drizzle leaves columns of a one-table select unqualified.
+      member: sql<boolean>`EXISTS (SELECT 1 FROM project_membership m
+        WHERE m.project_id = ${projectId} AND m.user_id = ${userId}
+          AND m.role = 'field_worker' AND m.can_order)`,
+    })
+    .from(project)
+    .where(eq(project.id, projectId));
+  if (!row) return undefined;
+  const { ordersEnabled, member, ...settings } = row;
+  return { ...settings, canOrder: ordersEnabled && member };
+}
+
+/**
+ * The next order number of the project (ADR-0128 п. 4): `order_last_number` + 1, written in the
+ * caller's transaction. The project row stays locked until it ends, so numbers go without gaps or
+ * repeats; a rolled back transaction gives its number back. Throws if the project is not visible.
+ */
+export async function nextOrderNumber(tx: Transaction, projectId: string): Promise<number> {
+  const [row] = await tx
+    .update(project)
+    .set({ orderLastNumber: sql`${project.orderLastNumber} + 1` })
+    .where(eq(project.id, projectId))
+    .returning({ number: project.orderLastNumber });
+  if (!row) throw new Error(`project ${projectId} not visible in its context`);
+  return row.number;
+}

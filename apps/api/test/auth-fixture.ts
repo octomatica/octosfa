@@ -373,6 +373,11 @@ export async function harness(
     auth,
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     catalog: orderCatalog,
+    settings: projectSettings,
+    outlets: visitOutlets,
+    plans: syncPlans,
+    configs: configDocuments,
+    now: () => now,
   });
   const sink = new LogSink();
   /** The API over the same modules; each has its own `chat`, as each process has its own sockets. */

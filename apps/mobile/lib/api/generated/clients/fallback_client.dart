@@ -29,6 +29,7 @@ import '../models/mobile_login_request_input.dart';
 import '../models/mobile_login_response.dart';
 import '../models/mobile_refresh_request_input.dart';
 import '../models/mobile_tokens.dart';
+import '../models/order_upload_input.dart';
 import '../models/photo_upload_complete_input.dart';
 import '../models/photo_upload_url.dart';
 import '../models/photo_uploaded.dart';
@@ -38,6 +39,7 @@ import '../models/push_settings_update_input.dart';
 import '../models/push_token_request_input.dart';
 import '../models/put_api_mobile_v1_db_keys_db_id_response_enum2.dart';
 import '../models/put_api_mobile_v1_me_push_token_response_enum0.dart';
+import '../models/sync_order.dart';
 import '../models/sync_pull_request_input.dart';
 import '../models/sync_pull_response.dart';
 import '../models/sync_status_response.dart';
@@ -390,5 +392,15 @@ abstract class FallbackClient {
     @Path('projectId') required String projectId,
     @Header('x-device-time') required String xDeviceTime,
     @Body() required LocationPointsUploadInput body,
+  });
+
+  /// Send an order (field worker with «Может создавать заказы», RFC-7); repeating it with the same body is safe. 201 — accepted, 200 — already accepted (the order as it is now).
+  ///
+  /// The server checks the order and prices it by its own catalog at this moment (spec §11.6): the answer carries the number and the sums of the server; a total other than `device_total_sum` is accepted and marked `prices_changed`. Fields of switches that are off in the project are ignored.
+  @PUT('/api/mobile/v1/projects/{projectId}/orders/{orderId}')
+  Future<SyncOrder> putApiMobileV1ProjectsProjectIdOrdersOrderId({
+    @Path('projectId') required String projectId,
+    @Path('orderId') required String orderId,
+    @Body() required OrderUploadInput body,
   });
 }

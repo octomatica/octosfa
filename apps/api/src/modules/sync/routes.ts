@@ -478,7 +478,8 @@ const SyncOrderFinalLine = z
   })
   .meta({ id: "SyncOrderFinalLine" });
 
-const SyncOrder = z
+/** A sent order of stream `orders`, also the answer of `PUT /orders/{uuid}` (`orders`, O.7). */
+export const SyncOrder = z
   .object({
     /** The UUID the device sent the order with. */
     id: z.uuid(),
@@ -584,7 +585,7 @@ const outletOrderDataRecord = (r: SyncOutletOrderDataRow) => ({
   last_warehouse_id: r.lastWarehouseId,
 });
 
-const orderRecord = (o: SyncOrderRow) => ({
+export const syncOrderRecord = (o: SyncOrderRow) => ({
   id: o.id,
   number: o.number,
   outlet_id: o.outletId,
@@ -1053,7 +1054,7 @@ export function mobileRoutes(
             ...(streams.outlet_order_data && {
               outlet_order_data: page(streams.outlet_order_data, outletOrderDataRecord),
             }),
-            ...(streams.orders && { orders: page(streams.orders, orderRecord) }),
+            ...(streams.orders && { orders: page(streams.orders, syncOrderRecord) }),
           },
         };
       },

@@ -23,8 +23,11 @@ import { NO_MINIMUM_APP_VERSION } from "./app-version.ts";
 import { lastPullAtOf } from "./repository.ts";
 import { mobileRoutes } from "./routes.ts";
 
-/** The task record of stream `tasks`, also the answer of `PUT`/`PATCH /tasks` (`tasks`). */
-export { SyncTask, syncTaskRecord } from "./routes.ts";
+/**
+ * The task record of stream `tasks`, also the answer of `PUT`/`PATCH /tasks` (`tasks`); the order
+ * record of stream `orders`, also the answer of `PUT /orders/{uuid}` (`orders`, O.7).
+ */
+export { SyncOrder, SyncTask, syncOrderRecord, syncTaskRecord } from "./routes.ts";
 
 import { SyncService } from "./service.ts";
 

@@ -74,7 +74,7 @@ export interface AppDeps {
   chat: Chat;
   /** The location log (ADR-0124): the batch of points, «Day map» and its settings. */
   location: Location;
-  /** Field orders (RFC-7): the directories of orders in the admin (ADR-0130). */
+  /** Field orders (RFC-7): the directories in the admin (ADR-0130), acceptance (ADR-0132). */
   orders: Orders;
   /**
    * Releases of the mobile app (ADR-0069): the section «App versions» and the minimum and latest
@@ -282,6 +282,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       await mobile.register(deps.tasks.mobileRoutes);
       await mobile.register(deps.chat.mobileRoutes);
       await mobile.register(deps.location.mobileRoutes);
+      await mobile.register(deps.orders.mobileRoutes);
     },
     { prefix: SURFACES.mobile.prefix },
   );

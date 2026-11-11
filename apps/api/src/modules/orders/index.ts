@@ -1,16 +1,23 @@
 // Module `orders`: field orders (RFC-7, ADR-0127). Task O.4: the directories of orders — import
 // files and the lists of the admin (ADR-0130). Task O.6: the order streams of the mobile pull
-// (`syncOrders`, ADR-0131).
+// (`syncOrders`, ADR-0131). Task O.7: accepting an order from the phone, `PUT /orders/{uuid}`
+// (ADR-0132).
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth, CurrentUser } from "../auth/index.ts";
-import type { OrderCatalog } from "../catalog/index.ts";
-import type { AdminProjectScope } from "../projects/index.ts";
+import type { OrderCatalog, VisitOutlets } from "../catalog/index.ts";
+import type { ConfigDocuments } from "../config/index.ts";
+import type { SyncPlans } from "../plans/index.ts";
+import type { AdminProjectScope, ProjectSettings } from "../projects/index.ts";
+import { OrderAcceptService } from "./accept-service.ts";
+import { mobileRoutes } from "./mobile-routes.ts";
 import { adminRoutes } from "./routes.ts";
 import { DirectoryService } from "./service.ts";
 
+export { ORDER_REJECTION_CODES, type OrderRejectionCode } from "./accept.ts";
+export { ORDER_MAX_LINES } from "./mobile-routes.ts";
 export { DIRECTORY_COLUMNS, ORDER_DIRECTORIES, type OrderDirectory } from "./rows.ts";
 export {
   type KeyedAfter,
@@ -37,13 +44,25 @@ export interface OrdersOptions {
   auth: Auth;
   /** The tenant and the user's role in a project of the admin app (`adminScope` of `projects`). */
   adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
-  /** SKU and outlets by code and id (`orderCatalog` of `catalog`). */
+  /** SKU and outlets by code and id, SKU for pricing (`orderCatalog` of `catalog`). */
   catalog: OrderCatalog;
+  /** «Заказы» of the project and the order counter (`projectSettings` of `projects`). */
+  settings: Pick<ProjectSettings, "orderAcceptSettings" | "nextOrderNumber">;
+  /** The outlet of an order and whether it is or was the user's (`visitOutlets` of `catalog`). */
+  outlets: Pick<VisitOutlets, "find" | "wasAssigned">;
+  /** Outlets of the user's plan window (`syncPlans` of `plans`). */
+  plans: Pick<SyncPlans, "windowStart" | "outletIds">;
+  /** Currency of the current configuration (`configDocuments` of `config`). */
+  configs: Pick<ConfigDocuments, "currentCurrency">;
+  /** Clock of «today» of the project (tests move it). */
+  now?: (() => Date) | undefined;
 }
 
 export interface Orders {
   /** `/projects/{projectId}/order-directories…` under the admin prefix. */
   adminRoutes: FastifyPluginAsyncZod;
+  /** `PUT /projects/{projectId}/orders/{uuid}` under the mobile prefix. */
+  mobileRoutes: FastifyPluginAsyncZod;
 }
 
 export function createOrders(options: OrdersOptions): Orders {
@@ -52,5 +71,17 @@ export function createOrders(options: OrdersOptions): Orders {
     adminScope: options.adminScope,
     catalog: options.catalog,
   });
-  return { adminRoutes: adminRoutes(service, options.auth) };
+  const accept = new OrderAcceptService({
+    appDb: options.appDb,
+    settings: options.settings,
+    catalog: options.catalog,
+    outlets: options.outlets,
+    plans: options.plans,
+    configs: options.configs,
+    now: options.now ?? (() => new Date()),
+  });
+  return {
+    adminRoutes: adminRoutes(service, options.auth),
+    mobileRoutes: mobileRoutes(accept, options.auth),
+  };
 }
