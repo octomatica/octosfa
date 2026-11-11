@@ -3,7 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
-import { createDatabase, ownerQuery, pgCode, seedFile } from "../test/db.ts";
+import { createDatabase, MIGRATIONS_TIMEOUT, ownerQuery, pgCode, seedFile } from "../test/db.ts";
 import { checkMigrationHistory, runMigrationGate } from "./gate.ts";
 import { migrationsFolder, readJournal } from "./migrate.ts";
 
@@ -34,7 +34,8 @@ function migrations(extra?: { sql: string; when?: number }): string {
 
 const BREAKING = `ALTER TABLE "tenant" ADD COLUMN "region" text NOT NULL;`;
 
-describe("runMigrationGate", () => {
+// Each test applies the whole set of migrations, some twice (base and head).
+describe("runMigrationGate", { timeout: MIGRATIONS_TIMEOUT }, () => {
   test("no base yet: head migrations are applied to the empty database", async () => {
     const ownerUrl = await createDatabase();
     await runMigrationGate({

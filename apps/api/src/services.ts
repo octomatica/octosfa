@@ -197,6 +197,7 @@ export function createServices(
     outlets: visitOutlets,
     plans: syncPlans,
     configs: configDocuments,
+    accessLog,
     ...now,
   });
   // ADR-0069 п. 4: the minimum from `app_release` (sfa_platform), `MIN_APP_VERSION` its floor.

@@ -21,7 +21,19 @@ const AccessLogEntry = z
   .object({
     id: z.uuid(),
     at: z.iso.datetime(),
-    user: z.object({ id: z.uuid(), name: z.string().nullable(), email: z.string().nullable() }),
+    /** Empty: the request of a connector with the API key of a project (`api_key`). */
+    user: z
+      .object({ id: z.uuid(), name: z.string().nullable(), email: z.string().nullable() })
+      .nullable(),
+    /** The API key of a connector's request (ADR-0133 п. 5); empty — a Platform admin's request. */
+    api_key: z
+      .object({
+        id: z.uuid(),
+        prefix: z
+          .string()
+          .meta({ description: "First characters of the key, e.g. `sfa_AbCd1234`" }),
+      })
+      .nullable(),
     tenant: z.object({
       id: z.uuid(),
       /** Empty: the client is gone (its data deleted on request), the row stays. */
@@ -74,6 +86,7 @@ const entryBody = (e: Entry): z.infer<typeof AccessLogEntry> => ({
   id: e.id,
   at: e.at.toISOString(),
   user: e.user,
+  api_key: e.apiKey,
   tenant: e.tenant,
   project: e.project,
   method: e.method,

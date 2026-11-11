@@ -20,6 +20,7 @@ export { MAX_TEXT, type RowError, type RowErrorCode } from "./rows.ts";
 export const OUTLET_COLUMNS = [
   "external_code",
   "name",
+  "public_name",
   "address",
   "city",
   "region",
@@ -44,6 +45,8 @@ export interface OutletInput {
   row: number;
   externalCode: string;
   name: string;
+  /** Name for customers (RFC-7, orders); `null` — empty cell: the field is cleared. */
+  publicName?: string | null;
   /** `null` — empty cell: the field is cleared. */
   text: Partial<Record<TextField, string | null>>;
   /** Absent if neither column is in the file; `null` — both cells empty. */
@@ -146,6 +149,8 @@ export function outletRows(table: Table): OutletRows {
     }
 
     const outlet: OutletInput = { row, externalCode, name, text: {}, attributes: {} };
+    const publicName = text("public_name");
+    if (publicName !== undefined) outlet.publicName = publicName === "" ? null : publicName;
     for (const field of TEXT_FIELDS) {
       const value = text(field);
       if (value !== undefined) outlet.text[field] = value === "" ? null : value;

@@ -39,7 +39,7 @@ import {
 import { type Chat, createChat, type RealtimeOptions } from "../src/modules/chat/index.ts";
 import { configDocuments, createConfig } from "../src/modules/config/index.ts";
 import { createLocation } from "../src/modules/location/index.ts";
-import { createOrders, syncOrders } from "../src/modules/orders/index.ts";
+import { type ConnectorLimits, createOrders, syncOrders } from "../src/modules/orders/index.ts";
 import {
   createPlans,
   type Plans,
@@ -208,6 +208,8 @@ export async function harness(
     assistantLimits?: AssistantLimits;
     /** The wait for the next event of the model (ADR-0122 п. 11). */
     assistantIdleMs?: number;
+    /** Requests per API key of a connector (ADR-0133 п. 6); 60 a minute unless a test sets it. */
+    connectorLimits?: ConnectorLimits;
   } = {},
 ): Promise<Harness> {
   const db = await migratedDatabase();
@@ -377,6 +379,8 @@ export async function harness(
     outlets: visitOutlets,
     plans: syncPlans,
     configs: configDocuments,
+    accessLog,
+    connectorLimits: options.connectorLimits,
     now: () => now,
   });
   const sink = new LogSink();

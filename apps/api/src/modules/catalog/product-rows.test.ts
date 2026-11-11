@@ -1,6 +1,12 @@
 // SKU file (task 2.5, ADR-0030 п. 1): known columns, attributes, row errors, what a row changes.
 import { describe, expect, test } from "vitest";
-import { mergeProduct, type ProductValues, productRows, sameProduct } from "./product-rows.ts";
+import {
+  canonicalDecimal,
+  mergeProduct,
+  type ProductValues,
+  productRows,
+  sameProduct,
+} from "./product-rows.ts";
 import { MAX_TEXT } from "./rows.ts";
 import { FileError, type Table } from "./table.ts";
 
@@ -89,6 +95,8 @@ describe("mergeProduct and sameProduct", () => {
     name: "Cola",
     brand: "Fizz",
     category: "Drinks",
+    weightKg: "0.500",
+    vatRate: "20.00",
     attributes: { volume: "500", pack: "6" },
     active: true,
   };
@@ -96,7 +104,15 @@ describe("mergeProduct and sameProduct", () => {
   test("a new SKU: absent columns are empty, active by default", () => {
     expect(
       mergeProduct(undefined, { row: 2, externalCode: "A", name: "a", attributes: {} }),
-    ).toEqual({ name: "a", brand: null, category: null, attributes: {}, active: true });
+    ).toEqual({
+      name: "a",
+      brand: null,
+      category: null,
+      weightKg: "0",
+      vatRate: null,
+      attributes: {},
+      active: true,
+    });
   });
 
   test("absent column keeps, empty cell clears, attributes merge", () => {
@@ -105,6 +121,7 @@ describe("mergeProduct and sameProduct", () => {
       externalCode: "A",
       name: "Cola Zero",
       category: null,
+      vatRate: null,
       active: false,
       attributes: { volume: null, sugar: "0" },
     });
@@ -112,6 +129,8 @@ describe("mergeProduct and sameProduct", () => {
       name: "Cola Zero",
       brand: "Fizz",
       category: null,
+      weightKg: "0.500",
+      vatRate: null,
       attributes: { pack: "6", sugar: "0" },
       active: false,
     });
@@ -123,5 +142,84 @@ describe("mergeProduct and sameProduct", () => {
     expect(sameProduct(stored, again)).toBe(true);
     expect(sameProduct(stored, { ...stored, attributes: { pack: "6" } })).toBe(false);
     expect(sameProduct(stored, { ...stored, brand: null })).toBe(false);
+  });
+
+  test("weight and VAT compare as numbers: the stored «0.500» is the cell «0.5»", () => {
+    const merged = mergeProduct(stored, {
+      row: 2,
+      externalCode: "A",
+      name: "Cola",
+      weightKg: "0.5",
+      vatRate: "20",
+      attributes: {},
+    });
+    expect(sameProduct(stored, merged)).toBe(true);
+    expect(sameProduct(stored, { ...stored, weightKg: "0.501" })).toBe(false);
+    expect(sameProduct(stored, { ...stored, vatRate: null })).toBe(false);
+    expect(sameProduct({ ...stored, vatRate: null }, { ...stored, vatRate: null })).toBe(true);
+    expect(sameProduct({ ...stored, vatRate: null }, stored)).toBe(false);
+  });
+});
+
+describe("weight_kg and vat_rate", () => {
+  test("decimals with a dot or a comma, without leading and trailing zeros; empty cells", () => {
+    const parsed = productRows(
+      table(
+        ["external_code", "name", "Weight KG", "vat_rate"],
+        ["A", "a", "0,250", "20"],
+        ["B", "b", "012.5", "9.50"],
+        ["C", "c", "", ""],
+        ["D", "d", "999999999.999", "99.99"],
+      ),
+    );
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.products.map((p) => [p.externalCode, p.weightKg, p.vatRate])).toEqual([
+      ["A", "0.25", "20"],
+      ["B", "12.5", "9.5"],
+      ["C", "0", null],
+      ["D", "999999999.999", "99.99"],
+    ]);
+  });
+
+  test("not a number, negative, too many decimals or digits, VAT of 100: invalid_number", () => {
+    const parsed = productRows(
+      table(
+        ["external_code", "name", "weight_kg", "VAT rate"],
+        ["A", "a", "heavy", ""],
+        ["B", "b", "-1", ""],
+        ["C", "c", "0.0001", ""],
+        ["D", "d", "1000000000", ""],
+        ["E", "e", "", "100"],
+        ["F", "f", "", "20.001"],
+        ["G", "g", "", "-5"],
+        ["H", "h", "1", "20"],
+      ),
+    );
+    expect(parsed.products.map((p) => p.externalCode)).toEqual(["H"]);
+    expect(parsed.errors.map((e) => [e.row, e.column, e.code])).toEqual([
+      [2, "weight_kg", "invalid_number"],
+      [3, "weight_kg", "invalid_number"],
+      [4, "weight_kg", "invalid_number"],
+      [5, "weight_kg", "invalid_number"],
+      [6, "VAT rate", "invalid_number"],
+      [7, "VAT rate", "invalid_number"],
+      [8, "VAT rate", "invalid_number"],
+    ]);
+    expect(parsed.errors[0]?.message).toBe(
+      "A weight in kg: a number from 0, at most 3 decimal places",
+    );
+  });
+});
+
+describe("canonicalDecimal", () => {
+  test("drops leading and trailing zeros", () => {
+    expect(["0", "0.000", "1.500", "007", "10.10", "100"].map(canonicalDecimal)).toEqual([
+      "0",
+      "0",
+      "1.5",
+      "7",
+      "10.1",
+      "100",
+    ]);
   });
 });

@@ -16,13 +16,15 @@ export const PRODUCT_TEMPLATE_COLUMNS = [
   "name",
   "brand",
   "category",
+  "weight_kg",
+  "vat_rate",
   "active",
   "volume",
 ] as const;
 
 const PRODUCT_EXAMPLE_ROWS = [
-  ["SKU-001", "Cola 0.5 l", "Fizzy", "Drinks", "true", "0.5 l"],
-  ["SKU-002", "Chips 100 g", "Crunch", "Snacks", "true", "100 g"],
+  ["SKU-001", "Cola 0.5 l", "Fizzy", "Drinks", "0.52", "20", "true", "0.5 l"],
+  ["SKU-002", "Chips 100 g", "Crunch", "Snacks", "0.1", "", "true", "100 g"],
 ];
 
 export const PRODUCT_TEMPLATE: Template = {

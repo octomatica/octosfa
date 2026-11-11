@@ -7,6 +7,7 @@ const stored: StoredOutlet = {
   id: "0e000000-0000-4000-8000-000000000001",
   externalCode: "A1",
   name: "Shop",
+  publicName: null,
   address: "Main st 1",
   city: "Warsaw",
   region: null,
@@ -26,6 +27,7 @@ describe("outletEdit", () => {
       outletEdit(undefined, {
         external_code: " N-1 ",
         name: " New ",
+        public_name: " New store ",
         address: " ",
         city: "Gdańsk",
       }),
@@ -36,10 +38,18 @@ describe("outletEdit", () => {
         row: 0,
         externalCode: "N-1",
         name: "New",
+        publicName: "New store",
         text: { address: null, city: "Gdańsk" },
         attributes: {},
       },
     });
+  });
+
+  test("public name: null or blank clears it", () => {
+    for (const public_name of [null, "  "]) {
+      const edit = outletEdit(stored, { public_name });
+      expect(edit.ok && edit.input.publicName).toBeNull();
+    }
   });
 
   test("an empty request keeps the stored outlet as it is", () => {

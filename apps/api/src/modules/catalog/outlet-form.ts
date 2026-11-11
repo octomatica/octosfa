@@ -17,6 +17,7 @@ import { normaliseHeader } from "./rows.ts";
 export interface OutletFields {
   external_code?: string | undefined;
   name?: string | undefined;
+  public_name?: string | null | undefined;
   address?: string | null | undefined;
   city?: string | null | undefined;
   region?: string | null | undefined;
@@ -48,6 +49,7 @@ export function outletEdit(stored: StoredOutlet | undefined, fields: OutletField
   if (name === "") return refuse("name", messages().catalog.outletNameRequired);
 
   const input: OutletInput = { row: 0, externalCode, name, text: {}, attributes: {} };
+  if (fields.public_name !== undefined) input.publicName = fields.public_name?.trim() || null;
   for (const field of TEXT_FIELDS) {
     const value = fields[field];
     if (value !== undefined) input.text[field] = value?.trim() || null;

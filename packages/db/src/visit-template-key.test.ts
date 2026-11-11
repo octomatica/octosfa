@@ -4,7 +4,16 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
-import { A, A_ROWS, ADMIN_USER, createDatabase, ownerQuery, pgCode, seedFile } from "../test/db.ts";
+import {
+  A,
+  A_ROWS,
+  ADMIN_USER,
+  createDatabase,
+  MIGRATIONS_TIMEOUT,
+  ownerQuery,
+  pgCode,
+  seedFile,
+} from "../test/db.ts";
 import { migrationsFolder, runMigrations, runSqlFile } from "./migrate.ts";
 
 const NOT_NULL_TAG = "0012_visit_template_key_not_null";
@@ -92,7 +101,8 @@ async function nullable(ownerUrl: string): Promise<string | undefined> {
   return row?.is_nullable;
 }
 
-describe("visit.template_key NOT NULL (0012)", () => {
+// Each test applies the migrations after 0011 to a database of its own.
+describe("visit.template_key NOT NULL (0012)", { timeout: MIGRATIONS_TIMEOUT }, () => {
   test("a visit without a key gets the only template of its version; keys already set stay", async () => {
     const ownerUrl = await databaseBefore();
     const visit = await visitWithoutKey(ownerUrl, 2);

@@ -23,6 +23,7 @@ const OUTLET: components["schemas"]["Outlet"] = {
   id: "0e000000-0000-4000-8000-000000000001",
   external_code: "SHOP-1",
   name: "Hypermarket",
+  public_name: null,
   address: "Main st 1",
   city: "Gdańsk",
   region: null,
@@ -49,6 +50,7 @@ describe("formValues", () => {
     expect(formValues(OUTLET)).toEqual({
       external_code: "SHOP-1",
       name: "Hypermarket",
+      public_name: "",
       address: "Main st 1",
       city: "Gdańsk",
       region: "",
@@ -158,6 +160,7 @@ describe("requests", () => {
       createRequest(
         values({
           external_code: " N-1 ",
+          public_name: " Big Store ",
           address: " ",
           latitude: "54,352",
           longitude: "18.6466",
@@ -171,6 +174,7 @@ describe("requests", () => {
     ).toEqual({
       external_code: "N-1",
       name: "New",
+      public_name: "Big Store",
       address: null,
       city: null,
       region: null,

@@ -44,6 +44,8 @@ import type { Visits } from "./modules/visits/index.ts";
 export const SURFACES = {
   mobile: { prefix: "/api/mobile/v1", title: "OctoSFA mobile API" },
   admin: { prefix: "/api/admin/v1", title: "OctoSFA admin API" },
+  /** Connectors of clients with the API key of a project (RFC-7 «Коннекторы», ADR-0133). */
+  connector: { prefix: "/api/connector/v1", title: "OctoSFA connector API" },
 } as const;
 
 export type Surface = keyof typeof SURFACES;
@@ -61,7 +63,7 @@ export interface AppDeps {
   logger: FastifyBaseLogger;
   auth: Auth;
   /** The journal of Platform admin access (ADR-0085): its request hooks and its routes. */
-  accessLog: Pick<AccessLog, "bindRequest" | "recordStatus" | "adminRoutes">;
+  accessLog: Pick<AccessLog, "bindRequest" | "recordStatus" | "adminRoutes" | "actAsApiKey">;
   projects: Projects;
   catalog: Catalog;
   config: Config;
@@ -74,7 +76,10 @@ export interface AppDeps {
   chat: Chat;
   /** The location log (ADR-0124): the batch of points, «Day map» and its settings. */
   location: Location;
-  /** Field orders (RFC-7): the directories in the admin (ADR-0130), acceptance (ADR-0132). */
+  /**
+   * Field orders (RFC-7): the directories of orders in the admin (ADR-0130), the API key of a
+   * project and the batches of its connector (ADR-0133), acceptance from the phone (ADR-0132).
+   */
   orders: Orders;
   /**
    * Releases of the mobile app (ADR-0069): the section «App versions» and the minimum and latest
@@ -159,6 +164,27 @@ export function acceptLanguage(doc: OpenApiDoc): OpenApiDoc {
     },
   };
   return { ...doc, components: { ...components, parameters } } as OpenApiDoc;
+}
+
+/**
+ * ADR-0133 п. 4: every connector operation takes `Authorization: Bearer <API key of the project>`;
+ * no key, an unknown, revoked or another project's key — 401.
+ */
+export function bearerApiKey(doc: OpenApiDoc): OpenApiDoc {
+  const { components = {} } = doc as { components?: Record<string, unknown> };
+  const securitySchemes = {
+    ProjectApiKey: {
+      type: "http",
+      scheme: "bearer",
+      description:
+        "API key of the project (`sfa_…`), issued in the admin. Requests per key: 60 a minute, then 429 with `Retry-After`.",
+    },
+  };
+  return {
+    ...doc,
+    components: { ...components, securitySchemes },
+    security: [{ ProjectApiKey: [] }],
+  } as OpenApiDoc;
 }
 
 /** Marks an operation whose body schema is optional; dropped by `optionalBodies`. */
@@ -258,7 +284,8 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       // registry is global: keep only the components this surface references.
       transformObject: (doc) => {
         const document = pruneUnusedSchemas(optionalBodies(jsonSchemaTransformObject(doc)));
-        return options.openapi === "admin" ? acceptLanguage(document) : document;
+        if (options.openapi === "admin") return acceptLanguage(document);
+        return options.openapi === "connector" ? bearerApiKey(document) : document;
       },
     });
   }
@@ -318,6 +345,8 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
     },
     { prefix: SURFACES.admin.prefix },
   );
+  // Routes of connectors (ADR-0133): the API key of a project, no browser, no CORS; English texts.
+  await app.register(deps.orders.connectorRoutes, { prefix: SURFACES.connector.prefix });
 
   return app;
 }

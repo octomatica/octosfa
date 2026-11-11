@@ -182,6 +182,13 @@ describe("#38: names, tags, refresh tokens and query parameters", () => {
     );
   });
 
+  test("the API key of a project is cut out of free text (ADR-0133 п. 1)", () => {
+    const key = `sfa_${"Ab-_9".repeat(8)}xyz`;
+    expect(key).toHaveLength(47);
+    expect(scrubText(`key ${key} refused`)).toBe(`key ${FILTERED} refused`);
+    expect(scrubText(`Authorization: Bearer ${key}`)).not.toContain(key);
+  });
+
   test("the parameters of a failed Drizzle query are cut, the query stays", () => {
     const message =
       'Failed query: insert into "users" ("email", "name", "password_hash") values ($1, $2, $3)\n' +
