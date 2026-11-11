@@ -903,7 +903,7 @@ components:
         vat_rate:
           nullable: true
           type: string
-          pattern: ^\d{1,2}([.,]\d{1,2})?$
+          pattern: ^(\d{1,2})(?:[.,](\d{1,2}))?$
       additionalProperties: false
     CreatePlanRuleRequestInput:
       type: object

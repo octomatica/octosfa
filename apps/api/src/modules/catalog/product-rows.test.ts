@@ -6,6 +6,7 @@ import {
   type ProductValues,
   productRows,
   sameProduct,
+  VAT_RATE,
 } from "./product-rows.ts";
 import { MAX_TEXT } from "./rows.ts";
 import { FileError, type Table } from "./table.ts";
@@ -221,5 +222,14 @@ describe("canonicalDecimal", () => {
       "10.1",
       "100",
     ]);
+  });
+});
+
+describe("VAT_RATE: one rule for the SKU file and the rate of the project (ADR-0134 п. 1)", () => {
+  test.each(["0", "0.5", "7,5", "22", "99.99", "00"])("%s is a rate", (rate) => {
+    expect(VAT_RATE.test(rate)).toBe(true);
+  });
+  test.each(["100", "-1", "99.999", "7.", ".5", "", "abc", "1 0"])("%j is not", (rate) => {
+    expect(VAT_RATE.test(rate)).toBe(false);
   });
 });

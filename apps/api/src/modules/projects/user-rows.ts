@@ -96,8 +96,8 @@ const ROLES = new Map<string, MembershipRole>(
 
 const MOBILE: readonly MembershipRole[] = ["supervisor", "field_worker"];
 
-const TRUE = new Set(["true", "1", "yes", "y", "да"]);
-const FALSE = new Set(["false", "0", "no", "n", "нет", ""]);
+const TRUE = new Set(["true", "1", "yes", "да"]);
+const FALSE = new Set(["false", "0", "no", "нет", ""]);
 
 const isEmail = (value: string) => z.email().safeParse(value).success;
 

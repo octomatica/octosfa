@@ -190,7 +190,6 @@ const productListsRoute = createRoute({
   component: ProductListsPage,
 });
 
-/** Settings of a project for devices (task 2.6): Platform admin and the Project admin. */
 /** Directories of field orders (task O.9): Platform admin and the Project admin, as SKU. */
 const orderDirectoriesRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -200,6 +199,7 @@ const orderDirectoriesRoute = createRoute({
   component: OrderDirectoriesPage,
 });
 
+/** Settings of a project for devices (task 2.6): Platform admin and the Project admin. */
 const projectSettingsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/projects/$projectId/settings",

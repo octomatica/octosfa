@@ -5,7 +5,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Messages, messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
-import { importFiles } from "../catalog/index.ts";
+import { importFiles, VAT_RATE } from "../catalog/index.ts";
 import type { OrderSettings } from "../projects/index.ts";
 import type { ApiKeyInfo } from "./api-keys.ts";
 import * as lists from "./lists.ts";
@@ -281,9 +281,6 @@ const ClosedDayQuery = PageQuery.omit({ search: true }).extend({
 const money = (value: string) =>
   value.includes(".") ? value.replace(/0+$/, "").replace(/\.$/, "") : value;
 
-/** A VAT rate as typed: from 0 to less than 100, at most 2 decimal places (`numeric(5,2)`). */
-const VAT_RATE = /^\d{1,2}([.,]\d{1,2})?$/;
-
 const OrderSettingsBody = z
   .object({
     /** «Заказы»: off — the order streams are empty, phones show no tab and no buttons. */
@@ -298,7 +295,10 @@ const OrderSettingsBody = z
     delivery_type_enabled: z.boolean(),
     /** A promo of the outlet instead of the yes/no participation. */
     promo_enabled: z.boolean(),
-    /** VAT rate of the project, %, decimal string (`22`, `7.5`); a rate of the SKU wins. Empty — none. */
+    /**
+     * VAT rate of the project, %, as `settings.orders.vat_rate` of the pull: two decimals (`22.00`,
+     * `7.50`); a rate of the SKU wins. `null` — none.
+     */
     vat_rate: z.string().nullable(),
   })
   .meta({ id: "OrderSettings" });
@@ -329,7 +329,7 @@ const orderSettingsBody = (o: OrderSettings) => ({
   discount_edit: o.discountEdit,
   delivery_type_enabled: o.deliveryTypeEnabled,
   promo_enabled: o.promoEnabled,
-  vat_rate: o.vatRate === null ? null : money(o.vatRate),
+  vat_rate: o.vatRate,
 });
 
 /** Refusals of the order settings routes: their own texts. */
@@ -341,10 +341,10 @@ const SETTINGS_STATUS = (m: Messages) =>
 
 function sendSettingsFailure(
   reply: FastifyReply,
-  result: { ok: false; reason: "not_found" | "forbidden" | "vat_rate_required" | "invalid_file" },
+  result: { ok: false; reason: "not_found" | "forbidden" | "vat_rate_required" },
 ) {
   const m = messages();
-  if (result.reason === "vat_rate_required" || result.reason === "invalid_file") {
+  if (result.reason === "vat_rate_required") {
     const message = `body/vat_rate ${m.orders.vatRateRequired}`;
     return reply.code(400).send({ statusCode: 400, error: "Bad Request", message });
   }

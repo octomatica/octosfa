@@ -35,8 +35,8 @@ project and keeps their password.
 In **Import users**, select **Download template** for the columns `email`, `name`, `role`
 (`field_worker`, `supervisor`, `observer`, `project_admin`), `supervisor_email` — a supervisor of
 the project or of the same file — and `can_order` — `yes` or `no` (an empty cell is `no`):
-**Can create orders**, only for field workers. Without the `can_order` column the flags stay. Choose the CSV or XLSX file in **User file** and select **Import**.
-Up to 300 rows per file.
+**Can create orders**, only for field workers. Without the `can_order` column the flags stay.
+Choose the CSV or XLSX file in **User file** and select **Import**. Up to 300 rows per file.
 
 Users are matched by email: a known one is updated, a new one gets a password. The passwords of new
 users are saved at once to a CSV file in your downloads. **This file is the only copy**: the

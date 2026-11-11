@@ -136,7 +136,7 @@ describe("userRows", () => {
         ["b@example.test", "B", "field_worker", "да"],
         ["c@example.test", "C", "field_worker", ""],
         ["d@example.test", "D", "field_worker", "0"],
-        ["e@example.test", "E", "field_worker", "maybe"],
+        ["e@example.test", "E", "field_worker", "y"],
         ["f@example.test", "F", "supervisor", "yes"],
         ["g@example.test", "G", "supervisor", "нет"],
       ),

@@ -33,6 +33,9 @@ export type Result<T> =
   /** The file cannot be read at all; the message is safe to show. */
   | { ok: false; reason: "invalid_file"; message: string };
 
+/** A result without a file: the rights to the project decide alone. */
+type Access<T> = { ok: true; value: T } | { ok: false; reason: "not_found" | "forbidden" };
+
 export interface DirectoryServiceDeps {
   appDb: AppDatabase;
   adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
@@ -52,7 +55,7 @@ export class DirectoryService {
     return this.deps.catalog;
   }
 
-  private async project(user: CurrentUser, projectId: string): Promise<Result<ProjectContext>> {
+  private async project(user: CurrentUser, projectId: string): Promise<Access<ProjectContext>> {
     const scope = await this.deps.adminScope(user, projectId);
     if (!scope) return { ok: false, reason: "not_found" };
     if (!DIRECTORY_EDITOR_ROLES.includes(scope.role)) return { ok: false, reason: "forbidden" };
@@ -105,7 +108,7 @@ export class DirectoryService {
     user: CurrentUser,
     projectId: string,
     change?: OrderSettingsChange,
-  ): Promise<Result<OrderSettings> | { ok: false; reason: "vat_rate_required" }> {
+  ): Promise<Access<OrderSettings> | { ok: false; reason: "vat_rate_required" }> {
     const project = await this.project(user, projectId);
     if (!project.ok) return project;
     const value = await this.deps.appDb.withContext(project.value, (tx) =>

@@ -53,8 +53,11 @@ export interface ProductRows {
 
 /** `numeric(12,3)`: up to 9 whole digits and 3 decimals. */
 const WEIGHT = /^(\d{1,9})(?:[.,](\d{1,3}))?$/;
-/** `numeric(5,2)` from 0 to below 100: up to 2 whole digits and 2 decimals. */
-const VAT_RATE = /^(\d{1,2})(?:[.,](\d{1,2}))?$/;
+/**
+ * A VAT rate as typed, `numeric(5,2)` from 0 to below 100: up to 2 whole digits and 2 decimals, a
+ * point or a comma. One rule for the SKU file and the rate of the project (`orders`, ADR-0134 п. 1).
+ */
+export const VAT_RATE = /^(\d{1,2})(?:[.,](\d{1,2}))?$/;
 
 /** A decimal cell as a string with a dot, without leading and trailing zeros; `undefined` — no match. */
 function parseDecimal(value: string, shape: RegExp): string | undefined {

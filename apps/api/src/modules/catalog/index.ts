@@ -70,7 +70,7 @@ export { MATRIX_COLUMNS, STATIC_LIST_COLUMNS } from "./list-rows.ts";
 export type { CatalogRef, OrderProduct, RefPageQuery } from "./order-catalog.ts";
 export { OUTLET_COLUMNS } from "./outlet-rows.ts";
 export type { PlanOutlet } from "./plan-outlets.ts";
-export { PRODUCT_COLUMNS } from "./product-rows.ts";
+export { PRODUCT_COLUMNS, VAT_RATE } from "./product-rows.ts";
 export { decodeFile, importFile, MAX_BASE64, MAX_FILE_BYTES } from "./routes.ts";
 export { MAX_TEXT, normaliseHeader, parseBoolean } from "./rows.ts";
 export type { OutletScopeOf, SyncOutletRow } from "./sync-outlets.ts";

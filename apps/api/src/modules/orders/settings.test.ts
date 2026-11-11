@@ -77,27 +77,35 @@ describe("order settings", () => {
     expect((await call("GET", URL)).json().discount_edit).toBe(false);
   });
 
-  test("a bad rate — 400 at the field; a comma is a decimal point", async () => {
-    for (const vat_rate of ["100", "-1", "abc", "22.555", ""]) {
+  test("a bad rate — 400 at the field; a comma is a decimal point; 0 and 99.99 are the bounds", async () => {
+    for (const vat_rate of ["100", "-1", "abc", "22.555", "", "99.999"]) {
       const res = await call("PATCH", URL, { vat_rate });
       expect(res.statusCode, vat_rate).toBe(400);
       expect(res.json().message, vat_rate).toContain("vat_rate");
     }
     const res = await call("PATCH", URL, { vat_rate: "7,5" });
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json().vat_rate).toBe("7.5");
+    expect(res.json().vat_rate).toBe("7.50");
+    for (const [vat_rate, saved] of [
+      ["0", "0.00"],
+      ["99.99", "99.99"],
+    ]) {
+      const bound = await call("PATCH", URL, { vat_rate });
+      expect(bound.statusCode, bound.body).toBe(200);
+      expect(bound.json().vat_rate).toBe(saved);
+    }
   });
 
   test("the rate and the switch together; a field left out keeps its value", async () => {
     const on = await call("PATCH", URL, { enabled: true, vat_rate: "22", promo_enabled: true });
     expect(on.statusCode, on.body).toBe(200);
-    expect(on.json()).toMatchObject({ enabled: true, vat_rate: "22", promo_enabled: true });
+    expect(on.json()).toMatchObject({ enabled: true, vat_rate: "22.00", promo_enabled: true });
     expect(await stored()).toEqual({ orders_enabled: true, order_vat_rate: "22.00" });
 
     const res = await call("PATCH", URL, { allow_warehouse_edit: false });
     expect(res.json()).toMatchObject({
       enabled: true,
-      vat_rate: "22",
+      vat_rate: "22.00",
       promo_enabled: true,
       allow_warehouse_edit: false,
     });
@@ -149,7 +157,7 @@ describe("O-1 through the admin API", () => {
     expect(await pullOrders(USERS.fieldWorker.email)).toMatchObject({
       enabled: true,
       discount_edit: true,
-      vat_rate: expect.stringMatching(/^22(\.0+)?$/),
+      vat_rate: "22.00",
     });
     expect((await pullOrders(USERS.supervisor.email)).enabled).toBe(false);
 

@@ -146,6 +146,9 @@ describe("order settings (O-1)", () => {
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
     expect(await within(form).findByText("The rate is not accepted")).toBeTruthy();
     expect(await patches(fake)).toEqual([{ vat_rate: "7.5" }]);
+    // Editing the rate takes the refusal away: it was about the old value.
+    await userEvent.type(within(form).getByLabelText("VAT rate"), "0");
+    expect(within(form).queryByText("The rate is not accepted")).toBeNull();
   });
 
   test("the connector is «None»", async () => {

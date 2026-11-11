@@ -65,7 +65,11 @@ function OrdersForm({ projectId, saved }: { projectId: string; saved: OrderSetti
   const body = vatError === undefined ? orderSettingsBody(saved, form) : undefined;
   const texts = useT();
   const o = texts.orderSettings;
-  const set = (patch: Partial<OrderSettingsForm>) => setEdited({ ...form, ...patch });
+  const set = (patch: Partial<OrderSettingsForm>) => {
+    // A refusal of the API is about the values it got: an edit starts over.
+    if (update.error) update.reset();
+    setEdited({ ...form, ...patch });
+  };
   const refusal =
     update.error instanceof ApiError ? vatRateRefusal(update.error.message) : undefined;
   const shownVatError = (edited ? vatError : undefined) ?? refusal;

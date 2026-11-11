@@ -537,7 +537,7 @@ export const en = {
     importCounts: (created: number, joined: number, updated: number, unchanged: number) =>
       `Created: ${created}, existing accounts added: ${joined}, updated: ${updated}, unchanged: ${unchanged}`,
     importHelp:
-      "CSV (UTF-8) or XLSX, first row — column names: {email}, {name}, {role} ({roles}) , {supervisor_email} — a supervisor of the project or of the same file, and {can_order} — yes or no: «Can create orders», for field workers only; without the column the flags stay. Users are matched by email: a known one is updated, a new one gets a password. Up to 300 rows per file.",
+      "CSV (UTF-8) or XLSX, first row — column names: {email}, {name}, {role} ({roles}), {supervisor_email} — a supervisor of the project or of the same file, and {can_order} — yes or no: «Can create orders», for field workers only; without the column the flags stay. Users are matched by email: a known one is updated, a new one gets a password. Up to 300 rows per file.",
     importPasswords: "Passwords of the import",
     passwordsSaved: (n: number, file: string) =>
       `Passwords of ${n === 1 ? "1 new user" : `${n} new users`} are saved to ${file} in your downloads.`,
