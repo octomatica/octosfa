@@ -103,3 +103,36 @@ export const describeProductRefs = (tx: Transaction, ids: readonly string[]) =>
   describe(tx, product, ids);
 export const describeOutletRefs = (tx: Transaction, ids: readonly string[]) =>
   describe(tx, outlet, ids);
+
+/** What pricing an order line needs of its SKU (`orders`, task O.7, spec §11). */
+export interface OrderProduct {
+  id: string;
+  /** false — deactivated: no longer in the catalog of the phone. */
+  active: boolean;
+  /** Weight of one unit, kg, decimal string (0 — unknown). */
+  weightKg: string;
+  /** VAT rate of the SKU, %, decimal string; `null` — the rate of the project. */
+  vatRate: string | null;
+}
+
+/** SKU of the project among `ids` by id, deactivated ones included. */
+export async function orderProducts(
+  tx: Transaction,
+  ids: readonly string[],
+): Promise<Map<string, OrderProduct>> {
+  const unique = [...new Set(ids)];
+  const found = new Map<string, OrderProduct>();
+  for (let i = 0; i < unique.length; i += CHUNK) {
+    const rows = await tx
+      .select({
+        id: product.id,
+        active: product.active,
+        weightKg: product.weightKg,
+        vatRate: product.vatRate,
+      })
+      .from(product)
+      .where(inArray(product.id, unique.slice(i, i + CHUNK)));
+    for (const row of rows) found.set(row.id, row);
+  }
+  return found;
+}

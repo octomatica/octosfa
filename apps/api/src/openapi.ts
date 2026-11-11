@@ -170,6 +170,10 @@ export function offlineModules() {
       auth,
       adminScope: (user, projectId) => projects.adminScope(user, projectId),
       catalog: orderCatalog,
+      settings: projectSettings,
+      outlets: visitOutlets,
+      plans: syncPlans,
+      configs: configDocuments,
       accessLog,
     }),
     // Mobile responses tell `MIN_APP_VERSION` alone: the table cannot be read here.

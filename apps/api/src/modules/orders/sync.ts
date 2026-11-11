@@ -486,6 +486,40 @@ async function orderPage(
   limit: number,
 ): Promise<SyncOrderRow[]> {
   const since = ordersSince(now);
+  return readOrders(
+    tx,
+    and(
+      sql`${salesOrder.projectId} = ${project}`,
+      eq(salesOrder.userId, userId),
+      sql`${salesOrder.acceptedAt} >= ${since.toISOString()}::timestamptz`,
+      gt(salesOrder.changeSeq, afterSeq),
+    ),
+    limit,
+  );
+}
+
+/**
+ * The accepted order `orderId` of the project with its lines and final lines, as stream `orders`
+ * gives it; `undefined` — none (also the answer of `PUT /orders/{uuid}`, task O.7).
+ */
+export async function findOrder(
+  tx: Transaction,
+  orderId: string,
+): Promise<SyncOrderRow | undefined> {
+  const [row] = await readOrders(
+    tx,
+    and(sql`${salesOrder.projectId} = ${project}`, eq(salesOrder.id, orderId)),
+    1,
+  );
+  return row;
+}
+
+/** Orders matching `where` in `change_seq` order, at most `limit`, with lines and final lines. */
+async function readOrders(
+  tx: Transaction,
+  where: SQL | undefined,
+  limit: number,
+): Promise<SyncOrderRow[]> {
   const orders = await tx
     .select({
       id: salesOrder.id,
@@ -516,14 +550,7 @@ async function orderPage(
       changeSeq: salesOrder.changeSeq,
     })
     .from(salesOrder)
-    .where(
-      and(
-        sql`${salesOrder.projectId} = ${project}`,
-        eq(salesOrder.userId, userId),
-        sql`${salesOrder.acceptedAt} >= ${since.toISOString()}::timestamptz`,
-        gt(salesOrder.changeSeq, afterSeq),
-      ),
-    )
+    .where(where)
     .orderBy(asc(salesOrder.changeSeq))
     .limit(limit);
   if (orders.length === 0) return [];

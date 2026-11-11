@@ -44,6 +44,9 @@ import {
   type MobileSettings,
   messengerSettings,
   mobileSettings,
+  nextOrderNumber,
+  type OrderAcceptSettings,
+  orderAcceptSettings,
   photoRetentionMonths,
   projectTimezone,
   reportParams,
@@ -71,6 +74,7 @@ export type {
   MessengerSettingsChange,
   MobileOrderSettings,
   MobileSettings,
+  OrderAcceptSettings,
 } from "./settings.ts";
 export { hiddenStaffName } from "./settings.ts";
 export { hasIanaShape } from "./timezone.ts";
@@ -232,6 +236,14 @@ export interface ProjectSettings {
     projectId: string,
     change: LocationLogSettingsChange,
   ): Promise<LocationLogSettings | undefined>;
+  /** Right, switches, VAT rate and time zone for accepting an order (`orders`, task O.7). */
+  orderAcceptSettings(
+    tx: AppTransaction,
+    projectId: string,
+    userId: string,
+  ): Promise<OrderAcceptSettings | undefined>;
+  /** The next order number of the project, taken in the caller's transaction (ADR-0128 п. 4). */
+  nextOrderNumber(tx: AppTransaction, projectId: string): Promise<number>;
 }
 
 export const projectSettings: ProjectSettings = {
@@ -251,6 +263,8 @@ export const projectSettings: ProjectSettings = {
   setMessenger: updateMessengerSettings,
   locationLog: locationLogSettings,
   setLocationLog: updateLocationLogSettings,
+  orderAcceptSettings,
+  nextOrderNumber,
 };
 
 /**

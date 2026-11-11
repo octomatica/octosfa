@@ -9,6 +9,7 @@ import type { ConfigCatalog } from "../catalog/index.ts";
 import type { PlanTemplates } from "../plans/index.ts";
 import type { Projects } from "../projects/index.ts";
 import {
+  currentCurrency,
   currentProductLists,
   currentTemplateKeys,
   currentVersion,
@@ -78,6 +79,8 @@ export interface ConfigDocuments {
    * published (plan rules, ADR-0039 п. 3).
    */
   currentTemplateKeys(tx: Transaction, projectId: string): Promise<string[] | null>;
+  /** ISO 4217 currency of the current published version; `null` — nothing is published. */
+  currentCurrency(tx: Transaction, projectId: string): Promise<string | null>;
 }
 
 export const configDocuments: ConfigDocuments = {
@@ -86,4 +89,5 @@ export const configDocuments: ConfigDocuments = {
   currentVersion,
   currentProductLists,
   currentTemplateKeys,
+  currentCurrency,
 };

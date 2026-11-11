@@ -78,7 +78,7 @@ export interface AppDeps {
   location: Location;
   /**
    * Field orders (RFC-7): the directories of orders in the admin (ADR-0130), the API key of a
-   * project and the batches of its connector (ADR-0133).
+   * project and the batches of its connector (ADR-0133), acceptance from the phone (ADR-0132).
    */
   orders: Orders;
   /**
@@ -309,6 +309,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       await mobile.register(deps.tasks.mobileRoutes);
       await mobile.register(deps.chat.mobileRoutes);
       await mobile.register(deps.location.mobileRoutes);
+      await mobile.register(deps.orders.mobileRoutes);
     },
     { prefix: SURFACES.mobile.prefix },
   );

@@ -193,6 +193,10 @@ export function createServices(
     auth,
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     catalog: orderCatalog,
+    settings: projectSettings,
+    outlets: visitOutlets,
+    plans: syncPlans,
+    configs: configDocuments,
     accessLog,
     ...now,
   });

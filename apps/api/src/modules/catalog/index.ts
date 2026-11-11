@@ -12,6 +12,8 @@ import {
   type CatalogRef,
   describeOutletRefs,
   describeProductRefs,
+  type OrderProduct,
+  orderProducts,
   outletRefPage,
   outletsByCode,
   productRefPage,
@@ -65,7 +67,7 @@ import { describeProducts, existingProducts, type ProductSummary } from "./visit
 export type { CatalogAccess, CatalogAccessDecision } from "./access.ts";
 export { importFiles } from "./import-files.ts";
 export { MATRIX_COLUMNS, STATIC_LIST_COLUMNS } from "./list-rows.ts";
-export type { CatalogRef, RefPageQuery } from "./order-catalog.ts";
+export type { CatalogRef, OrderProduct, RefPageQuery } from "./order-catalog.ts";
 export { OUTLET_COLUMNS } from "./outlet-rows.ts";
 export type { PlanOutlet } from "./plan-outlets.ts";
 export { PRODUCT_COLUMNS } from "./product-rows.ts";
@@ -325,6 +327,8 @@ export interface OrderCatalog {
     ids: readonly string[],
     query: RefPageQuery,
   ): Promise<{ total: number; rows: CatalogRef[] }>;
+  /** SKU of the project among `ids` with weight and VAT rate, for pricing an order (task O.7). */
+  products(tx: Transaction, ids: readonly string[]): Promise<Map<string, OrderProduct>>;
 }
 
 export const orderCatalog: OrderCatalog = {
@@ -334,4 +338,5 @@ export const orderCatalog: OrderCatalog = {
   describeOutlets: describeOutletRefs,
   productPage: productRefPage,
   outletPage: outletRefPage,
+  products: orderProducts,
 };
