@@ -236,6 +236,11 @@ describe("S1-3: import of outlets", () => {
     let res = await importFile(csv(["external_code,name,public_name", "E-4,Also good,Shop No. 4"]));
     expect(res.json()).toMatchObject({ updated: 1 });
     expect((await byCode("E-4")).public_name).toBe("Shop No. 4");
+    // The same value again: nothing is written, the devices get nothing new.
+    const before = (await changeSeqs())["E-4"];
+    res = await importFile(csv(["external_code,name,public_name", "E-4,Also good,Shop No. 4"]));
+    expect(res.json()).toMatchObject({ unchanged: 1 });
+    expect((await changeSeqs())["E-4"]).toBe(before);
     res = await importFile(csv(["external_code,name", "E-4,Also good"]));
     expect(res.json()).toMatchObject({ unchanged: 1 });
     expect((await byCode("E-4")).public_name).toBe("Shop No. 4");

@@ -312,6 +312,7 @@ export const en = {
     select: (code: string) => `Select ${code}`,
     code: "Code",
     name: "Name",
+    publicName: "Public name",
     address: "Address",
     city: "City",
     region: "Region",

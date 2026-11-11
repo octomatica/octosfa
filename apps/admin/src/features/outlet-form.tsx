@@ -89,6 +89,7 @@ export function OutletForm({
         <CardContent className="grid gap-4 sm:grid-cols-2">
           {field("external_code", t.code, { autoComplete: "off" })}
           {field("name", t.name)}
+          {field("public_name", t.publicName)}
           {field("address", t.address)}
           {field("city", t.city)}
           {field("region", t.region)}
