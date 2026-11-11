@@ -26,7 +26,7 @@ class SyncProductsPage {
   @JsonKey(name: 'has_more')
   final bool hasMore;
 
-  /// true — the cursor no longer fits (the stream format changed): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local SKU that did not come (ADR-0019 п. 4).
+  /// true — the cursor no longer fits (the stream format changed, e.g. version 2 added `weight_kg` and `vat_rate`): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local SKU that did not come (ADR-0019 п. 4).
   @JsonKey(name: 'scope_changed')
   final bool scopeChanged;
 

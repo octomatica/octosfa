@@ -132,6 +132,8 @@ Map<String, Object?> productJson(
   'brand': brand,
   'category': category,
   'attributes': attributes,
+  'weight_kg': '0.000',
+  'vat_rate': null,
   'active': active,
 };
 

@@ -69,6 +69,7 @@ export type {
   LocationLogSettingsChange,
   MessengerSettings,
   MessengerSettingsChange,
+  MobileOrderSettings,
   MobileSettings,
 } from "./settings.ts";
 export { hiddenStaffName } from "./settings.ts";
@@ -170,7 +171,11 @@ export interface ProjectSettings {
   /** Settings for devices, sent in the mobile pull (ADR-0031 п. 8). */
   deviceSettings(tx: AppTransaction, projectId: string): Promise<DeviceSettings | undefined>;
   /** Device settings, cancellation reasons and time zone for the mobile pull (ADR-0041 п. 4). */
-  mobileSettings(tx: AppTransaction, projectId: string): Promise<MobileSettings | undefined>;
+  mobileSettings(
+    tx: AppTransaction,
+    projectId: string,
+    userId: string,
+  ): Promise<MobileSettings | undefined>;
   /** Hours after the midnight following the day of a visit while it can be corrected (RFC-4). */
   editWindowHours(tx: AppTransaction, projectId: string): Promise<number | undefined>;
   /** Whether the project has this cancellation reason, deactivated ones included (ADR-0036 п. 5). */

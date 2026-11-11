@@ -15,6 +15,8 @@ class SyncProduct {
     required this.brand,
     required this.category,
     required this.attributes,
+    required this.weightKg,
+    required this.vatRate,
     required this.active,
   });
 
@@ -28,6 +30,10 @@ class SyncProduct {
   final String? brand;
   final String? category;
   final Map<String, String> attributes;
+  @JsonKey(name: 'weight_kg')
+  final String weightKg;
+  @JsonKey(name: 'vat_rate')
+  final String? vatRate;
   final bool active;
 
   Map<String, Object?> toJson() => _$SyncProductToJson(this);

@@ -114,6 +114,25 @@ export interface CancelReasonEntry {
 }
 
 /**
+ * «Заказы» of the project for one user's device (RFC-7 «Настройки проекта», ADR-0131 п. 2). The
+ * switches apply at the moment of use (spec §4).
+ */
+export interface MobileOrderSettings {
+  /**
+   * The user creates orders here: the project's `orders_enabled` is on and the user is a field
+   * worker with «Может создавать заказы» (ADR-0127 п. 3). false — the order streams are empty.
+   */
+  enabled: boolean;
+  allowPriceListEdit: boolean;
+  allowWarehouseEdit: boolean;
+  discountEdit: boolean;
+  deliveryTypeEnabled: boolean;
+  promoEnabled: boolean;
+  /** VAT rate of the project, %, decimal string; empty only while orders are off. */
+  vatRate: string | null;
+}
+
+/**
  * What every mobile pull carries about the project (ADR-0031 п. 8, ADR-0041 п. 4): the device
  * settings, the cancellation reasons and the time zone that bounds the plan window.
  */
@@ -124,14 +143,20 @@ export interface MobileSettings extends DeviceSettings {
   locationLogEnabled: boolean;
   /** Every reason of the project, deactivated ones included, by name ignoring case. */
   cancelReasons: CancelReasonEntry[];
+  /** Orders for this user (RFC-7, ADR-0131 п. 2). */
+  orders: MobileOrderSettings;
 }
 
-/** Settings of the project for the mobile pull; `undefined` — no such project in the context. */
+/**
+ * Settings of the project for the mobile pull of `userId`; `undefined` — no such project in the
+ * context. Orders are on for the user only as a field worker with `can_order` (ADR-0131 п. 2).
+ */
 export async function mobileSettings(
   tx: Transaction,
   projectId: string,
+  userId: string,
 ): Promise<MobileSettings | undefined> {
-  const [row] = await tx
+  const [found] = await tx
     .select({
       timezone: project.timezone,
       markRestOnShelf: project.markRestOnShelf,
@@ -140,17 +165,54 @@ export async function mobileSettings(
       priceHint: project.priceHint,
       messengerEnabled: project.messengerEnabled,
       locationLogEnabled: project.locationLogEnabled,
+      ordersEnabled: project.ordersEnabled,
+      allowPriceListEdit: project.orderAllowPriceListEdit,
+      allowWarehouseEdit: project.orderAllowWarehouseEdit,
+      discountEdit: project.orderDiscountEdit,
+      deliveryTypeEnabled: project.orderDeliveryTypeEnabled,
+      promoEnabled: project.orderPromoEnabled,
+      vatRate: project.orderVatRate,
+      // The membership of the user, if any: a token without one never reaches the pull.
+      // Spelled out with table names: drizzle leaves columns of a one-table select unqualified.
+      orders: sql<boolean>`EXISTS (SELECT 1 FROM project_membership m
+        WHERE m.project_id = ${projectId} AND m.user_id = ${userId}
+          AND m.role = 'field_worker' AND m.can_order)`,
     })
     .from(project)
     .where(eq(project.id, projectId));
-  if (!row) return undefined;
+  if (!found) return undefined;
+  const {
+    ordersEnabled,
+    allowPriceListEdit,
+    allowWarehouseEdit,
+    discountEdit,
+    deliveryTypeEnabled,
+    promoEnabled,
+    vatRate,
+    orders,
+    ...row
+  } = found;
+  const orderSettings: MobileOrderSettings = {
+    enabled: ordersEnabled && orders,
+    allowPriceListEdit,
+    allowWarehouseEdit,
+    discountEdit,
+    deliveryTypeEnabled,
+    promoEnabled,
+    vatRate,
+  };
   const reasons = await tx
     .select({ key: cancelReason.key, name: cancelReason.name, active: cancelReason.active })
     .from(cancelReason)
     .where(eq(cancelReason.projectId, projectId))
     .orderBy(sql`lower(${cancelReason.name})`, asc(cancelReason.key));
   // Postgres `time` reads as `HH:MM:SS`; the setting has minute precision.
-  return { ...row, syncReminderTime: row.syncReminderTime.slice(0, 5), cancelReasons: reasons };
+  return {
+    ...row,
+    syncReminderTime: row.syncReminderTime.slice(0, 5),
+    cancelReasons: reasons,
+    orders: orderSettings,
+  };
 }
 
 /**

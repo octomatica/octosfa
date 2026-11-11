@@ -361,6 +361,8 @@ describe("S2-S1: SKU, lists and assortment come by pages", () => {
       brand: "Brand",
       category: null,
       attributes: { size: "1l" },
+      weight_kg: "0.000",
+      vat_rate: null,
       active: true,
     });
     productsCursor = all.cursor;

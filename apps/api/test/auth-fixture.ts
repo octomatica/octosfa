@@ -39,7 +39,7 @@ import {
 import { type Chat, createChat, type RealtimeOptions } from "../src/modules/chat/index.ts";
 import { configDocuments, createConfig } from "../src/modules/config/index.ts";
 import { createLocation } from "../src/modules/location/index.ts";
-import { type ConnectorLimits, createOrders } from "../src/modules/orders/index.ts";
+import { type ConnectorLimits, createOrders, syncOrders } from "../src/modules/orders/index.ts";
 import {
   createPlans,
   type Plans,
@@ -322,6 +322,7 @@ export async function harness(
     outletNames: visitOutlets,
     settings: projectSettings,
     lastPrices: syncLastPrices,
+    orders: syncOrders,
     minAppVersion: async () => (await releases.versions()).min,
     now: () => now,
   });

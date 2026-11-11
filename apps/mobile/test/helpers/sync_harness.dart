@@ -100,6 +100,7 @@ Map<String, Object?> outletJson(String id, {String name = 'Shop'}) => {
   'id': id,
   'external_code': 'EXT-$id',
   'name': name,
+  'public_name': null,
   'address': null,
   'city': 'Warsaw',
   'region': null,
@@ -128,6 +129,16 @@ Map<String, Object?> pullSettings({
   'price_hint': priceHint,
   'messenger_enabled': false,
   'location_log_enabled': false,
+  'timezone': 'Europe/Warsaw',
+  'orders': {
+    'enabled': false,
+    'allow_price_list_edit': false,
+    'allow_warehouse_edit': true,
+    'discount_edit': false,
+    'delivery_type_enabled': false,
+    'promo_enabled': false,
+    'vat_rate': null,
+  },
 };
 
 Map<String, Object?> pullBody({

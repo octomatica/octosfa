@@ -4,7 +4,8 @@
 // ADR-0054);
 // the device clock header of mobile requests (RFC-1 «Время»); the minimum app version (task 3.8,
 // ADR-0044); the supervisor's scope, stream `team` and `team_status` (task 4.8, ADR-0056); stream
-// `last_prices` (task 5.12, ADR-0068). Outbox push is the visits module.
+// `last_prices` (task 5.12, ADR-0068); the order streams and settings (task O.6, ADR-0131). Outbox
+// push is the visits module.
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase, SQL } from "@sfa/db";
@@ -12,6 +13,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth } from "../auth/index.ts";
 import type { SyncOutlets, SyncProducts, VisitOutlets } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
+import type { SyncOrders } from "../orders/index.ts";
 import type { SyncPlans } from "../plans/index.ts";
 import type { OrgStructure, ProjectSettings } from "../projects/index.ts";
 import type { SyncLastPrices } from "../reports/index.ts";
@@ -69,6 +71,8 @@ export interface SyncOptions {
   settings: Pick<ProjectSettings, "mobileSettings">;
   /** Stream `last_prices` (`syncLastPrices` of the `reports` module, ADR-0068). */
   lastPrices: SyncLastPrices;
+  /** The order streams (`syncOrders` of the `orders` module, ADR-0131). */
+  orders: SyncOrders;
   /**
    * Oldest app version served pull and config (ADR-0044) — `versions()` of the `releases` module,
    * the same value as the header `X-Min-App-Version`; unset — `0.0.0`, no minimum.
@@ -97,6 +101,7 @@ export function createSync(options: SyncOptions): Sync {
     outletNames: options.outletNames,
     settings: options.settings,
     lastPrices: options.lastPrices,
+    orders: options.orders,
     now,
   });
   return {

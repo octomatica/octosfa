@@ -24,6 +24,10 @@ export interface SyncProductRow {
   category: string | null;
   /** Values of the extra fields by attribute key (ADR-0026 п. 2). */
   attributes: Record<string, string>;
+  /** Weight of one unit, kg, decimal string (RFC-7 «Данные»): order weight; 0 — unknown. */
+  weightKg: string;
+  /** VAT rate of the SKU, %, decimal string; empty — the project's rate (ADR-0127 п. 5). */
+  vatRate: string | null;
   active: boolean;
   changeSeq: number;
 }
@@ -69,6 +73,8 @@ export async function productPage(
       brand: product.brand,
       category: product.category,
       attributes: product.attributes,
+      weightKg: product.weightKg,
+      vatRate: product.vatRate,
       active: product.active,
       changeSeq: product.changeSeq,
     })

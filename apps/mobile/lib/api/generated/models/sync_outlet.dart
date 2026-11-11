@@ -12,6 +12,7 @@ class SyncOutlet {
     required this.id,
     required this.externalCode,
     required this.name,
+    required this.publicName,
     required this.address,
     required this.city,
     required this.region,
@@ -33,6 +34,8 @@ class SyncOutlet {
   @JsonKey(name: 'external_code')
   final String externalCode;
   final String name;
+  @JsonKey(name: 'public_name')
+  final String? publicName;
   final String? address;
   final String? city;
   final String? region;

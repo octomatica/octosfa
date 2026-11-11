@@ -5,6 +5,7 @@
 import 'package:json_annotation/json_annotation.dart';
 
 import 'sync_cancel_reason.dart';
+import 'sync_order_settings.dart';
 
 part 'sync_project_settings.g.dart';
 
@@ -18,6 +19,8 @@ class SyncProjectSettings {
     required this.priceHint,
     required this.messengerEnabled,
     required this.locationLogEnabled,
+    required this.timezone,
+    required this.orders,
   });
 
   factory SyncProjectSettings.fromJson(Map<String, Object?> json) =>
@@ -37,6 +40,8 @@ class SyncProjectSettings {
   final bool messengerEnabled;
   @JsonKey(name: 'location_log_enabled')
   final bool locationLogEnabled;
+  final String timezone;
+  final SyncOrderSettings orders;
 
   Map<String, Object?> toJson() => _$SyncProjectSettingsToJson(this);
 }

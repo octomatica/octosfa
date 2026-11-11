@@ -261,6 +261,34 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/SyncStreamCursorInput"
+        product_groups:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncStreamCursorInput"
+        price_lists:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncStreamCursorInput"
+        prices:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncStreamCursorInput"
+        warehouses:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncStreamCursorInput"
+        stock:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncStreamCursorInput"
+        outlet_order_data:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncStreamCursorInput"
+        orders:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncStreamCursorInput"
       additionalProperties: false
     SyncPullRequestInput:
       type: object
@@ -1338,6 +1366,9 @@ components:
           type: string
         name:
           type: string
+        public_name:
+          nullable: true
+          type: string
         address:
           nullable: true
           type: string
@@ -1378,6 +1409,7 @@ components:
         - id
         - external_code
         - name
+        - public_name
         - address
         - city
         - region
@@ -1406,10 +1438,10 @@ components:
         scope_changed:
           type: boolean
           description: "true — the cursor no longer fits (assignments changed, the plan
-            or, for a supervisor, the team; or the stream format): `records` is
-            empty; drop the cursor, pull the stream from the beginning and,
-            after its last page, delete the local outlets that did not come
-            (ADR-0019 п. 4, ADR-0056 п. 3)."
+            or, for a supervisor, the team; or the stream format, e.g. version 2
+            added `public_name`): `records` is empty; drop the cursor, pull the
+            stream from the beginning and, after its last page, delete the local
+            outlets that did not come (ADR-0019 п. 4, ADR-0056 п. 3)."
       required:
         - records
         - next_cursor
@@ -1437,6 +1469,11 @@ components:
           type: object
           additionalProperties:
             type: string
+        weight_kg:
+          type: string
+        vat_rate:
+          nullable: true
+          type: string
         active:
           type: boolean
       required:
@@ -1446,6 +1483,8 @@ components:
         - brand
         - category
         - attributes
+        - weight_kg
+        - vat_rate
         - active
       additionalProperties: false
     SyncProductsPage:
@@ -1462,10 +1501,10 @@ components:
           type: boolean
         scope_changed:
           type: boolean
-          description: "true — the cursor no longer fits (the stream format changed):
-            `records` is empty; drop the cursor, pull the stream from the
-            beginning and, after its last page, delete the local SKU that did
-            not come (ADR-0019 п. 4)."
+          description: "true — the cursor no longer fits (the stream format changed, e.g.
+            version 2 added `weight_kg` and `vat_rate`): `records` is empty;
+            drop the cursor, pull the stream from the beginning and, after its
+            last page, delete the local SKU that did not come (ADR-0019 п. 4)."
       required:
         - records
         - next_cursor
@@ -1788,6 +1827,658 @@ components:
         - has_more
         - scope_changed
       additionalProperties: false
+    SyncProductGroup:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        name:
+          type: string
+        parent_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        sort_index:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        active:
+          type: boolean
+        product_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - id
+        - name
+        - parent_id
+        - sort_index
+        - active
+        - product_ids
+      additionalProperties: false
+    SyncProductGroupsPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncProductGroup"
+        next_cursor:
+          nullable: true
+          type: string
+        has_more:
+          type: boolean
+        scope_changed:
+          type: boolean
+          description: "true — the cursor no longer fits (orders were turned on or off for
+            the user: the project's switch or «Может создавать заказы»; or the
+            stream format): `records` is empty; drop the cursor, pull the stream
+            from the beginning and, after its last page, delete the local
+            records that did not come. While `settings.orders.enabled` is false
+            the stream is always empty."
+      required:
+        - records
+        - next_cursor
+        - has_more
+        - scope_changed
+      additionalProperties: false
+    SyncPriceList:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        name:
+          type: string
+        active:
+          type: boolean
+      required:
+        - id
+        - name
+        - active
+      additionalProperties: false
+    SyncPriceListsPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncPriceList"
+        next_cursor:
+          nullable: true
+          type: string
+        has_more:
+          type: boolean
+        scope_changed:
+          type: boolean
+          description: "true — the cursor no longer fits (orders were turned on or off for
+            the user: the project's switch or «Может создавать заказы»; or the
+            stream format): `records` is empty; drop the cursor, pull the stream
+            from the beginning and, after its last page, delete the local
+            records that did not come. While `settings.orders.enabled` is false
+            the stream is always empty."
+      required:
+        - records
+        - next_cursor
+        - has_more
+        - scope_changed
+      additionalProperties: false
+    SyncPrice:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        price_list_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        product_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        price:
+          type: string
+          pattern: ^\d+(\.\d+)?$
+        active:
+          type: boolean
+      required:
+        - id
+        - price_list_id
+        - product_id
+        - price
+        - active
+      additionalProperties: false
+    SyncPricesPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncPrice"
+        next_cursor:
+          nullable: true
+          type: string
+        has_more:
+          type: boolean
+        scope_changed:
+          type: boolean
+          description: "true — the cursor no longer fits (orders were turned on or off for
+            the user: the project's switch or «Может создавать заказы»; or the
+            stream format): `records` is empty; drop the cursor, pull the stream
+            from the beginning and, after its last page, delete the local
+            records that did not come. While `settings.orders.enabled` is false
+            the stream is always empty."
+      required:
+        - records
+        - next_cursor
+        - has_more
+        - scope_changed
+      additionalProperties: false
+    SyncWarehouse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        name:
+          type: string
+        active:
+          type: boolean
+      required:
+        - id
+        - name
+        - active
+      additionalProperties: false
+    SyncWarehousesPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncWarehouse"
+        next_cursor:
+          nullable: true
+          type: string
+        has_more:
+          type: boolean
+        scope_changed:
+          type: boolean
+          description: "true — the cursor no longer fits (orders were turned on or off for
+            the user: the project's switch or «Может создавать заказы»; or the
+            stream format): `records` is empty; drop the cursor, pull the stream
+            from the beginning and, after its last page, delete the local
+            records that did not come. While `settings.orders.enabled` is false
+            the stream is always empty."
+      required:
+        - records
+        - next_cursor
+        - has_more
+        - scope_changed
+      additionalProperties: false
+    SyncStock:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        warehouse_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        product_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        quantity:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        active:
+          type: boolean
+      required:
+        - id
+        - warehouse_id
+        - product_id
+        - quantity
+        - updated_at
+        - active
+      additionalProperties: false
+    SyncStockPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncStock"
+        next_cursor:
+          nullable: true
+          type: string
+        has_more:
+          type: boolean
+        scope_changed:
+          type: boolean
+          description: "true — the cursor no longer fits (orders were turned on or off for
+            the user: the project's switch or «Может создавать заказы»; or the
+            stream format): `records` is empty; drop the cursor, pull the stream
+            from the beginning and, after its last page, delete the local
+            records that did not come. While `settings.orders.enabled` is false
+            the stream is always empty."
+      required:
+        - records
+        - next_cursor
+        - has_more
+        - scope_changed
+      additionalProperties: false
+    SyncContractPriceRule:
+      type: object
+      properties:
+        product_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        group_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        price_list_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - product_id
+        - group_id
+        - price_list_id
+      additionalProperties: false
+    SyncContract:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        name:
+          type: string
+        active:
+          type: boolean
+        counterparty_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        counterparty_name:
+          type: string
+        price_list_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        warehouse_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        price_rules:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncContractPriceRule"
+      required:
+        - id
+        - name
+        - active
+        - counterparty_id
+        - counterparty_name
+        - price_list_id
+        - warehouse_id
+        - price_rules
+      additionalProperties: false
+    SyncPromo:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        name:
+          type: string
+        starts_on:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}$
+        ends_on:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}$
+      required:
+        - id
+        - name
+        - starts_on
+        - ends_on
+      additionalProperties: false
+    SyncOutletOrderData:
+      type: object
+      properties:
+        outlet_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        contracts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncContract"
+        promos:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncPromo"
+        closed_days:
+          type: array
+          items:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+        last_contract_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        last_warehouse_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - outlet_id
+        - contracts
+        - promos
+        - closed_days
+        - last_contract_id
+        - last_warehouse_id
+      additionalProperties: false
+    SyncOutletOrderDataPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncOutletOrderData"
+        next_cursor:
+          nullable: true
+          type: string
+        has_more:
+          type: boolean
+        scope_changed:
+          type: boolean
+          description: "true — the cursor no longer fits (orders were turned on or off for
+            the user, the user's own outlets changed, or the stream format):
+            `records` is empty; drop the cursor, pull the stream from the
+            beginning and, after its last page, delete the local order data of
+            outlets that did not come. A record is the whole order data of its
+            outlet: replace what is stored for it. An outlet without contracts,
+            promos, days off and orders has no record. While
+            `settings.orders.enabled` is false the stream is always empty
+            (ADR-0131 п. 4)."
+      required:
+        - records
+        - next_cursor
+        - has_more
+        - scope_changed
+      additionalProperties: false
+    SyncOrderLine:
+      type: object
+      properties:
+        product_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        price_list_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        discount_percent:
+          nullable: true
+          type: string
+          pattern: ^\d+(\.\d+)?$
+        unit_price:
+          type: string
+          pattern: ^\d+(\.\d+)?$
+        discounted_unit_price:
+          type: string
+          pattern: ^\d+(\.\d+)?$
+        line_sum:
+          type: string
+          pattern: ^\d+(\.\d+)?$
+        vat_rate:
+          type: string
+          pattern: ^\d+(\.\d+)?$
+        vat:
+          type: string
+          pattern: ^\d+(\.\d+)?$
+        weight_kg:
+          type: string
+          pattern: ^\d+(\.\d+)?$
+      required:
+        - product_id
+        - quantity
+        - price_list_id
+        - discount_percent
+        - unit_price
+        - discounted_unit_price
+        - line_sum
+        - vat_rate
+        - vat
+        - weight_kg
+      additionalProperties: false
+    SyncOrderFinalLine:
+      type: object
+      properties:
+        product_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        quantity:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        discount_percent:
+          nullable: true
+          type: string
+          pattern: ^\d+(\.\d+)?$
+        unit_price:
+          type: string
+          pattern: ^\d+(\.\d+)?$
+        line_sum:
+          type: string
+          pattern: ^\d+(\.\d+)?$
+        vat:
+          type: string
+          pattern: ^\d+(\.\d+)?$
+        weight_kg:
+          type: string
+          pattern: ^\d+(\.\d+)?$
+      required:
+        - product_id
+        - quantity
+        - discount_percent
+        - unit_price
+        - line_sum
+        - vat
+        - weight_kg
+      additionalProperties: false
+    SyncOrder:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        number:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        outlet_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        visit_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        contract_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        warehouse_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        price_list_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        delivery_date:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}$
+        delivery_method:
+          nullable: true
+          type: string
+          enum:
+            - shipment
+            - pickup
+        promo_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        promo_participation:
+          type: boolean
+        discount_percent:
+          nullable: true
+          type: string
+          pattern: ^\d+(\.\d+)?$
+        comment:
+          nullable: true
+          type: string
+        currency:
+          type: string
+        line_count:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        total_quantity:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        total_sum:
+          type: string
+          pattern: ^\d+(\.\d+)?$
+        total_vat:
+          type: string
+          pattern: ^\d+(\.\d+)?$
+        total_weight_kg:
+          type: string
+          pattern: ^\d+(\.\d+)?$
+        device_total_sum:
+          nullable: true
+          type: string
+          pattern: ^\d+(\.\d+)?$
+        prices_changed:
+          type: boolean
+        created_on_device_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        accepted_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        status:
+          type: string
+        final_lines_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncOrderLine"
+        final_lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncOrderFinalLine"
+      required:
+        - id
+        - number
+        - outlet_id
+        - visit_id
+        - contract_id
+        - warehouse_id
+        - price_list_id
+        - delivery_date
+        - delivery_method
+        - promo_id
+        - promo_participation
+        - discount_percent
+        - comment
+        - currency
+        - line_count
+        - total_quantity
+        - total_sum
+        - total_vat
+        - total_weight_kg
+        - device_total_sum
+        - prices_changed
+        - created_on_device_at
+        - accepted_at
+        - status
+        - final_lines_at
+        - lines
+        - final_lines
+      additionalProperties: false
+    SyncOrdersPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncOrder"
+        next_cursor:
+          nullable: true
+          type: string
+        has_more:
+          type: boolean
+        scope_changed:
+          type: boolean
+          description: "true — the cursor no longer fits (orders were turned on or off for
+            the user, or the stream format): `records` is empty; drop the
+            cursor, pull the stream from the beginning and, after its last page,
+            delete the local sent orders that did not come. Orders of the user
+            accepted in the last 90 days; a record replaces the stored order (it
+            changes when final lines arrive). Delete local orders accepted more
+            than 90 days ago yourself: the stream does not remove them (ADR-0131
+            п. 6)."
+      required:
+        - records
+        - next_cursor
+        - has_more
+        - scope_changed
+      additionalProperties: false
     SyncTeamMember:
       type: object
       properties:
@@ -1936,6 +2627,34 @@ components:
         - name
         - active
       additionalProperties: false
+    SyncOrderSettings:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        allow_price_list_edit:
+          type: boolean
+        allow_warehouse_edit:
+          type: boolean
+        discount_edit:
+          type: boolean
+        delivery_type_enabled:
+          type: boolean
+        promo_enabled:
+          type: boolean
+        vat_rate:
+          nullable: true
+          type: string
+          pattern: ^\d+(\.\d+)?$
+      required:
+        - enabled
+        - allow_price_list_edit
+        - allow_warehouse_edit
+        - discount_edit
+        - delivery_type_enabled
+        - promo_enabled
+        - vat_rate
+      additionalProperties: false
     SyncProjectSettings:
       type: object
       properties:
@@ -1958,6 +2677,10 @@ components:
           type: boolean
         location_log_enabled:
           type: boolean
+        timezone:
+          type: string
+        orders:
+          $ref: "#/components/schemas/SyncOrderSettings"
       required:
         - mark_rest_on_shelf
         - edit_window_hours
@@ -1966,6 +2689,8 @@ components:
         - price_hint
         - messenger_enabled
         - location_log_enabled
+        - timezone
+        - orders
       additionalProperties: false
     SyncPulledStreams:
       type: object
@@ -2002,6 +2727,34 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/SyncLastPricesPage"
+        product_groups:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncProductGroupsPage"
+        price_lists:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncPriceListsPage"
+        prices:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncPricesPage"
+        warehouses:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncWarehousesPage"
+        stock:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncStockPage"
+        outlet_order_data:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncOutletOrderDataPage"
+        orders:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncOrdersPage"
       additionalProperties: false
     SyncPullResponse:
       type: object

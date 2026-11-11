@@ -7,6 +7,8 @@ export interface SyncOutletRow {
   id: string;
   externalCode: string;
   name: string;
+  /** Name for customers (RFC-7 «Данные»): order PDF; empty — use `name`. */
+  publicName: string | null;
   address: string | null;
   city: string | null;
   region: string | null;
@@ -64,6 +66,7 @@ export async function outletPage(
       id: outlet.id,
       externalCode: outlet.externalCode,
       name: outlet.name,
+      publicName: outlet.publicName,
       address: outlet.address,
       city: outlet.city,
       region: outlet.region,
