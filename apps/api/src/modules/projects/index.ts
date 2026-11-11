@@ -46,7 +46,10 @@ import {
   mobileSettings,
   nextOrderNumber,
   type OrderAcceptSettings,
+  type OrderSettings,
+  type OrderSettingsChange,
   orderAcceptSettings,
+  orderSettings,
   photoRetentionMonths,
   projectTimezone,
   reportParams,
@@ -55,6 +58,7 @@ import {
   setReportParams,
   updateLocationLogSettings,
   updateMessengerSettings,
+  updateOrderSettings,
 } from "./settings.ts";
 import { UsersService } from "./users.ts";
 import { type ImportFiles, UsersImport } from "./users-import.ts";
@@ -75,6 +79,8 @@ export type {
   MobileOrderSettings,
   MobileSettings,
   OrderAcceptSettings,
+  OrderSettings,
+  OrderSettingsChange,
 } from "./settings.ts";
 export { hiddenStaffName } from "./settings.ts";
 export { hasIanaShape } from "./timezone.ts";
@@ -242,6 +248,14 @@ export interface ProjectSettings {
     projectId: string,
     userId: string,
   ): Promise<OrderAcceptSettings | undefined>;
+  /** «Заказы» of the project settings in the admin (`orders`, task O.9, ADR-0134). */
+  orders(tx: AppTransaction, projectId: string): Promise<OrderSettings | undefined>;
+  /** Changes them under the row lock; on without a VAT rate — `vat_rate_required`. */
+  setOrders(
+    tx: AppTransaction,
+    projectId: string,
+    change: OrderSettingsChange,
+  ): Promise<OrderSettings | "vat_rate_required" | undefined>;
   /** The next order number of the project, taken in the caller's transaction (ADR-0128 п. 4). */
   nextOrderNumber(tx: AppTransaction, projectId: string): Promise<number>;
 }
@@ -264,6 +278,8 @@ export const projectSettings: ProjectSettings = {
   locationLog: locationLogSettings,
   setLocationLog: updateLocationLogSettings,
   orderAcceptSettings,
+  orders: orderSettings,
+  setOrders: updateOrderSettings,
   nextOrderNumber,
 };
 

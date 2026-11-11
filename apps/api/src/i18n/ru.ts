@@ -122,6 +122,8 @@ export const ru: Messages = {
       "Хотя бы одна причина должна остаться активной, иначе на телефонах нельзя отменить визит",
   },
   users: {
+    canOrderNotAllowed: "Заказы создаёт только полевой сотрудник",
+    notYesNo: "да или нет",
     forbidden:
       "Пользователями проекта управляют только администратор платформы и администратор проекта",
     alreadyMember: "Этот пользователь уже участник проекта",
@@ -315,6 +317,9 @@ export const ru: Messages = {
     settingsForbidden: "Журналом координат управляют только Platform admin и Project admin",
   },
   orders: {
+    settingsForbidden: "Настройками заказов управляют только Platform admin и Project admin",
+    vatRateRequired: "Укажите ставку НДС, прежде чем включать заказы",
+    notVatRate: "Ставка НДС: число от 0 до 100 (не включая), не больше 2 знаков после запятой",
     apiKeyForbidden: "Ключом API проекта управляют только Platform admin и Project admin",
     apiKeyNotFound: "У проекта нет ключа API",
     connectorUnauthorized: "Нужен действующий ключ API проекта",

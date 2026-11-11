@@ -33,7 +33,7 @@ export interface ImportedUsers {
   created: number;
   /** Accounts that existed (ADR-0051 п. 4): only the membership is added, the password stays. */
   joined: number;
-  /** Members whose name, role or supervisor the file changed. */
+  /** Members whose name, role, supervisor or «can order» the file changed. */
   updated: number;
   /** Members the file matches exactly. */
   unchanged: number;
@@ -58,6 +58,7 @@ const ROW_REFUSALS = (
     "supervisor_email",
     m.users.supervisorNotAllowed,
   ],
+  can_order_not_allowed: ["can_order_not_allowed", "can_order", m.users.canOrderNotAllowed],
   cycle: ["cycle", "supervisor_email", m.users.cycle],
   shared_account: ["shared_account", "name", m.users.rowSharedAccount],
   self: ["self", "role", m.users.rowSelf],
@@ -217,7 +218,7 @@ class ImportRun {
     const result = await this.users.create(
       this.user,
       this.projectId,
-      { email: row.email, name: row.name, role: row.role, supervisorId },
+      { email: row.email, name: row.name, role: row.role, supervisorId, canOrder: row.canOrder },
       this.log,
     );
     if (!result.ok) return this.refused(row, result.reason);
@@ -247,6 +248,9 @@ class ImportRun {
         ? member.supervisorId
         : supervisorId;
     if (wanted !== member.supervisorId) change.supervisorId = wanted;
+    // A role other than field worker turns the flag off in the service (ADR-0134).
+    const canOrder = row.role === "field_worker" && (row.canOrder ?? member.canOrder);
+    if (canOrder !== member.canOrder) change.canOrder = canOrder;
     if (Object.keys(change).length === 0) {
       this.done.set(key(row.email), true);
       this.counts.unchanged += 1;

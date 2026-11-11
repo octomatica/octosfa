@@ -6,6 +6,7 @@ import { z } from "zod";
 import { type Messages, messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import { importFiles } from "../catalog/index.ts";
+import type { OrderSettings } from "../projects/index.ts";
 import type { ApiKeyInfo } from "./api-keys.ts";
 import * as lists from "./lists.ts";
 import {
@@ -280,6 +281,77 @@ const ClosedDayQuery = PageQuery.omit({ search: true }).extend({
 const money = (value: string) =>
   value.includes(".") ? value.replace(/0+$/, "").replace(/\.$/, "") : value;
 
+/** A VAT rate as typed: from 0 to less than 100, at most 2 decimal places (`numeric(5,2)`). */
+const VAT_RATE = /^\d{1,2}([.,]\d{1,2})?$/;
+
+const OrderSettingsBody = z
+  .object({
+    /** «Заказы»: off — the order streams are empty, phones show no tab and no buttons. */
+    enabled: z.boolean(),
+    /** The staff member may pick the price list of the order and of its lines. */
+    allow_price_list_edit: z.boolean(),
+    /** The staff member may pick the warehouse. */
+    allow_warehouse_edit: z.boolean(),
+    /** Order and line discounts. */
+    discount_edit: z.boolean(),
+    /** Delivery method, required when on. */
+    delivery_type_enabled: z.boolean(),
+    /** A promo of the outlet instead of the yes/no participation. */
+    promo_enabled: z.boolean(),
+    /** VAT rate of the project, %, decimal string (`22`, `7.5`); a rate of the SKU wins. Empty — none. */
+    vat_rate: z.string().nullable(),
+  })
+  .meta({ id: "OrderSettings" });
+
+const UpdateOrderSettingsRequest = z
+  .strictObject({
+    enabled: z.boolean().optional(),
+    allow_price_list_edit: z.boolean().optional(),
+    allow_warehouse_edit: z.boolean().optional(),
+    discount_edit: z.boolean().optional(),
+    delivery_type_enabled: z.boolean().optional(),
+    promo_enabled: z.boolean().optional(),
+    /** `null` clears the rate, only while orders are off. */
+    vat_rate: z
+      .string()
+      .trim()
+      .regex(VAT_RATE, { error: () => messages().orders.notVatRate })
+      .transform((v) => v.replace(",", "."))
+      .nullable()
+      .optional(),
+  })
+  .meta({ id: "UpdateOrderSettingsRequest" });
+
+const orderSettingsBody = (o: OrderSettings) => ({
+  enabled: o.enabled,
+  allow_price_list_edit: o.allowPriceListEdit,
+  allow_warehouse_edit: o.allowWarehouseEdit,
+  discount_edit: o.discountEdit,
+  delivery_type_enabled: o.deliveryTypeEnabled,
+  promo_enabled: o.promoEnabled,
+  vat_rate: o.vatRate === null ? null : money(o.vatRate),
+});
+
+/** Refusals of the order settings routes: their own texts. */
+const SETTINGS_STATUS = (m: Messages) =>
+  ({
+    not_found: [404, "Not Found", m.common.notFound],
+    forbidden: [403, "Forbidden", m.orders.settingsForbidden],
+  }) as const;
+
+function sendSettingsFailure(
+  reply: FastifyReply,
+  result: { ok: false; reason: "not_found" | "forbidden" | "vat_rate_required" | "invalid_file" },
+) {
+  const m = messages();
+  if (result.reason === "vat_rate_required" || result.reason === "invalid_file") {
+    const message = `body/vat_rate ${m.orders.vatRateRequired}`;
+    return reply.code(400).send({ statusCode: 400, error: "Bad Request", message });
+  }
+  const [status, error, message] = SETTINGS_STATUS(m)[result.reason];
+  return reply.code(status).send({ statusCode: status, error, message });
+}
+
 export function adminRoutes(service: DirectoryService, auth: Auth): FastifyPluginAsyncZod {
   return async (app) => {
     const signedIn = auth.guard("admin");
@@ -318,6 +390,66 @@ export function adminRoutes(service: DirectoryService, auth: Auth): FastifyPlugi
         );
         if (!result.ok) return sendFailure(reply, result);
         return result.value;
+      },
+    );
+
+    const settingsPath = "/projects/:projectId/order-settings";
+
+    app.get(
+      settingsPath,
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "«Orders» of the project settings (Platform admin, Project admin; ADR-0134)",
+          params: ProjectParams,
+          response: { 200: OrderSettingsBody, ...denied },
+        },
+      },
+      async (request, reply) => {
+        const result = await service.orderSettings(currentUser(request), request.params.projectId);
+        if (!result.ok) return sendSettingsFailure(reply, result);
+        return orderSettingsBody(result.value);
+      },
+    );
+
+    app.patch(
+      settingsPath,
+      {
+        preHandler: signedIn,
+        schema: {
+          summary:
+            "Change «Orders» of the project settings; a field left out keeps its value (Platform admin, Project admin; ADR-0134)",
+          description:
+            "Phones learn the change from their next pull (`settings.orders`). Orders cannot be on without a VAT rate: 400 `body/vat_rate …`. Turned off, accepted orders stay.",
+          params: ProjectParams,
+          body: UpdateOrderSettingsRequest,
+          response: { 200: OrderSettingsBody, 400: ErrorResponse, ...denied },
+        },
+      },
+      async (request, reply) => {
+        const user = currentUser(request);
+        const { projectId } = request.params;
+        const b = request.body;
+        const result = await service.orderSettings(user, projectId, {
+          enabled: b.enabled,
+          allowPriceListEdit: b.allow_price_list_edit,
+          allowWarehouseEdit: b.allow_warehouse_edit,
+          discountEdit: b.discount_edit,
+          deliveryTypeEnabled: b.delivery_type_enabled,
+          promoEnabled: b.promo_enabled,
+          vatRate: b.vat_rate,
+        });
+        if (!result.ok) return sendSettingsFailure(reply, result);
+        request.log.info(
+          {
+            event: "orders.settings_changed",
+            project_id: projectId,
+            user_id: user.id,
+            enabled: result.value.enabled,
+          },
+          "order settings changed",
+        );
+        return orderSettingsBody(result.value);
       },
     );
 

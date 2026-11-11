@@ -127,4 +127,33 @@ describe("userRows", () => {
       `at most ${MAX_USER_ROWS} users`,
     );
   });
+
+  test("can_order (task O.9): yes and no in any spelling, empty — no, only a field worker", () => {
+    const { users, errors, headers } = userRows(
+      table(
+        ["email", "name", "role", "Can order"],
+        ["a@example.test", "A", "field_worker", "Yes"],
+        ["b@example.test", "B", "field_worker", "да"],
+        ["c@example.test", "C", "field_worker", ""],
+        ["d@example.test", "D", "field_worker", "0"],
+        ["e@example.test", "E", "field_worker", "maybe"],
+        ["f@example.test", "F", "supervisor", "yes"],
+        ["g@example.test", "G", "supervisor", "нет"],
+      ),
+    );
+    expect(headers.can_order).toBe("Can order");
+    expect(users.map((u) => [u.email, u.canOrder])).toEqual([
+      ["a@example.test", true],
+      ["b@example.test", true],
+      ["c@example.test", false],
+      ["d@example.test", false],
+      ["g@example.test", false],
+    ]);
+    expect(errors).toEqual([
+      expect.objectContaining({ row: 6, column: "Can order", code: "invalid_value" }),
+      expect.objectContaining({ row: 7, column: "Can order", code: "can_order_not_allowed" }),
+    ]);
+    const without = userRows(table(["email", "name", "role"], ["a@example.test", "A", "observer"]));
+    expect(without.users[0]?.canOrder).toBeUndefined();
+  });
 });

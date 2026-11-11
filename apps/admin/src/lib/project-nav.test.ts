@@ -23,6 +23,7 @@ describe("the side menu of a project by role (issue 322)", () => {
           "Outlets",
           "Products",
           "Product lists",
+          "Order directories",
           "Visit template",
           "Users",
           "Settings",

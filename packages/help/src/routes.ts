@@ -21,6 +21,7 @@ export const ROUTE_ROLES: Readonly<Record<string, readonly HelpRole[]>> = {
   "/projects/$projectId/outlets/$outletId": PROJECT_SETUP,
   "/projects/$projectId/products": PROJECT_SETUP,
   "/projects/$projectId/product-lists": PROJECT_SETUP,
+  "/projects/$projectId/order-directories": PROJECT_SETUP,
   "/projects/$projectId/settings": PROJECT_SETUP,
   "/projects/$projectId/plan": PROJECT_SETUP,
   "/projects/$projectId/users": PROJECT_SETUP,

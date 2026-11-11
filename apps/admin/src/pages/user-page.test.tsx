@@ -38,6 +38,7 @@ const member = (n: number, overrides: Partial<ProjectUser> = {}): ProjectUser =>
   name: `User ${n}`,
   role: "field_worker",
   supervisor_id: null,
+  can_order: false,
   deactivated_at: null,
   upload_until: null,
   created_at: "2026-10-21T08:00:00.000Z",
@@ -145,6 +146,25 @@ describe("edit", () => {
     expect(await bodiesOf(fake, `PATCH ${USERS}/${WORKER.id}`)).toEqual([
       JSON.stringify({ supervisor_id: TOP.id }),
     ]);
+  });
+
+  test("O.9: «Can create orders» of a field worker; a supervisor has no such box", async () => {
+    const { fake } = server();
+    fake.on(`PATCH ${USERS}/${WORKER.id}`, () =>
+      json(200, { user: { ...WORKER, can_order: true }, moved_reports: [] }),
+    );
+    await open(fake, WORKER.id);
+    const form = await screen.findByRole("form", { name: "User" });
+    const box = within(form).getByRole("checkbox", { name: /Can create orders/ });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    await userEvent.click(box);
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect((await screen.findByRole("status")).textContent).toBe("Saved.");
+    expect(await bodiesOf(fake, `PATCH ${USERS}/${WORKER.id}`)).toEqual([
+      JSON.stringify({ can_order: true }),
+    ]);
+    await userEvent.selectOptions(within(form).getByLabelText("Role"), "supervisor");
+    expect(within(form).queryByRole("checkbox", { name: /Can create orders/ })).toBeNull();
   });
 
   test("nothing changed: nothing sent", async () => {

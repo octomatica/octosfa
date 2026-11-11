@@ -1,0 +1,202 @@
+// «Orders» of the project settings (task O.9, RFC-7 «Настройки проекта», ADR-0134, scenario O-1):
+// the switch with the VAT rate, the switches of the order form, the connector and the API key shown
+// once — on a fake API.
+import { QueryClient } from "@tanstack/react-query";
+import { createMemoryHistory } from "@tanstack/react-router";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, test } from "vitest";
+import { App } from "@/app";
+import type { Api } from "@/lib/api";
+import {
+  FakeServer,
+  fakeApi,
+  IDS,
+  json,
+  projectAdmin,
+  refused,
+  sessionBody,
+} from "@/testing/fake-api";
+
+const API = "/api/admin/v1";
+const PROJECT = {
+  id: IDS.project,
+  tenant_id: IDS.tenant,
+  name: "Demo Merch",
+  status: "draft",
+  timezone: "Europe/Warsaw",
+  language: "en",
+  photo_retention_months: 12,
+  created_at: "2026-10-15T08:00:00.000Z",
+};
+const ORDERS = `${API}/projects/${IDS.project}/order-settings`;
+const KEY = `${API}/projects/${IDS.project}/api-key`;
+const NEW_KEY = `sfa_${"A".repeat(43)}`;
+
+type Key = { prefix: string; created_at: string; last_used_at: string | null };
+
+function server(key: Key | null = null) {
+  let orders = {
+    enabled: false,
+    allow_price_list_edit: false,
+    allow_warehouse_edit: true,
+    discount_edit: false,
+    delivery_type_enabled: false,
+    promo_enabled: false,
+    vat_rate: null as string | null,
+  };
+  let live = key;
+  return new FakeServer()
+    .on(`GET ${API}/projects/${IDS.project}`, () => json(200, PROJECT))
+    .on(`GET ${API}/tenants/${IDS.tenant}/projects`, () => json(200, [PROJECT]))
+    .on(`GET ${API}/projects/${IDS.project}/settings`, () =>
+      json(200, {
+        mark_rest_on_shelf: false,
+        edit_window_hours: 0,
+        sync_reminder_time: "19:00",
+        price_hint: false,
+      }),
+    )
+    .on(`GET ${ORDERS}`, () => json(200, orders))
+    .on(`PATCH ${ORDERS}`, async (request) => {
+      const body = (await request.clone().json()) as Partial<typeof orders>;
+      const next = { ...orders, ...body };
+      if (next.enabled && next.vat_rate === null) {
+        return refused(400, "body/vat_rate Set the VAT rate before turning orders on");
+      }
+      orders = next;
+      return json(200, orders);
+    })
+    .on(`GET ${KEY}`, () => json(200, { api_key: live }))
+    .on(`POST ${KEY}`, () => {
+      live = { prefix: "sfa_AAAAAAAA", created_at: "2026-11-11T10:00:00.000Z", last_used_at: null };
+      return json(201, { ...live, key: NEW_KEY });
+    })
+    .on(`DELETE ${KEY}`, () => {
+      live = null;
+      return new Response(null, { status: 204 });
+    });
+}
+
+async function open(fake: FakeServer) {
+  const body = sessionBody(projectAdmin());
+  fake.on(`POST ${API}/auth/login`, () => json(200, body));
+  const api: Api = fakeApi(fake);
+  await api.signIn(body.user.email, "pw");
+  const history = createMemoryHistory({ initialEntries: [`/projects/${IDS.project}/settings`] });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<App api={api} queryClient={queryClient} history={history} />);
+}
+
+const patches = (fake: FakeServer) =>
+  Promise.all(
+    fake.requests
+      .filter((r) => r.method === "PATCH" && new URL(r.url).pathname === ORDERS)
+      .map((r) => r.clone().json()),
+  );
+
+describe("order settings (O-1)", () => {
+  test("off by default; orders are not turned on without a VAT rate", async () => {
+    const fake = server();
+    await open(fake);
+    const form = await screen.findByRole("form", { name: "Orders" });
+    const toggle = within(form).getByRole("switch", { name: "Orders on" }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    expect(within(form).getByText(/Phones show no «Orders» tab/)).toBeTruthy();
+    const warehouse = within(form).getByRole("checkbox", {
+      name: /Warehouse can be changed/,
+    }) as HTMLInputElement;
+    expect(warehouse.checked).toBe(true);
+    const save = within(form).getByRole("button", { name: "Save" });
+    expect(save.hasAttribute("disabled")).toBe(true);
+
+    await userEvent.click(toggle);
+    await userEvent.click(save);
+    expect(await within(form).findByText("Set the VAT rate to turn orders on")).toBeTruthy();
+    expect(await patches(fake)).toEqual([]);
+  });
+
+  test("the rate and the switches are saved together, only what changed", async () => {
+    const fake = server();
+    await open(fake);
+    const form = await screen.findByRole("form", { name: "Orders" });
+    await userEvent.click(within(form).getByRole("switch", { name: "Orders on" }));
+    const rate = within(form).getByLabelText("VAT rate");
+    await userEvent.type(rate, "abc");
+    expect(
+      within(form).getByText("A number from 0 to less than 100, at most 2 decimal places"),
+    ).toBeTruthy();
+    await userEvent.clear(rate);
+    await userEvent.type(rate, "22");
+    await userEvent.click(within(form).getByRole("checkbox", { name: /Discounts/ }));
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(async () =>
+      expect(await patches(fake)).toEqual([{ enabled: true, discount_edit: true, vat_rate: "22" }]),
+    );
+    expect(await within(form).findByText("Saved")).toBeTruthy();
+    expect(within(form).getByText(/Field workers with «Can create orders»/)).toBeTruthy();
+  });
+
+  test("a refusal of the API about the rate is shown at the field", async () => {
+    const fake = server();
+    fake.on(`PATCH ${ORDERS}`, () => refused(400, "body/vat_rate The rate is not accepted"));
+    await open(fake);
+    const form = await screen.findByRole("form", { name: "Orders" });
+    await userEvent.type(within(form).getByLabelText("VAT rate"), "7,5");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(await within(form).findByText("The rate is not accepted")).toBeTruthy();
+    expect(await patches(fake)).toEqual([{ vat_rate: "7.5" }]);
+  });
+
+  test("the connector is «None»", async () => {
+    await open(server());
+    await screen.findByRole("form", { name: "Orders" });
+    const connector = screen.getByRole("region", { name: "Connector" });
+    expect(within(connector).getByText("None")).toBeTruthy();
+  });
+});
+
+describe("API key", () => {
+  test("issued and shown once with «Copy»; Done hides it, the prefix stays", async () => {
+    const fake = server();
+    await open(fake);
+    expect(await screen.findByText("No API key.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Issue API key" }));
+    const shown = await screen.findByRole("status", { name: "New API key" });
+    expect((within(shown).getByLabelText("API key") as HTMLInputElement).value).toBe(NEW_KEY);
+    expect(within(shown).getByText(/shown only now/)).toBeTruthy();
+    // Closing the tab asks while the key is on the screen.
+    const leave = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leave);
+    expect(leave.defaultPrevented).toBe(true);
+
+    await userEvent.click(within(shown).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("status", { name: "New API key" })).toBeNull();
+    expect(screen.queryByDisplayValue(NEW_KEY)).toBeNull();
+    expect(screen.getByText("sfa_AAAAAAAA…")).toBeTruthy();
+    expect(screen.getByText("Never")).toBeTruthy();
+    expect(fake.calls()).toContain(`POST ${KEY}`);
+  });
+
+  test("replace asks first; revoke asks and leaves no key", async () => {
+    const fake = server({
+      prefix: "sfa_OLDOLDOL",
+      created_at: "2026-11-01T10:00:00.000Z",
+      last_used_at: "2026-11-10T09:30:00.000Z",
+    });
+    await open(fake);
+    expect(await screen.findByText("sfa_OLDOLDOL…")).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: "Replace key" }));
+    expect(screen.getByText(/the current one stops working at once/)).toBeTruthy();
+    expect(fake.calls()).not.toContain(`POST ${KEY}`);
+    await userEvent.click(screen.getByRole("button", { name: "Yes, replace key" }));
+    const shown = await screen.findByRole("status", { name: "New API key" });
+    await userEvent.click(within(shown).getByRole("button", { name: "Done" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Revoke key" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, revoke key" }));
+    expect(await screen.findByText("No API key.")).toBeTruthy();
+    expect(fake.calls()).toContain(`DELETE ${KEY}`);
+  });
+});

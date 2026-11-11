@@ -121,6 +121,8 @@ export const en = {
       "At least one reason must stay active, otherwise phones cannot cancel a visit",
   },
   users: {
+    canOrderNotAllowed: "Only a field worker creates orders",
+    notYesNo: "yes or no",
     forbidden: "Only Platform admin and the Project admin manage project users",
     alreadyMember: "This user is already a member of the project",
     otherClient: "This email belongs to a user of another client: only Platform admin adds them",
@@ -323,6 +325,9 @@ export const en = {
     settingsForbidden: "Only Platform admin and the Project admin manage the location log",
   },
   orders: {
+    settingsForbidden: "Only Platform admin and the Project admin manage the order settings",
+    vatRateRequired: "Set the VAT rate before turning orders on",
+    notVatRate: "A VAT rate: a number from 0 to less than 100, at most 2 decimal places",
     apiKeyForbidden: "Only Platform admin and the Project admin manage the API key of a project",
     apiKeyNotFound: "The project has no API key",
     connectorUnauthorized: "A valid API key of the project is required",

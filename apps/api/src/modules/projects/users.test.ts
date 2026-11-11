@@ -332,6 +332,62 @@ describe("S4-2 users and org structure", () => {
   });
 });
 
+describe("O.9 «can create orders»", () => {
+  test("a field worker gets the flag on creation and by a change; other roles never", async () => {
+    seq += 1;
+    const created = await call("POST", USERS_URL, tokens.pa, {
+      email: `orders${seq}@example.test`,
+      name: "Order Taker",
+      role: "field_worker",
+      can_order: true,
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    expect(created.body.user.can_order).toBe(true);
+    const id = created.body.user.id as string;
+    const listed = await call("GET", USERS_URL);
+    expect(listed.body.find((u: { id: string }) => u.id === id)?.can_order).toBe(true);
+
+    const off = await call("PATCH", `${USERS_URL}/${id}`, tokens.pa, { can_order: false });
+    expect(off.body.user.can_order).toBe(false);
+    const on = await call("PATCH", `${USERS_URL}/${id}`, tokens.pa, { can_order: true });
+    expect(on.body.user.can_order).toBe(true);
+
+    // A supervisor does not create orders (ADR-0127 п. 3): the flag goes with the role.
+    const promoted = await call("PATCH", `${USERS_URL}/${id}`, tokens.pa, { role: "supervisor" });
+    expect(promoted.status).toBe(200);
+    expect(promoted.body.user.can_order).toBe(false);
+    const refused = await call("PATCH", `${USERS_URL}/${id}`, tokens.pa, { can_order: true });
+    expect(refused.status).toBe(400);
+    expect(refused.body.message).toMatch(/^body\/can_order /);
+
+    const observer = await call("POST", USERS_URL, tokens.pa, {
+      email: "orders-observer@example.test",
+      name: "Observer",
+      role: "observer",
+      can_order: true,
+    });
+    expect(observer.status).toBe(400);
+    expect(observer.body.message).toMatch(/^body\/can_order /);
+    const rows = await query(h.db.ownerUrl, `SELECT 1 FROM "user" WHERE email = $1`, [
+      "orders-observer@example.test",
+    ]);
+    expect(rows).toHaveLength(0);
+  });
+
+  test("a new user has no flag; a change of the flag alone is a membership change", async () => {
+    const worker = await createUser("field_worker");
+    expect(worker.body.user.can_order).toBe(false);
+    const res = await call("PATCH", `${USERS_URL}/${worker.id}`, tokens.pa, { can_order: true });
+    expect(res.status).toBe(200);
+    const [row] = await query<{ can_order: boolean }>(
+      h.db.ownerUrl,
+      "SELECT can_order FROM project_membership WHERE project_id = $1 AND user_id = $2",
+      [IDS.project, worker.id],
+    );
+    expect(row?.can_order).toBe(true);
+  });
+});
+
 describe("S4-5 password reset, deactivation and devices", () => {
   test("reset: the old password and sessions stop working, the new password works", async () => {
     const worker = await createUser("field_worker");

@@ -40,6 +40,7 @@ const member = (n: number, overrides: Partial<ProjectUser> = {}): ProjectUser =>
   name: `User ${n}`,
   role: "field_worker",
   supervisor_id: null,
+  can_order: false,
   deactivated_at: null,
   upload_until: null,
   created_at: "2026-10-21T08:00:00.000Z",
@@ -190,6 +191,7 @@ describe("new user", () => {
         name: "New Worker",
         role: "field_worker",
         supervisor_id: SUPERVISOR.id,
+        can_order: false,
       },
     ]);
     // The form is empty for the next one.

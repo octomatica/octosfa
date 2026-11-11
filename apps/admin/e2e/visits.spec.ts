@@ -601,7 +601,7 @@ test("S3-4, S3-5: a reason and the correction window from the settings, then the
   await times.getByRole("button", { name: "Save" }).click();
   await expect(times.getByText("Saved")).toBeVisible();
   await page.getByLabel("New reason").fill("No stock on shelf");
-  await expect(page.getByLabel("Key")).toHaveValue("no_stock_on_shelf");
+  await expect(page.getByLabel("Key", { exact: true })).toHaveValue("no_stock_on_shelf");
   await page.getByRole("button", { name: "Add reason" }).click();
   const reasons = page.getByRole("list", { name: "Cancellation reasons" });
   await expect(reasons.getByRole("listitem", { name: "No stock on shelf" })).toBeVisible();

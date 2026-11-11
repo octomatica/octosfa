@@ -495,6 +495,97 @@ export async function hasCancelReason(
 }
 
 /**
+ * «Заказы» of the project settings in the admin (task O.9, RFC-7 «Настройки проекта», ADR-0134):
+ * the switch, the five switches of the spec and the VAT rate; `undefined` — no such project in the
+ * context.
+ */
+export interface OrderSettings {
+  enabled: boolean;
+  allowPriceListEdit: boolean;
+  allowWarehouseEdit: boolean;
+  discountEdit: boolean;
+  deliveryTypeEnabled: boolean;
+  promoEnabled: boolean;
+  /** VAT rate, %, decimal string as stored (`22.00`); empty — none yet. */
+  vatRate: string | null;
+}
+
+/** A change of the order settings: a field left out (or `undefined`) keeps its value. */
+export type OrderSettingsChange = {
+  [K in keyof OrderSettings]?: OrderSettings[K] | undefined;
+};
+
+const orderColumns = {
+  enabled: project.ordersEnabled,
+  allowPriceListEdit: project.orderAllowPriceListEdit,
+  allowWarehouseEdit: project.orderAllowWarehouseEdit,
+  discountEdit: project.orderDiscountEdit,
+  deliveryTypeEnabled: project.orderDeliveryTypeEnabled,
+  promoEnabled: project.orderPromoEnabled,
+  vatRate: project.orderVatRate,
+};
+
+export async function orderSettings(
+  tx: Transaction,
+  projectId: string,
+): Promise<OrderSettings | undefined> {
+  const [row] = await tx.select(orderColumns).from(project).where(eq(project.id, projectId));
+  return row;
+}
+
+/**
+ * Changes the order settings and returns all of them, read under the row lock; `undefined` — no
+ * such project in the context; `vat_rate_required` — orders would be on without a VAT rate (the
+ * `project_orders_vat_rate` check, scenario O-1). An unchanged value writes nothing. Phones learn
+ * the change from their next pull (`settings.orders`, ADR-0131 п. 2).
+ */
+export async function updateOrderSettings(
+  tx: Transaction,
+  projectId: string,
+  change: OrderSettingsChange,
+): Promise<OrderSettings | "vat_rate_required" | undefined> {
+  const [previous] = await tx
+    .select(orderColumns)
+    .from(project)
+    .where(eq(project.id, projectId))
+    .for("update");
+  if (!previous) return undefined;
+  const current: OrderSettings = {
+    enabled: change.enabled ?? previous.enabled,
+    allowPriceListEdit: change.allowPriceListEdit ?? previous.allowPriceListEdit,
+    allowWarehouseEdit: change.allowWarehouseEdit ?? previous.allowWarehouseEdit,
+    discountEdit: change.discountEdit ?? previous.discountEdit,
+    deliveryTypeEnabled: change.deliveryTypeEnabled ?? previous.deliveryTypeEnabled,
+    promoEnabled: change.promoEnabled ?? previous.promoEnabled,
+    vatRate: change.vatRate === undefined ? previous.vatRate : change.vatRate,
+  };
+  if (current.enabled && current.vatRate === null) return "vat_rate_required";
+  const same = (Object.keys(current) as (keyof OrderSettings)[]).every((k) =>
+    k === "vatRate" ? sameRate(current.vatRate, previous.vatRate) : current[k] === previous[k],
+  );
+  if (same) return previous;
+  const [row] = await tx
+    .update(project)
+    .set({
+      ordersEnabled: current.enabled,
+      orderAllowPriceListEdit: current.allowPriceListEdit,
+      orderAllowWarehouseEdit: current.allowWarehouseEdit,
+      orderDiscountEdit: current.discountEdit,
+      orderDeliveryTypeEnabled: current.deliveryTypeEnabled,
+      orderPromoEnabled: current.promoEnabled,
+      orderVatRate: current.vatRate,
+      updatedAt: sql`now()`,
+    })
+    .where(eq(project.id, projectId))
+    .returning(orderColumns);
+  return row;
+}
+
+/** `22`, `22.0` and `22.00` are one rate. */
+const sameRate = (a: string | null, b: string | null) =>
+  a === null || b === null ? a === b : Number(a) === Number(b);
+
+/**
  * «Заказы» of the project for accepting an order of `userId` (`orders`, task O.7, RFC-7 «Приём
  * заказа на сервере»): the same right as `settings.orders.enabled` of the pull (ADR-0131 п. 2),
  * the switches, the VAT rate and the time zone; `undefined` — no such project in the context.

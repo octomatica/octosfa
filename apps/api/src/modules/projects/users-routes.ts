@@ -30,6 +30,7 @@ const REFUSALS = (
     "Bad Request",
     `body/supervisor_id ${m.users.supervisorNotAllowed}`,
   ],
+  can_order_not_allowed: [400, "Bad Request", `body/can_order ${m.users.canOrderNotAllowed}`],
   cycle: [409, "Conflict", `body/supervisor_id ${m.users.cycle}`],
   shared_account: [409, "Conflict", m.users.sharedAccount],
   self: [409, "Conflict", m.users.self],
@@ -51,6 +52,11 @@ const ProjectUser = z
     role: Role,
     /** The supervisor of a field worker or supervisor (RFC-0 org structure); `null` — none. */
     supervisor_id: z.uuid().nullable(),
+    /**
+     * «Может создавать заказы» (RFC-7, ADR-0127 п. 3): a field worker creates orders while the
+     * project has them on; other roles — always `false` (ADR-0134).
+     */
+    can_order: z.boolean(),
     /** Set — deactivated (ADR-0038): no sign-in. */
     deactivated_at: z.iso.datetime().nullable(),
     /** A deactivated user's phone still uploads its outbox until then (7 days). */
@@ -68,6 +74,8 @@ const CreateUserRequest = z
     name: userName,
     role: Role,
     supervisor_id: z.uuid().nullish(),
+    /** Only a field worker; `true` for another role — 400 `body/can_order …`. Default `false`. */
+    can_order: z.boolean().optional(),
   })
   .meta({ id: "CreateUserRequest" });
 
@@ -90,6 +98,11 @@ const UpdateUserRequest = z
     role: Role.optional(),
     /** Left out — kept; `null` — no supervisor. */
     supervisor_id: z.uuid().nullable().optional(),
+    /**
+     * Left out — kept; a role other than field worker turns it off. `true` with another role —
+     * 400 `body/can_order …`.
+     */
+    can_order: z.boolean().optional(),
   })
   .meta({ id: "UpdateUserRequest" });
 
@@ -133,7 +146,7 @@ const ImportedUsers = z
     created: z.number().int(),
     /** Accounts that existed: only the membership was added, the password stays. */
     joined: z.number().int(),
-    /** Members whose name, role or supervisor the file changed. */
+    /** Members whose name, role, supervisor or «can order» the file changed. */
     updated: z.number().int(),
     /** Members the file matches exactly: not written. */
     unchanged: z.number().int(),
@@ -173,6 +186,7 @@ const userBody = (m: MemberRow) => ({
   name: m.name,
   role: m.role,
   supervisor_id: m.supervisorId,
+  can_order: m.canOrder,
   deactivated_at: iso(m.deactivatedAt),
   upload_until: m.deactivatedAt
     ? new Date(m.deactivatedAt.getTime() + UPLOAD_WINDOW_SECONDS * 1000).toISOString()
@@ -202,7 +216,7 @@ export function usersRoutes(
 ): FastifyPluginAsyncZod {
   const ImportUsersRequest = z.object(files.request).meta({
     id: "ImportUsersRequest",
-    description: `Known columns (the header row; case and spaces ignored): ${USER_COLUMNS.join(", ")}. email, name and role are required; role is project_admin, observer, supervisor or field_worker. supervisor_email names a supervisor of the project or of the same file, in any row. Other columns are ignored.`,
+    description: `Known columns (the header row; case and spaces ignored): ${USER_COLUMNS.join(", ")}. email, name and role are required; role is project_admin, observer, supervisor or field_worker. supervisor_email names a supervisor of the project or of the same file, in any row. can_order — yes or no (true/false, 1/0, да/нет; empty — no): «can create orders», only for field_worker; without the column the flag stays. Other columns are ignored.`,
   });
 
   return async (app) => {
@@ -256,6 +270,7 @@ export function usersRoutes(
             name: body.name,
             role: body.role,
             supervisorId: body.supervisor_id ?? null,
+            canOrder: body.can_order,
           },
           request.log,
         );
@@ -275,7 +290,7 @@ export function usersRoutes(
         bodyLimit: files.maxBase64 + 1024,
         schema: {
           summary: "Import users of a project from CSV or XLSX (ADR-0052)",
-          description: `${RIGHTS} A new email creates an account with a generated password; an email of a member updates the name, role and supervisor; an email with an account elsewhere adds only the membership, as when adding one user. A row with an error is skipped, the others are imported. Importing the same file again creates nothing and changes no password. Without the supervisor_email column supervisors stay. The response is not cached.`,
+          description: `${RIGHTS} A new email creates an account with a generated password; an email of a member updates the name, role and supervisor; an email with an account elsewhere adds only the membership, as when adding one user. A row with an error is skipped, the others are imported. Importing the same file again creates nothing and changes no password. Without the supervisor_email column supervisors stay, without can_order — the flags. The response is not cached.`,
           params: ProjectParams,
           body: ImportUsersRequest,
           response: { 200: ImportedUsers, 400: ErrorResponse, ...refusals },
@@ -320,7 +335,12 @@ export function usersRoutes(
           currentUser(request),
           request.params.projectId,
           request.params.userId,
-          { name: body.name, role: body.role, supervisorId: body.supervisor_id },
+          {
+            name: body.name,
+            role: body.role,
+            supervisorId: body.supervisor_id,
+            canOrder: body.can_order,
+          },
           request.log,
         );
         if (!result.ok) return sendRefusal(reply, result.reason);

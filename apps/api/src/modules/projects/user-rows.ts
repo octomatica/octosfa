@@ -6,7 +6,7 @@ import { messages } from "../../i18n/index.ts";
 import type { MembershipRole } from "../auth/index.ts";
 
 /** Known columns in the order of the file template. Headers match ignoring case and spaces. */
-export const USER_COLUMNS = ["email", "name", "role", "supervisor_email"] as const;
+export const USER_COLUMNS = ["email", "name", "role", "supervisor_email", "can_order"] as const;
 
 export type UserColumn = (typeof USER_COLUMNS)[number];
 type Column = UserColumn;
@@ -19,6 +19,8 @@ export const USER_ROW_ERROR_CODES = [
   "invalid_role",
   "duplicate_email",
   "supervisor_not_allowed",
+  "invalid_value",
+  "can_order_not_allowed",
   "unknown_supervisor",
   "cycle",
   "already_member",
@@ -48,6 +50,11 @@ export interface UserRow {
   role: MembershipRole;
   /** Lower case; `null` — no supervisor, `undefined` — the file has no such column: kept. */
   supervisorEmail: string | null | undefined;
+  /**
+   * «Может создавать заказы» (task O.9, ADR-0134): an empty cell — off; `undefined` — the file has
+   * no such column: kept (off for a new member).
+   */
+  canOrder: boolean | undefined;
 }
 
 /** Table of a file as the catalog reader gives it; the header is row 1. */
@@ -88,6 +95,9 @@ const ROLES = new Map<string, MembershipRole>(
 );
 
 const MOBILE: readonly MembershipRole[] = ["supervisor", "field_worker"];
+
+const TRUE = new Set(["true", "1", "yes", "y", "да"]);
+const FALSE = new Set(["false", "0", "no", "n", "нет", ""]);
 
 const isEmail = (value: string) => z.email().safeParse(value).success;
 
@@ -180,8 +190,19 @@ export function userRows(table: Table): {
       }
     }
 
+    let canOrder: boolean | undefined;
+    if (columns.has("can_order")) {
+      const value = cell("can_order", MAX_NAME).toLowerCase();
+      canOrder = TRUE.has(value) ? true : FALSE.has(value) ? false : undefined;
+      if (canOrder === undefined) {
+        if (!failed("can_order")) fail("can_order", "invalid_value", m.users.notYesNo);
+      } else if (canOrder && role && role !== "field_worker") {
+        fail("can_order", "can_order_not_allowed", m.users.canOrderNotAllowed);
+      }
+    }
+
     if (rowErrors.length > 0 || !role) errors.push(...rowErrors);
-    else users.push({ row, email, name, role, supervisorEmail });
+    else users.push({ row, email, name, role, supervisorEmail, canOrder });
   }
 
   // An email twice: neither row is imported.
