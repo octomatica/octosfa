@@ -330,8 +330,25 @@ export async function harness(
     minAppVersion: async () => (await releases.versions()).min,
     now: () => now,
   });
+  const orders = createOrders({
+    appDb,
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    catalog: orderCatalog,
+    settings: projectSettings,
+    outlets: visitOutlets,
+    plans: syncPlans,
+    configs: configDocuments,
+    accessLog,
+    connectorLimits: options.connectorLimits,
+    org: orgStructure,
+    connectorKeys:
+      options.connectorKeys === null ? undefined : (options.connectorKeys ?? CONNECTOR_TEST_KEYS),
+    now: () => now,
+  });
   const reports = createReports({
     appDb,
+    orders: orders.exports,
     auth,
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     org: orgStructure,
@@ -372,22 +389,6 @@ export async function harness(
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     org: orgStructure,
     settings: projectSettings,
-    now: () => now,
-  });
-  const orders = createOrders({
-    appDb,
-    auth,
-    adminScope: (user, projectId) => projects.adminScope(user, projectId),
-    catalog: orderCatalog,
-    settings: projectSettings,
-    outlets: visitOutlets,
-    plans: syncPlans,
-    configs: configDocuments,
-    accessLog,
-    connectorLimits: options.connectorLimits,
-    org: orgStructure,
-    connectorKeys:
-      options.connectorKeys === null ? undefined : (options.connectorKeys ?? CONNECTOR_TEST_KEYS),
     now: () => now,
   });
   const sink = new LogSink();

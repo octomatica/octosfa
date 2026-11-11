@@ -303,6 +303,24 @@ const visitRejectionsRoute = createRoute({
   component: lazyRouteComponent(() => import("./pages/rejections-page"), "RejectionsPage"),
 });
 
+/**
+ * Orders of a project (task O.10, RFC-7 «Админка», ADR-0136): Platform admin and the Project admin,
+ * a supervisor — of their subtree, the client observer — read only; the API checks access. Loaded
+ * on demand (AG Grid).
+ */
+const ordersRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/orders",
+  component: lazyRouteComponent(() => import("./pages/orders-page"), "OrdersPage"),
+});
+
+/** The card of an order (task O.10): who sees the orders; the API checks access. */
+const orderRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/orders/$orderId",
+  component: lazyRouteComponent(() => import("./pages/order-page"), "OrderPage"),
+});
+
 const visitRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/projects/$projectId/visits/$visitId",
@@ -384,6 +402,8 @@ const routeTree = rootRoute.addChildren([
     visitsRoute,
     visitRoute,
     visitRejectionsRoute,
+    ordersRoute,
+    orderRoute,
     dayMapRoute,
     reportsRoute,
     reportRoute,

@@ -1525,8 +1525,11 @@ export const report = pgTable(
   ],
 );
 
-/** What a file of `report_export` is (ADR-0076): a report in Excel or photos in a ZIP archive. */
-export const reportExportKind = pgEnum("report_export_kind", ["excel", "zip"]);
+/**
+ * What a file of `report_export` is (ADR-0076): a report in Excel, photos in a ZIP archive, or the
+ * orders of the admin list in Excel (task O.10, ADR-0136).
+ */
+export const reportExportKind = pgEnum("report_export_kind", ["excel", "zip", "orders"]);
 
 /** `queued` → `running` → `done` | `failed`; a stalled `running` is picked up again (ADR-0076 п. 3). */
 export const reportExportStatus = pgEnum("report_export_status", [

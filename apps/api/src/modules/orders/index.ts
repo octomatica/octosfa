@@ -4,7 +4,8 @@
 // pull (`syncOrders`, ADR-0131). Task O.7: accepting an order from the phone, `PUT /orders/{uuid}`
 // (ADR-0132). Task O.8: the connector of orders, its webhook secret and «Повторить передачу»
 // (ADR-0134); the hand-over itself is the worker's. Task O.9: «Заказы» of the project settings,
-// `…/order-settings` (ADR-0135).
+// `…/order-settings` (ADR-0135). Task O.10: the orders in the admin — the list, the card and the
+// plan of their export to Excel, queued by `reports` (ADR-0136).
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase, ConnectorSecretKeys } from "@sfa/db";
@@ -17,6 +18,8 @@ import type { ConfigDocuments } from "../config/index.ts";
 import type { SyncPlans } from "../plans/index.ts";
 import type { AdminProjectScope, OrgStructure, ProjectSettings } from "../projects/index.ts";
 import { OrderAcceptService } from "./accept-service.ts";
+import { type OrderExports, OrdersAdmin } from "./admin.ts";
+import { orderAdminRoutes } from "./admin-routes.ts";
 import { CONNECTOR_LIMITS, ConnectorAuth, type ConnectorLimits } from "./connector.ts";
 import { connectorRoutes } from "./connector-routes.ts";
 import { mobileRoutes } from "./mobile-routes.ts";
@@ -26,6 +29,7 @@ import { adminRoutes } from "./routes.ts";
 import { DirectoryService } from "./service.ts";
 
 export { ORDER_REJECTION_CODES, type OrderRejectionCode } from "./accept.ts";
+export type { OrderExportPlan, OrderExports, OrderFilter, OrdersFailure } from "./admin.ts";
 export type { ConnectorLimits } from "./connector.ts";
 export { ORDER_MAX_LINES } from "./mobile-routes.ts";
 export { DIRECTORY_COLUMNS, ORDER_DIRECTORIES, type OrderDirectory } from "./rows.ts";
@@ -63,7 +67,12 @@ export interface OrdersOptions {
   /** «Заказы» of the project and the order counter (`projectSettings` of `projects`). */
   settings: Pick<
     ProjectSettings,
-    "orderAcceptSettings" | "nextOrderNumber" | "orders" | "setOrders"
+    | "orderAcceptSettings"
+    | "nextOrderNumber"
+    | "orders"
+    | "setOrders"
+    | "timezone"
+    | "hideStaffNames"
   >;
   /** The outlet of an order and whether it is or was the user's (`visitOutlets` of `catalog`). */
   outlets: Pick<VisitOutlets, "find" | "wasAssigned">;
@@ -71,8 +80,11 @@ export interface OrdersOptions {
   plans: Pick<SyncPlans, "windowStart" | "outletIds">;
   /** Currency of the current configuration (`configDocuments` of `config`). */
   configs: Pick<ConfigDocuments, "currentCurrency">;
-  /** Subtree of a supervisor for «Повторить передачу» (`orgStructure` of `projects`). */
-  org: Pick<OrgStructure, "subtree">;
+  /**
+   * Subtree of a supervisor for «Повторить передачу» and the order list, names of the staff
+   * (`orgStructure` of `projects`).
+   */
+  org: Pick<OrgStructure, "subtree" | "members">;
   /** `CONNECTOR_SECRET_KEY` (ADR-0134 п. 2); undefined — webhook secrets cannot be issued (503). */
   connectorKeys?: ConnectorSecretKeys | undefined;
   /** Clock of «today» of the project (tests move it). */
@@ -82,13 +94,16 @@ export interface OrdersOptions {
 export interface Orders {
   /**
    * `/projects/{projectId}/order-directories…`, `…/api-key`, `…/order-settings`,
-   * `…/order-connector…` and `…/orders/{orderId}/retry-transfer` under the admin prefix.
+   * `…/order-connector…`, `…/orders/{orderId}/retry-transfer`, `…/orders` and `…/orders/{orderId}`
+   * under the admin prefix.
    */
   adminRoutes: FastifyPluginAsyncZod;
   /** `PUT /projects/{projectId}/orders/{uuid}` under the mobile prefix. */
   mobileRoutes: FastifyPluginAsyncZod;
   /** `/projects/{projectId}/directories/{directory}` under the connector prefix. */
   connectorRoutes: FastifyPluginAsyncZod;
+  /** The export of the order list to Excel, for `POST …/exports` of `reports` (task O.10). */
+  exports: OrderExports;
 }
 
 export function createOrders(options: OrdersOptions): Orders {
@@ -119,14 +134,25 @@ export function createOrders(options: OrdersOptions): Orders {
     org: options.org,
     keys: options.connectorKeys,
   });
+  const ordersAdmin = new OrdersAdmin({
+    appDb: options.appDb,
+    adminScope: options.adminScope,
+    org: options.org,
+    settings: options.settings,
+    catalog: options.catalog,
+    now: options.now ?? (() => new Date()),
+  });
   const admin = adminRoutes(service, options.auth);
+  const ordersList = orderAdminRoutes(ordersAdmin, options.auth);
   const connectorAdmin = orderConnectorRoutes(connectorSettings, options.auth);
   return {
     adminRoutes: async (app, opts) => {
       await admin(app, opts);
       await connectorAdmin(app, opts);
+      await ordersList(app, opts);
     },
     mobileRoutes: mobileRoutes(accept, options.auth),
     connectorRoutes: connectorRoutes(service, connector),
+    exports: ordersAdmin,
   };
 }

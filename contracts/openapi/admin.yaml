@@ -4076,6 +4076,355 @@ components:
         - enabled
         - retention_days
       additionalProperties: false
+    OrderRef:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        external_code:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - external_code
+        - name
+      additionalProperties: false
+    OrderPerson:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        name:
+          type: string
+      required:
+        - id
+        - name
+      additionalProperties: false
+    OrderTransfer:
+      type: object
+      properties:
+        status:
+          nullable: true
+          type: string
+          enum:
+            - pending
+            - sent
+            - failed
+        attempts:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          nullable: true
+          type: string
+        transferred_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        next_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - status
+        - attempts
+        - error
+        - transferred_at
+        - next_at
+      additionalProperties: false
+    OrderSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        number:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        accepted_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        delivery_date:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        author:
+          $ref: "#/components/schemas/OrderPerson"
+        outlet:
+          $ref: "#/components/schemas/OrderRef"
+        line_count:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        total_quantity:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        total_sum:
+          type: string
+        total_vat:
+          type: string
+        currency:
+          type: string
+        device_total_sum:
+          nullable: true
+          type: string
+        prices_changed:
+          type: boolean
+        transfer:
+          $ref: "#/components/schemas/OrderTransfer"
+      required:
+        - id
+        - number
+        - accepted_at
+        - delivery_date
+        - author
+        - outlet
+        - line_count
+        - total_quantity
+        - total_sum
+        - total_vat
+        - currency
+        - device_total_sum
+        - prices_changed
+        - transfer
+      additionalProperties: false
+    OrderListPage:
+      type: object
+      properties:
+        orders:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderSummary"
+        next_cursor:
+          nullable: true
+          type: string
+      required:
+        - orders
+        - next_cursor
+      additionalProperties: false
+    OrderLine:
+      type: object
+      properties:
+        position:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        product:
+          $ref: "#/components/schemas/OrderRef"
+        quantity:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        price_list:
+          $ref: "#/components/schemas/OrderRef"
+        discount_percent:
+          nullable: true
+          type: string
+        unit_price:
+          type: string
+        discounted_unit_price:
+          type: string
+        line_sum:
+          type: string
+        vat_rate:
+          type: string
+        vat:
+          type: string
+        weight_kg:
+          type: string
+      required:
+        - position
+        - product
+        - quantity
+        - price_list
+        - discount_percent
+        - unit_price
+        - discounted_unit_price
+        - line_sum
+        - vat_rate
+        - vat
+        - weight_kg
+      additionalProperties: false
+    OrderFinalLine:
+      type: object
+      properties:
+        position:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        product:
+          $ref: "#/components/schemas/OrderRef"
+        quantity:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        discount_percent:
+          nullable: true
+          type: string
+        unit_price:
+          type: string
+        line_sum:
+          type: string
+        vat:
+          type: string
+        weight_kg:
+          type: string
+      required:
+        - position
+        - product
+        - quantity
+        - discount_percent
+        - unit_price
+        - line_sum
+        - vat
+        - weight_kg
+      additionalProperties: false
+    OrderCard:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        number:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        accepted_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        delivery_date:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        author:
+          $ref: "#/components/schemas/OrderPerson"
+        outlet:
+          $ref: "#/components/schemas/OrderRef"
+        line_count:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        total_quantity:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        total_sum:
+          type: string
+        total_vat:
+          type: string
+        currency:
+          type: string
+        device_total_sum:
+          nullable: true
+          type: string
+        prices_changed:
+          type: boolean
+        transfer:
+          $ref: "#/components/schemas/OrderTransfer"
+        status:
+          type: string
+          enum:
+            - accepted
+        created_on_device_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        visit_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        contract:
+          $ref: "#/components/schemas/OrderRef"
+        counterparty:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/OrderRef"
+        warehouse:
+          $ref: "#/components/schemas/OrderRef"
+        price_list:
+          $ref: "#/components/schemas/OrderRef"
+        delivery_method:
+          nullable: true
+          type: string
+          enum:
+            - shipment
+            - pickup
+        promo:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/OrderRef"
+        promo_participation:
+          type: boolean
+        discount_percent:
+          nullable: true
+          type: string
+        comment:
+          nullable: true
+          type: string
+        total_weight_kg:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderLine"
+        final_lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderFinalLine"
+        final_lines_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        can_retry:
+          type: boolean
+      required:
+        - id
+        - number
+        - accepted_at
+        - delivery_date
+        - author
+        - outlet
+        - line_count
+        - total_quantity
+        - total_sum
+        - total_vat
+        - currency
+        - device_total_sum
+        - prices_changed
+        - transfer
+        - status
+        - created_on_device_at
+        - visit_id
+        - contract
+        - counterparty
+        - warehouse
+        - price_list
+        - delivery_method
+        - promo
+        - promo_participation
+        - discount_percent
+        - comment
+        - total_weight_kg
+        - lines
+        - final_lines
+        - final_lines_at
+        - can_retry
+      additionalProperties: false
     WebhookSecretInfo:
       type: object
       properties:
@@ -6187,6 +6536,41 @@ components:
             - from
             - to
           additionalProperties: false
+        - type: object
+          properties:
+            kind:
+              type: string
+              enum:
+                - orders
+            from:
+              type: string
+              format: date
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+            to:
+              description: Day of acceptance in the project's time zone, inclusive; not before
+                `from`
+              type: string
+              format: date
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+            outlet:
+              type: string
+              maxLength: 200
+            user_id:
+              type: string
+              format: uuid
+              pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+            transfer_status:
+              description: Hand-over to the connector; `none` — orders without one (connector
+                «None»)
+              type: string
+              enum:
+                - pending
+                - sent
+                - failed
+                - none
+          required:
+            - kind
+          additionalProperties: false
     ReportExport:
       type: object
       properties:
@@ -6199,6 +6583,7 @@ components:
           enum:
             - excel
             - zip
+            - orders
         status:
           type: string
           enum:
@@ -10131,16 +10516,18 @@ paths:
         sheet each in the order of the screen (the photo feed has none), up to
         1,000,000 rows in all (RFC-5). ZIP: photos of the photo report's
         filters, up to 2000 — more is 422 export_too_many_photos, none is 422
-        export_no_photos. At most 3 exports of the user in the project are
-        queued or running at once — another is 429 export_too_many_active. A
-        refused definition — 400; a report whose question is not chosen — 409
-        report_not_configured. Without photo storage — 503. Poll `GET
-        …/exports/{exportId}` for progress. Who may run the project's reports
-        (Platform admin, the Project admin, a supervisor — their subtree; the
-        client observer — the reports for the client, as they see them: without
-        hidden fields and, in a ZIP, without photos of tasks, ADR-0074). Only
-        the user who created an export sees it: another user's, project's or
-        client's export is 404, and so is one older than 7 days."
+        export_no_photos. Orders: the orders of the admin list by its filters
+        (sheets «Orders» and «Lines»), who sees them as in the list (task O.10).
+        At most 3 exports of the user in the project are queued or running at
+        once — another is 429 export_too_many_active. A refused definition —
+        400; a report whose question is not chosen — 409 report_not_configured.
+        Without photo storage — 503. Poll `GET …/exports/{exportId}` for
+        progress. Who may run the project's reports (Platform admin, the Project
+        admin, a supervisor — their subtree; the client observer — the reports
+        for the client, as they see them: without hidden fields and, in a ZIP,
+        without photos of tasks, ADR-0074). Only the user who created an export
+        sees it: another user's, project's or client's export is 404, and so is
+        one older than 7 days."
       requestBody:
         required: true
         content:
@@ -12685,6 +13072,160 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OrderTransferRetryRefused"
+  /api/admin/v1/projects/{projectId}/orders:
+    get:
+      summary: Accepted orders of a project, newest first, a page at a time (task O.10)
+      description: Platform admin and the Project admin — every order of the project;
+        a supervisor — the orders of their current subtree (another one is 404);
+        the client observer — every order, read only, with «Staff member» for
+        names when the project hides them (then `user_id` is 400). A project the
+        user does not see — 404.
+      parameters:
+        - schema:
+            type: string
+            format: date
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+          in: query
+          name: from
+          required: false
+        - schema:
+            type: string
+            format: date
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+          in: query
+          name: to
+          required: false
+          description: Day of acceptance in the project's time zone, inclusive; not before
+            `from`
+        - schema:
+            type: string
+            maxLength: 200
+          in: query
+          name: outlet
+          required: false
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: query
+          name: user_id
+          required: false
+        - schema:
+            type: string
+            enum:
+              - pending
+              - sent
+              - failed
+              - none
+          in: query
+          name: transfer_status
+          required: false
+          description: Hand-over to the connector; `none` — orders without one (connector
+            «None»)
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+          in: query
+          name: cursor
+          required: false
+        - schema:
+            default: 50
+            type: integer
+            minimum: 1
+            maximum: 200
+          in: query
+          name: limit
+          required: false
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderListPage"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/orders/{orderId}:
+    get:
+      summary: "The card of an order: header, lines, final lines, sums, «prices
+        changed» and the transfer (task O.10)"
+      description: Platform admin and the Project admin — every order of the project;
+        a supervisor — the orders of their current subtree (another one is 404);
+        the client observer — every order, read only, with «Staff member» for
+        names when the project hides them (then `user_id` is 400). A project the
+        user does not see — 404.
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: orderId
+          required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderCard"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/admin/v1/access-log:
     get:
       summary: Access of Platform admins to client data, newest first (Platform admin)

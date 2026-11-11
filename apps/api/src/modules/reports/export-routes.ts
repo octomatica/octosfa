@@ -7,6 +7,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Messages, messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
+import type { OrderExports } from "../orders/index.ts";
 import {
   EXPORT_MAX_ACTIVE,
   type ExportEntry,
@@ -21,7 +22,11 @@ const ExportParams = ProjectParams.extend({ exportId: z.uuid() });
 const RIGHTS =
   "Who may run the project's reports (Platform admin, the Project admin, a supervisor — their subtree; the client observer — the reports for the client, as they see them: without hidden fields and, in a ZIP, without photos of tasks, ADR-0074). Only the user who created an export sees it: another user's, project's or client's export is 404, and so is one older than 7 days.";
 
-export function exportRoutes(exports: ReportExports, auth: Auth): FastifyPluginAsyncZod {
+export function exportRoutes(
+  exports: ReportExports,
+  auth: Auth,
+  orderFilter: OrderExports["filter"],
+): FastifyPluginAsyncZod {
   // Built with the routes: `auth` imports this module (see routes.ts).
   const CreateExcelExport = z.strictObject({
     kind: z.literal("excel"),
@@ -39,15 +44,22 @@ export function exportRoutes(exports: ReportExports, auth: Auth): FastifyPluginA
     question_key: z.string().min(1).max(100).optional(),
     product_id: z.uuid().optional(),
   });
+  /** The orders of the admin list by its filters (task O.10, ADR-0136). */
+  const CreateOrdersExport = z
+    .strictObject({ kind: z.literal("orders"), ...orderFilter.fields })
+    .refine(orderFilter.valid, { path: ["to"], error: () => messages().common.toBeforeFrom });
   const CreateExportRequest = z
-    .discriminatedUnion("kind", [CreateExcelExport, CreateZipExport])
+    .discriminatedUnion("kind", [CreateExcelExport, CreateZipExport, CreateOrdersExport])
     .meta({ id: "CreateExportRequest" });
 
   const ReportExport = z
     .object({
       id: z.uuid(),
-      /** `excel` — every view of a report, a sheet each; `zip` — photos of the photo report. */
-      kind: z.enum(["excel", "zip"]),
+      /**
+       * `excel` — every view of a report, a sheet each; `zip` — photos of the photo report;
+       * `orders` — the orders of the admin list and their lines (task O.10).
+       */
+      kind: z.enum(["excel", "zip", "orders"]),
       status: z.enum(["queued", "running", "done", "failed"]),
       /** The report title (or «Photos» with the period) and the day. */
       title: z.string(),
@@ -173,7 +185,7 @@ export function exportRoutes(exports: ReportExports, auth: Auth): FastifyPluginA
         preHandler: signedIn,
         schema: {
           summary: "Export a report to Excel or photos to a ZIP archive, in the background",
-          description: `Excel: every view of a stored report with the screen's filters, a sheet each in the order of the screen (the photo feed has none), up to 1,000,000 rows in all (RFC-5). ZIP: photos of the photo report's filters, up to 2000 — more is 422 export_too_many_photos, none is 422 export_no_photos. At most ${EXPORT_MAX_ACTIVE} exports of the user in the project are queued or running at once — another is 429 export_too_many_active. A refused definition — 400; a report whose question is not chosen — 409 report_not_configured. Without photo storage — 503. Poll \`GET …/exports/{exportId}\` for progress. ${RIGHTS}`,
+          description: `Excel: every view of a stored report with the screen's filters, a sheet each in the order of the screen (the photo feed has none), up to 1,000,000 rows in all (RFC-5). ZIP: photos of the photo report's filters, up to 2000 — more is 422 export_too_many_photos, none is 422 export_no_photos. Orders: the orders of the admin list by its filters (sheets «Orders» and «Lines»), who sees them as in the list (task O.10). At most ${EXPORT_MAX_ACTIVE} exports of the user in the project are queued or running at once — another is 429 export_too_many_active. A refused definition — 400; a report whose question is not chosen — 409 report_not_configured. Without photo storage — 503. Poll \`GET …/exports/{exportId}\` for progress. ${RIGHTS}`,
           params: ProjectParams,
           body: CreateExportRequest,
           response: {
@@ -202,18 +214,29 @@ export function exportRoutes(exports: ReportExports, auth: Auth): FastifyPluginA
                   filters: b.filters as ReportFilter | undefined,
                 },
               }
-            : {
-                kind: "zip",
-                filter: {
-                  from: b.from,
-                  to: b.to,
-                  chain: b.chain,
-                  outletId: b.outlet_id,
-                  userId: b.user_id,
-                  questionKey: b.question_key,
-                  productId: b.product_id,
+            : b.kind === "orders"
+              ? {
+                  kind: "orders",
+                  filter: {
+                    from: b.from,
+                    to: b.to,
+                    outlet: b.outlet,
+                    userId: b.user_id,
+                    transfer: b.transfer_status,
+                  },
+                }
+              : {
+                  kind: "zip",
+                  filter: {
+                    from: b.from,
+                    to: b.to,
+                    chain: b.chain,
+                    outletId: b.outlet_id,
+                    userId: b.user_id,
+                    questionKey: b.question_key,
+                    productId: b.product_id,
+                  },
                 },
-              },
           request.log,
         );
         if (!result.ok) return send(reply, result);

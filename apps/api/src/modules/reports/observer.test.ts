@@ -216,6 +216,10 @@ describe("every admin route refuses the observer unless ADR-0074 opens it", () =
     "get /api/admin/v1/projects/{projectId}/visits",
     "get /api/admin/v1/projects/{projectId}/visits/{visitId}",
     "get /api/admin/v1/projects/{projectId}/visit-authors",
+    // Orders of the project, read only (task O.10, RFC-7 «Админка», ADR-0136); their Excel is
+    // `POST …/exports` below.
+    "get /api/admin/v1/projects/{projectId}/orders",
+    "get /api/admin/v1/projects/{projectId}/orders/{orderId}",
     // Exports of what they see (task 5.9, ADR-0076; slice-5 5.11: «выгрузки»).
     "post /api/admin/v1/projects/{projectId}/exports",
     "get /api/admin/v1/projects/{projectId}/exports",

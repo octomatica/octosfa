@@ -10,6 +10,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth, CurrentUser } from "../auth/index.ts";
 import type { ReportAttributes } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
+import type { OrderExports } from "../orders/index.ts";
 import type { AdminProjectScope, OrgStructure, ProjectSettings } from "../projects/index.ts";
 import type { SyncState } from "../sync/index.ts";
 import type { PhotoStorage } from "../visits/index.ts";
@@ -83,6 +84,8 @@ export interface ReportsOptions {
    * links are empty and exports answer 503.
    */
   storage: PhotoStorage | undefined;
+  /** The export of the order list (`exports` of `orders`, task O.10). */
+  orders: OrderExports;
   /** Clock; tests move it. */
   now?: () => Date;
   /** RFC-5 limits; tests make them small. */
@@ -119,11 +122,12 @@ export function createReports(options: ReportsOptions): Reports {
     service,
     appDb: options.appDb,
     storage: options.storage,
+    orders: options.orders,
     now: options.now ?? (() => new Date()),
   });
   const reports = adminRoutes(service, options.auth);
   const photoReport = photoRoutes(photos, options.auth);
-  const exportFiles = exportRoutes(exports, options.auth);
+  const exportFiles = exportRoutes(exports, options.auth, options.orders.filter);
   return {
     adminRoutes: async (app) => {
       await app.register(reports);

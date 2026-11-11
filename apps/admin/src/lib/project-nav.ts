@@ -7,6 +7,7 @@ import {
   DayMapIcon,
   HomeIcon,
   OrderDirectoriesIcon,
+  OrdersIcon,
   OutletsIcon,
   PlanIcon,
   ProductListsIcon,
@@ -24,6 +25,7 @@ import {
   canManagePlan,
   canManageUsers,
   canUseChats,
+  canViewOrders,
   canViewReports,
   canViewTeamWork,
   canViewVisits,
@@ -34,6 +36,7 @@ export type ProjectSectionPath =
   | "/projects/$projectId"
   | "/projects/$projectId/reports"
   | "/projects/$projectId/visits"
+  | "/projects/$projectId/orders"
   | "/projects/$projectId/tasks"
   | "/projects/$projectId/chats"
   | "/projects/$projectId/rejections"
@@ -99,6 +102,11 @@ export function projectSections(
           to: "/projects/$projectId/visits",
           label: m.visits,
           icon: VisitsIcon,
+        }),
+        ...when(canViewOrders(user, projectId), {
+          to: "/projects/$projectId/orders",
+          label: m.orders,
+          icon: OrdersIcon,
         }),
         ...when(team, { to: "/projects/$projectId/tasks", label: m.tasks, icon: TasksIcon }),
         ...when(chats !== undefined && canUseChats(user, projectId), {
