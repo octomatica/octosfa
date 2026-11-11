@@ -11318,7 +11318,7 @@ paths:
   /api/admin/v1/projects/{projectId}/api-key:
     get:
       summary: The live API key of the connector of a project, without the key
-        (Platform admin, Project admin; ADR-0132)
+        (Platform admin, Project admin; ADR-0133)
       parameters:
         - schema:
             type: string
@@ -11355,7 +11355,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
     post:
       summary: Issue the API key of a project; the live key is revoked. The key is in
-        this response only (ADR-0132)
+        this response only (ADR-0133)
       parameters:
         - schema:
             type: string
@@ -11391,7 +11391,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
     delete:
-      summary: Revoke the API key of a project; none — 404 (ADR-0132)
+      summary: Revoke the API key of a project; none — 404 (ADR-0133)
       parameters:
         - schema:
             type: string

@@ -1,4 +1,4 @@
-// API keys of projects (task O.5, ADR-0132 п. 1, 2, 5): one live key per project, the lookup by
+// API keys of projects (task O.5, ADR-0133 п. 1, 2, 5): one live key per project, the lookup by
 // hash without a context, and the rows of connector requests in the access log.
 import { createHash, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";

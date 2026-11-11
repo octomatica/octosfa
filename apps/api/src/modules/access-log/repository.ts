@@ -12,7 +12,7 @@ import type { PlatformDatabase } from "@sfa/db/platform";
 export interface NewEntry {
   requestKey: string;
   requestId: string;
-  /** Platform admin; empty — the request of a connector, with its API key (ADR-0132 п. 5). */
+  /** Platform admin; empty — the request of a connector, with its API key (ADR-0133 п. 5). */
   userId: string | null;
   apiKeyId: string | null;
   apiKeyPrefix: string | null;
@@ -62,7 +62,7 @@ export interface Entry {
   at: Date;
   /** Empty: the request of a connector, see `apiKey`. */
   user: { id: string; name: string | null; email: string | null } | null;
-  /** The API key of a connector's request (ADR-0132 п. 5); empty — a Platform admin's request. */
+  /** The API key of a connector's request (ADR-0133 п. 5); empty — a Platform admin's request. */
   apiKey: { id: string; prefix: string } | null;
   tenant: { id: string; name: string | null };
   project: { id: string; name: string | null } | null;

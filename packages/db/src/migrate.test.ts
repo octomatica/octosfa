@@ -81,7 +81,7 @@ describe("migrations on an empty database (S0-D1)", () => {
         "sales_order_line",
         "stock",
         "warehouse",
-        // API key of a project (task O.5, ADR-0132).
+        // API key of a project (task O.5, ADR-0133).
         "project_api_key",
       ].sort((x, y) => x.localeCompare(y)),
     );

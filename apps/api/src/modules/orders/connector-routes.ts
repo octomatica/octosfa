@@ -1,4 +1,4 @@
-// HTTP of connectors under `/api/connector/v1` (task O.5, RFC-7 «Справочники: загрузка», ADR-0132
+// HTTP of connectors under `/api/connector/v1` (task O.5, RFC-7 «Справочники: загрузка», ADR-0133
 // п. 4): the directories of orders in batches of JSON, with the API key of the project. The same
 // parsing and import as a file of the admin (ADR-0130): upsert by key, the full import of prices and
 // stock per price list or warehouse within one request, errors of rows.
@@ -36,7 +36,7 @@ const DirectoryBatch = z
   .meta({
     id: "DirectoryBatch",
     description:
-      "Prices and stock are a full import per price list or warehouse: send all prices of a price list (all stock of a warehouse) in one request, a second request for the same price list deactivates the pairs of the first that it lacks. The other directories are upserted by key; `active` absent or empty keeps the stored activity (ADR-0130, ADR-0132).",
+      "Prices and stock are a full import per price list or warehouse: send all prices of a price list (all stock of a warehouse) in one request, a second request for the same price list deactivates the pairs of the first that it lacks. The other directories are upserted by key; `active` absent or empty keeps the stored activity (ADR-0130, ADR-0133).",
   });
 
 const BatchRowError = z
@@ -87,7 +87,7 @@ export function connectorRoutes(
         attachValidation: true,
         schema: {
           summary:
-            "Load a batch of rows of a directory of orders with the API key of the project (ADR-0132)",
+            "Load a batch of rows of a directory of orders with the API key of the project (ADR-0133)",
           params: Params,
           body: DirectoryBatch,
           response: {

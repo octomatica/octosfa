@@ -25,7 +25,7 @@ const AccessLogEntry = z
     user: z
       .object({ id: z.uuid(), name: z.string().nullable(), email: z.string().nullable() })
       .nullable(),
-    /** The API key of a connector's request (ADR-0132 п. 5); empty — a Platform admin's request. */
+    /** The API key of a connector's request (ADR-0133 п. 5); empty — a Platform admin's request. */
     api_key: z
       .object({
         id: z.uuid(),

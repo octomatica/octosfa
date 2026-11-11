@@ -1,4 +1,4 @@
--- Task O.5 (RFC-7 «Справочники: загрузка», «Права и безопасность», ADR-0132): the API key of a
+-- Task O.5 (RFC-7 «Справочники: загрузка», «Права и безопасность», ADR-0133): the API key of a
 -- project for a connector — table `project_api_key`, its RLS and grants, the lookup of a key by its
 -- hash without a context — and the rows of such requests in the access log (`api_key_id`, a
 -- nullable `user_id`). Sensitive: authentication, RLS policies, grants and a SECURITY DEFINER

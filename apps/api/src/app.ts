@@ -44,7 +44,7 @@ import type { Visits } from "./modules/visits/index.ts";
 export const SURFACES = {
   mobile: { prefix: "/api/mobile/v1", title: "OctoSFA mobile API" },
   admin: { prefix: "/api/admin/v1", title: "OctoSFA admin API" },
-  /** Connectors of clients with the API key of a project (RFC-7 «Коннекторы», ADR-0132). */
+  /** Connectors of clients with the API key of a project (RFC-7 «Коннекторы», ADR-0133). */
   connector: { prefix: "/api/connector/v1", title: "OctoSFA connector API" },
 } as const;
 
@@ -78,7 +78,7 @@ export interface AppDeps {
   location: Location;
   /**
    * Field orders (RFC-7): the directories of orders in the admin (ADR-0130), the API key of a
-   * project and the batches of its connector (ADR-0132).
+   * project and the batches of its connector (ADR-0133).
    */
   orders: Orders;
   /**
@@ -167,7 +167,7 @@ export function acceptLanguage(doc: OpenApiDoc): OpenApiDoc {
 }
 
 /**
- * ADR-0132 п. 4: every connector operation takes `Authorization: Bearer <API key of the project>`;
+ * ADR-0133 п. 4: every connector operation takes `Authorization: Bearer <API key of the project>`;
  * no key, an unknown, revoked or another project's key — 401.
  */
 export function bearerApiKey(doc: OpenApiDoc): OpenApiDoc {
@@ -344,7 +344,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
     },
     { prefix: SURFACES.admin.prefix },
   );
-  // Routes of connectors (ADR-0132): the API key of a project, no browser, no CORS; English texts.
+  // Routes of connectors (ADR-0133): the API key of a project, no browser, no CORS; English texts.
   await app.register(deps.orders.connectorRoutes, { prefix: SURFACES.connector.prefix });
 
   return app;

@@ -7309,7 +7309,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The live API key of the connector of a project, without the key (Platform admin, Project admin; ADR-0132) */
+        /** The live API key of the connector of a project, without the key (Platform admin, Project admin; ADR-0133) */
         get: {
             parameters: {
                 query?: never;
@@ -7363,7 +7363,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Issue the API key of a project; the live key is revoked. The key is in this response only (ADR-0132) */
+        /** Issue the API key of a project; the live key is revoked. The key is in this response only (ADR-0133) */
         post: {
             parameters: {
                 query?: never;
@@ -7416,7 +7416,7 @@ export interface paths {
                 };
             };
         };
-        /** Revoke the API key of a project; none — 404 (ADR-0132) */
+        /** Revoke the API key of a project; none — 404 (ADR-0133) */
         delete: {
             parameters: {
                 query?: never;

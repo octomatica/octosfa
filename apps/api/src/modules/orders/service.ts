@@ -89,7 +89,7 @@ export class DirectoryService {
     return { ok: true, value };
   }
 
-  /** The live API key of a project (ADR-0132 п. 3); `null` — none. */
+  /** The live API key of a project (ADR-0133 п. 3); `null` — none. */
   async apiKey(user: CurrentUser, projectId: string): Promise<Result<ApiKeyInfo | null>> {
     const project = await this.project(user, projectId);
     if (!project.ok) return project;
@@ -119,7 +119,7 @@ export class DirectoryService {
   }
 
   /**
-   * A batch of a connector (ADR-0132 п. 4) through the same parsing and import as a file. A table
+   * A batch of a connector (ADR-0133 п. 4) through the same parsing and import as a file. A table
    * without a required column — `invalid_file` with the message of the file.
    */
   async importBatch(
@@ -146,7 +146,7 @@ export class DirectoryService {
 
   /**
    * A refused request of a connector touches no data, but is in the access log all the same: an
-   * empty transaction under the project of the key writes its row (ADR-0132 п. 5).
+   * empty transaction under the project of the key writes its row (ADR-0133 п. 5).
    */
   async journal(key: ConnectorKey): Promise<void> {
     await this.deps.appDb.withContext(

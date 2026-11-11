@@ -1,5 +1,5 @@
 // Task O.5 against a migrated Postgres: the API key of a project and the batches of its connector
-// (scenarios O-3 and O-13, ADR-0132) — issue, replace, revoke and who may; refused keys change
+// (scenarios O-3 and O-13, ADR-0133) — issue, replace, revoke and who may; refused keys change
 // nothing; errors of elements, an unknown field; the same result as a file (O-2); the access log;
 // the limit of requests; RLS between projects.
 import { createAppDatabase, sql } from "@sfa/db";

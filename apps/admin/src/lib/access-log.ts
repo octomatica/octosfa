@@ -53,7 +53,7 @@ export function operationText(e: Pick<AccessLogEntry, "method" | "route">): stri
 
 /**
  * Who accessed: the Platform admin, or the API key of a project for a connector's request
- * (ADR-0132 п. 5).
+ * (ADR-0133 п. 5).
  */
 export const actorText = (e: AccessLogEntry) =>
   e.user ? (e.user.name ?? e.user.id) : t().accessLog.apiKey(e.api_key?.prefix ?? "");

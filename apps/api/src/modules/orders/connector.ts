@@ -1,4 +1,4 @@
-// Requests of a connector with the API key of a project (task O.5, ADR-0132 п. 4–7): who is
+// Requests of a connector with the API key of a project (task O.5, ADR-0133 п. 4–7): who is
 // calling, the limit of requests per key, and a batch of JSON rows as the table of a directory file.
 // One API process per environment (as the sign-in limit, ADR-0002): the counters live in memory.
 import type { AppDatabase } from "@sfa/db";
@@ -10,7 +10,7 @@ import { apiKeyHash, findKey, isApiKeyShape, touchKey } from "./api-keys.ts";
 import { DIRECTORY_COLUMNS, type OrderDirectory } from "./rows.ts";
 
 export interface ConnectorLimits {
-  /** Requests per key in a minute (ADR-0132 п. 6). */
+  /** Requests per key in a minute (ADR-0133 п. 6). */
   perMinute: number;
 }
 
@@ -34,7 +34,7 @@ export interface ConnectorAuthDeps {
   appDb: AppDatabase;
   now: () => Date;
   limits: ConnectorLimits;
-  /** `actAsApiKey` of `access-log`: the request's transactions write the journal (ADR-0132 п. 5). */
+  /** `actAsApiKey` of `access-log`: the request's transactions write the journal (ADR-0133 п. 5). */
   actAsApiKey(request: FastifyRequest, key: ApiKeyActor): void;
 }
 

@@ -165,7 +165,7 @@ test("order tables are project-level", () => {
   );
 });
 
-// O-13 (SQL part, ADR-0132): the API key of another project is invisible.
+// O-13 (SQL part, ADR-0133): the API key of another project is invisible.
 test("API key table is project-level", () => {
   expect(projectTables.map((t) => t.name)).toEqual(expect.arrayContaining(["project_api_key"]));
 });

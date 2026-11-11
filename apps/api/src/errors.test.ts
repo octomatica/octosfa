@@ -182,7 +182,7 @@ describe("#38: names, tags, refresh tokens and query parameters", () => {
     );
   });
 
-  test("the API key of a project is cut out of free text (ADR-0132 п. 1)", () => {
+  test("the API key of a project is cut out of free text (ADR-0133 п. 1)", () => {
     const key = `sfa_${"Ab-_9".repeat(8)}xyz`;
     expect(key).toHaveLength(47);
     expect(scrubText(`key ${key} refused`)).toBe(`key ${FILTERED} refused`);

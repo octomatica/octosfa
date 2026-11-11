@@ -19,7 +19,7 @@ interface RequestScope {
   touched: boolean;
 }
 
-/** The API key of a connector's request (ADR-0132 п. 5): the journal names it instead of a user. */
+/** The API key of a connector's request (ADR-0133 п. 5): the journal names it instead of a user. */
 export interface ApiKeyActor {
   id: string;
   prefix: string;
@@ -37,7 +37,7 @@ export interface Recorder {
   /** Key of the request's rows if a row was appended for it. */
   touchedKey(request: FastifyRequest): string | undefined;
   /**
-   * The request came with the API key of a project (ADR-0132 п. 5): its every transaction under a
+   * The request came with the API key of a project (ADR-0133 п. 5): its every transaction under a
    * client context writes a row of the key, as a Platform admin's request does.
    */
   actAsApiKey(request: FastifyRequest, key: ApiKeyActor): void;

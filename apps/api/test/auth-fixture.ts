@@ -208,7 +208,7 @@ export async function harness(
     assistantLimits?: AssistantLimits;
     /** The wait for the next event of the model (ADR-0122 п. 11). */
     assistantIdleMs?: number;
-    /** Requests per API key of a connector (ADR-0132 п. 6); 60 a minute unless a test sets it. */
+    /** Requests per API key of a connector (ADR-0133 п. 6); 60 a minute unless a test sets it. */
     connectorLimits?: ConnectorLimits;
   } = {},
 ): Promise<Harness> {

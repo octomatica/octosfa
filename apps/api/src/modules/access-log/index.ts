@@ -34,7 +34,7 @@ export interface AccessLog {
   /** Global preHandler (callback style) of the app: the scope of the request for `appDb`. */
   bindRequest(request: FastifyRequest, reply: FastifyReply, done: () => void): void;
   /**
-   * The request came with the API key of a project (ADR-0132 п. 5): the journal gets a row of the
+   * The request came with the API key of a project (ADR-0133 п. 5): the journal gets a row of the
    * key for each client context the request works under, as for a Platform admin.
    */
   actAsApiKey(request: FastifyRequest, key: ApiKeyActor): void;

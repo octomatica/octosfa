@@ -1,5 +1,5 @@
 // The API key of a project for a connector (task O.5, RFC-7 «Справочники: загрузка», «Права и
-// безопасность», ADR-0132 п. 1, 2): `sfa_` and 32 random bytes in base64url, shown once. Only its
+// безопасность», ADR-0133 п. 1, 2): `sfa_` and 32 random bytes in base64url, shown once. Only its
 // SHA-256 is stored: a key of 256 random bits needs no slow hash (argon2 protects guessable
 // passwords). The plain key never reaches the database, a log line or Sentry.
 import { createHash, randomBytes } from "node:crypto";
@@ -89,7 +89,7 @@ export interface FoundKey {
   projectId: string;
 }
 
-/** The live key with this hash in any project, without a context (ADR-0132 п. 2). */
+/** The live key with this hash in any project, without a context (ADR-0133 п. 2). */
 export async function findKey(db: AppDatabase, hash: Buffer): Promise<FoundKey | undefined> {
   const rows = await db.withContext({}, (tx) =>
     tx.execute<{ id: string; tenant_id: string; project_id: string }>(
@@ -102,7 +102,7 @@ export async function findKey(db: AppDatabase, hash: Buffer): Promise<FoundKey |
 
 /**
  * Notes a use of the key (`last_used_at`) and reads its prefix; none — revoked meanwhile. The
- * caller decides how often (ADR-0132 п. 6).
+ * caller decides how often (ADR-0133 п. 6).
  */
 export async function touchKey(tx: Transaction, id: string, at: Date): Promise<string | undefined> {
   const rows = await tx.execute<{ prefix: string }>(

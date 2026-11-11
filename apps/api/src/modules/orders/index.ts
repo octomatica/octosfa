@@ -1,6 +1,6 @@
 // Module `orders`: field orders (RFC-7, ADR-0127). Task O.4: the directories of orders — import
 // files and the lists of the admin (ADR-0130). Task O.5: the API key of a project and the batches
-// of its connector under `/api/connector/v1` (ADR-0132).
+// of its connector under `/api/connector/v1` (ADR-0133).
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase } from "@sfa/db";
@@ -26,9 +26,9 @@ export interface OrdersOptions {
   adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
   /** SKU and outlets by code and id (`orderCatalog` of `catalog`). */
   catalog: OrderCatalog;
-  /** `actAsApiKey` of `access-log`: requests of connectors are journaled (ADR-0132 п. 5). */
+  /** `actAsApiKey` of `access-log`: requests of connectors are journaled (ADR-0133 п. 5). */
   accessLog: { actAsApiKey(request: FastifyRequest, key: ApiKeyActor): void };
-  /** Requests per API key; 60 a minute by default (ADR-0132 п. 6). */
+  /** Requests per API key; 60 a minute by default (ADR-0133 п. 6). */
   connectorLimits?: ConnectorLimits | undefined;
   now?: (() => Date) | undefined;
 }

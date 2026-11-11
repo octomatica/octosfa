@@ -413,7 +413,7 @@ INSERT INTO "sales_order_final_line" (id, tenant_id, project_id, order_id, posit
   ('0a000000-0000-4000-8000-00000000021f', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000012', '0a000000-0000-4000-8000-00000000021d', 0, '0a000000-0000-4000-8000-000000000051', 2, 100.0000, 200.0000, 36.0700, 1.000),
   ('0b000000-0000-4000-8000-00000000020f', '0b000000-0000-4000-8000-000000000001', '0b000000-0000-4000-8000-000000000002', '0b000000-0000-4000-8000-00000000020d', 0, '0b000000-0000-4000-8000-000000000041', 2, 100.0000, 200.0000, 36.0700, 1.000);
 
--- Task O.5 (ADR-0132): a live API key in projects A and B, a revoked and a live key in project A2,
+-- Task O.5 (ADR-0133): a live API key in projects A and B, a revoked and a live key in project A2,
 -- and a request of the connector of project A in the access log.
 INSERT INTO "project_api_key" (id, tenant_id, project_id, key_hash, prefix, created_by, created_at, revoked_at, last_used_at) VALUES
   ('0a000000-0000-4000-8000-000000000301', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000002', sha256(convert_to('sfa_gate-key-A', 'UTF8')), 'sfa_gateA', '0c000000-0000-4000-8000-000000000003', '2026-11-10 09:00+00', NULL, '2026-11-11 08:00+00'),

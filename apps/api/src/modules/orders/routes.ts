@@ -34,7 +34,7 @@ function sendFailure(
   return reply.code(status).send({ statusCode: status, error, message });
 }
 
-/** Refusals of the API key routes: their own texts (ADR-0132 п. 3). */
+/** Refusals of the API key routes: their own texts (ADR-0133 п. 3). */
 const KEY_STATUS = (m: Messages) =>
   ({
     not_found: [404, "Not Found", m.common.notFound],
@@ -329,7 +329,7 @@ export function adminRoutes(service: DirectoryService, auth: Auth): FastifyPlugi
         preHandler: signedIn,
         schema: {
           summary:
-            "The live API key of the connector of a project, without the key (Platform admin, Project admin; ADR-0132)",
+            "The live API key of the connector of a project, without the key (Platform admin, Project admin; ADR-0133)",
           params: ProjectParams,
           response: { 200: ProjectApiKeyState, ...denied },
         },
@@ -347,7 +347,7 @@ export function adminRoutes(service: DirectoryService, auth: Auth): FastifyPlugi
         preHandler: signedIn,
         schema: {
           summary:
-            "Issue the API key of a project; the live key is revoked. The key is in this response only (ADR-0132)",
+            "Issue the API key of a project; the live key is revoked. The key is in this response only (ADR-0133)",
           params: ProjectParams,
           response: { 201: IssuedProjectApiKey, ...denied },
         },
@@ -380,7 +380,7 @@ export function adminRoutes(service: DirectoryService, auth: Auth): FastifyPlugi
       {
         preHandler: signedIn,
         schema: {
-          summary: "Revoke the API key of a project; none — 404 (ADR-0132)",
+          summary: "Revoke the API key of a project; none — 404 (ADR-0133)",
           params: ProjectParams,
           response: { 204: z.null().meta({ description: "Revoked" }), ...denied },
         },
