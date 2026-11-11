@@ -5,7 +5,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { App } from "@/app";
 import type { Api } from "@/lib/api";
 import {
@@ -176,6 +176,26 @@ describe("API key", () => {
     expect(screen.getByText("sfa_AAAAAAAA…")).toBeTruthy();
     expect(screen.getByText("Never")).toBeTruthy();
     expect(fake.calls()).toContain(`POST ${KEY}`);
+  });
+
+  test("«Copy» puts the key on the clipboard; a refused clipboard says to copy by hand", async () => {
+    const writeText = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("no"));
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await open(server());
+    await userEvent.click(await screen.findByRole("button", { name: "Issue API key" }));
+    const shown = await screen.findByRole("status", { name: "New API key" });
+    await userEvent.click(within(shown).getByRole("button", { name: "Copy" }));
+    expect(await within(shown).findByText("Copied to the clipboard.")).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith(NEW_KEY);
+    await userEvent.click(within(shown).getByRole("button", { name: "Copy" }));
+    expect(await within(shown).findByText(/Could not copy/)).toBeTruthy();
+    // Focus selects the whole key for copying by hand.
+    const input = within(shown).getByLabelText("API key") as HTMLInputElement;
+    input.focus();
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, NEW_KEY.length]);
   });
 
   test("replace asks first; revoke asks and leaves no key", async () => {
