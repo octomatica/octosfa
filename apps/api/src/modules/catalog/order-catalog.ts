@@ -99,6 +99,28 @@ async function describe(
   return found;
 }
 
+/**
+ * Orders of the admin list and their export (`orders`, task O.10, ADR-0136 п. 4): a condition «the
+ * outlet `id` has `search` in its code or name», as SQL over the caller's column. The export query
+ * is frozen by the API and run by the worker, so the outlet is matched inside the query, not by ids.
+ */
+export function outletMatchSql(id: SQL, search: string): SQL {
+  const pattern = like(search.trim());
+  return sql`EXISTS (SELECT 1 FROM ${outlet} WHERE ${outlet.id} = ${id}
+    AND (${outlet.externalCode} ILIKE ${pattern} OR ${outlet.name} ILIKE ${pattern}))`;
+}
+
+/** Code and name of the outlet or SKU `id` as scalar subqueries, for a frozen export query. */
+function refSql(table: Source, id: SQL): { code: SQL; name: SQL } {
+  return {
+    code: sql`(SELECT ${table.externalCode} FROM ${table} WHERE ${table.id} = ${id})`,
+    name: sql`(SELECT ${table.name} FROM ${table} WHERE ${table.id} = ${id})`,
+  };
+}
+
+export const outletRefSql = (id: SQL) => refSql(outlet, id);
+export const productRefSql = (id: SQL) => refSql(product, id);
+
 export const describeProductRefs = (tx: Transaction, ids: readonly string[]) =>
   describe(tx, product, ids);
 export const describeOutletRefs = (tx: Transaction, ids: readonly string[]) =>

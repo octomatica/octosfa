@@ -50,7 +50,8 @@ export type ExportOutcome =
 export const EXPORT_MAX_RUNS = 3;
 
 interface Row extends Record<string, unknown> {
-  kind: "excel" | "zip";
+  /** `orders` — the orders of the admin list (task O.10, ADR-0136): an Excel job as a report's. */
+  kind: "excel" | "zip" | "orders";
   status: string;
   attempts: number;
   job: ReportExportJob;
@@ -129,7 +130,7 @@ export async function runExport(deps: ExportDeps, job: ExportJob): Promise<Expor
       .catch(() => {});
   }, 60_000);
   try {
-    const ext = row.kind === "excel" ? "xlsx" : "zip";
+    const ext = row.kind === "zip" ? "zip" : "xlsx";
     const key = exportKey(job.projectId, job.exportId, new Date(row.created_at), ext);
     const written =
       row.job.kind === "excel"

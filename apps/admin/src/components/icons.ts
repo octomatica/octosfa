@@ -52,6 +52,7 @@ export {
   Presentation as ShowcaseIcon,
   Replace as ReplaceIcon,
   Reply as ReplyIcon,
+  RotateCcw as RetryIcon,
   RotateCw as RefreshIcon,
   ScanSearch as RecognitionIcon,
   ScrollText as AccessLogIcon,
@@ -62,6 +63,7 @@ export {
   Send as SendIcon,
   Server as ServerIcon,
   Settings as SettingsIcon,
+  ShoppingCart as OrdersIcon,
   // One picture: releases of the app and the phone of the sync picture of the showcase.
   Smartphone as AppVersionsIcon,
   Smartphone as PhoneIcon,

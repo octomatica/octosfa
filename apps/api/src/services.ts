@@ -156,8 +156,23 @@ export function createServices(
     storage: photoStorage,
     ...now,
   });
+  const orders = createOrders({
+    appDb: db,
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    catalog: orderCatalog,
+    settings: projectSettings,
+    outlets: visitOutlets,
+    plans: syncPlans,
+    configs: configDocuments,
+    accessLog,
+    org: orgStructure,
+    connectorKeys: config.connectorSecretKey ? { current: config.connectorSecretKey } : undefined,
+    ...now,
+  });
   const reports = createReports({
     appDb: db,
+    orders: orders.exports,
     auth,
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     org: orgStructure,
@@ -186,20 +201,6 @@ export function createServices(
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     org: orgStructure,
     settings: projectSettings,
-    ...now,
-  });
-  const orders = createOrders({
-    appDb: db,
-    auth,
-    adminScope: (user, projectId) => projects.adminScope(user, projectId),
-    catalog: orderCatalog,
-    settings: projectSettings,
-    outlets: visitOutlets,
-    plans: syncPlans,
-    configs: configDocuments,
-    accessLog,
-    org: orgStructure,
-    connectorKeys: config.connectorSecretKey ? { current: config.connectorSecretKey } : undefined,
     ...now,
   });
   // ADR-0069 п. 4: the minimum from `app_release` (sfa_platform), `MIN_APP_VERSION` its floor.

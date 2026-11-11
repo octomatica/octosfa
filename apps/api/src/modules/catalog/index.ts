@@ -3,7 +3,7 @@
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { Catalog as CheckCatalog } from "@sfa/config";
-import type { AppDatabase, Transaction } from "@sfa/db";
+import type { AppDatabase, SQL, Transaction } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth } from "../auth/index.ts";
 import type { ProjectLookup } from "../projects/index.ts";
@@ -14,9 +14,12 @@ import {
   describeProductRefs,
   type OrderProduct,
   orderProducts,
+  outletMatchSql,
   outletRefPage,
+  outletRefSql,
   outletsByCode,
   productRefPage,
+  productRefSql,
   productsByCode,
   type RefPageQuery,
 } from "./order-catalog.ts";
@@ -329,6 +332,15 @@ export interface OrderCatalog {
   ): Promise<{ total: number; rows: CatalogRef[] }>;
   /** SKU of the project among `ids` with weight and VAT rate, for pricing an order (task O.7). */
   products(tx: Transaction, ids: readonly string[]): Promise<Map<string, OrderProduct>>;
+  /**
+   * The outlet of column `id` has `search` in its code or name: a condition of the order list and
+   * its export (task O.10, ADR-0136 п. 4).
+   */
+  outletMatch(id: SQL, search: string): SQL;
+  /** Code and name of the outlet of column `id`, as SQL of a frozen export query (task O.10). */
+  outletColumns(id: SQL): { code: SQL; name: SQL };
+  /** Code and name of the SKU of column `id`, as SQL of a frozen export query (task O.10). */
+  productColumns(id: SQL): { code: SQL; name: SQL };
 }
 
 export const orderCatalog: OrderCatalog = {
@@ -339,4 +351,7 @@ export const orderCatalog: OrderCatalog = {
   productPage: productRefPage,
   outletPage: outletRefPage,
   products: orderProducts,
+  outletMatch: outletMatchSql,
+  outletColumns: outletRefSql,
+  productColumns: productRefSql,
 };

@@ -108,9 +108,17 @@ const seriesSheet = (name: string, n: number): ExportSheet => ({
 async function insertExport(
   world: World,
   job: ReportExportJob,
-  extra: { status?: string; updatedAt?: string; createdBy?: string; locale?: string } = {},
+  extra: {
+    status?: string;
+    updatedAt?: string;
+    createdBy?: string;
+    locale?: string;
+    /** `orders` — the order list of the admin (task O.10): an Excel job without a report. */
+    kind?: "orders";
+  } = {},
 ) {
   const id = randomUUID();
+  const kind = extra.kind ?? job.kind;
   await query(
     db.ownerUrl,
     `INSERT INTO report_export (id, tenant_id, project_id, created_by, kind, report_id, title, job,
@@ -122,8 +130,8 @@ async function insertExport(
       world.tenant,
       world.project,
       extra.createdBy ?? world.admin,
-      job.kind,
-      job.kind === "excel" ? await reportOf(world) : null,
+      kind,
+      kind === "excel" ? await reportOf(world) : null,
       JSON.stringify(job),
       extra.status ?? "queued",
       extra.updatedAt ?? null,
@@ -216,6 +224,39 @@ describe("an Excel export", () => {
       [undefined, "Exported by", "Admin Exports"],
       [undefined, "Rows", "3"],
     ]);
+  });
+
+  test("an export of the order list (task O.10, ADR-0136): an Excel file without a report", async () => {
+    const statuses = {
+      name: "Orders",
+      query: {
+        text: "SELECT 7 AS c0, 'failed'::text AS c1, 330.5::numeric AS c2",
+        params: [],
+      },
+      columns: [
+        { field: "order.number", label: "Number", type: "integer" },
+        {
+          field: "order.transfer_status",
+          label: "Transfer",
+          type: "text",
+          options: { failed: "Failed" },
+        },
+        { field: "order.total_sum", label: "Sum", type: "money" },
+      ],
+      labelled: [],
+    } satisfies ExportSheet;
+    const job = excelJob({ ...statuses, more: [seriesSheet("Lines", 1)] });
+    const id = await insertExport(w, job, { kind: "orders" });
+    const result = await runExport({ db: app, files }, ids(w, id));
+    expect(result).toMatchObject({ outcome: "done", count: 2 });
+    const key = (await rowOf(id))?.storage_key as string;
+    expect(key).toMatch(/\.xlsx$/);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load((await object(key)) as unknown as ExcelJS.Buffer);
+    expect(workbook.worksheets.map((s) => s.name)).toEqual(["Orders", "Lines", "Parameters"]);
+    const sheet = workbook.getWorksheet("Orders") as ExcelJS.Worksheet;
+    expect(sheet.getRow(2).values).toEqual([undefined, 7, "Failed", 330.5]);
+    expect(sheet.getRow(2).getCell(3).numFmt).toBe("#,##0.00");
   });
 
   test("an export ordered in Russian: the worker's sheet and line in Russian (ADR-0094 п. 8)", async () => {

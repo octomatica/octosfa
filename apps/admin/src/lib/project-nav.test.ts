@@ -15,7 +15,7 @@ describe("the side menu of a project by role (issue 322)", () => {
   test("Project admin and Platform admin: every section", () => {
     const all = [
       ["Overview", ["Home", "Reports"]],
-      ["Field work", ["Visits", "Tasks", "Rejected uploads"]],
+      ["Field work", ["Visits", "Orders", "Tasks", "Rejected uploads"]],
       [
         "Setup",
         [
@@ -37,7 +37,7 @@ describe("the side menu of a project by role (issue 322)", () => {
   test("supervisor: the team's work and the visit template, nothing to set up", () => {
     expect(menu(member("supervisor"))).toEqual([
       ["Overview", ["Home", "Reports"]],
-      ["Field work", ["Visits", "Tasks", "Rejected uploads"]],
+      ["Field work", ["Visits", "Orders", "Tasks", "Rejected uploads"]],
       ["Setup", ["Visit template"]],
     ]);
   });
@@ -45,7 +45,7 @@ describe("the side menu of a project by role (issue 322)", () => {
   test("observer: home, reports and visits only (5.11)", () => {
     expect(menu(member("observer"))).toEqual([
       ["Overview", ["Home", "Reports"]],
-      ["Field work", ["Visits"]],
+      ["Field work", ["Visits", "Orders"]],
     ]);
   });
 
@@ -65,7 +65,7 @@ describe("the side menu of a project by role (issue 322)", () => {
     try {
       expect(menu(member("observer"))).toEqual([
         ["Обзор", ["Главная", "Отчёты"]],
-        ["Работа в поле", ["Визиты"]],
+        ["Работа в поле", ["Визиты", "Заказы"]],
       ]);
     } finally {
       setLanguagePreference("system");
@@ -82,14 +82,21 @@ describe("«Day map» (L.6, В3, В6)", () => {
       ?.sections.map((s) => s.label);
 
   test("the Project admin and a supervisor see it while the log is on, after the rejected uploads", () => {
-    expect(field(projectAdmin(), on)).toEqual(["Visits", "Tasks", "Rejected uploads", "Day map"]);
-    expect(field(member("supervisor"), on)).toEqual([
+    expect(field(projectAdmin(), on)).toEqual([
       "Visits",
+      "Orders",
       "Tasks",
       "Rejected uploads",
       "Day map",
     ]);
-    expect(field(projectAdmin(), off)).toEqual(["Visits", "Tasks", "Rejected uploads"]);
+    expect(field(member("supervisor"), on)).toEqual([
+      "Visits",
+      "Orders",
+      "Tasks",
+      "Rejected uploads",
+      "Day map",
+    ]);
+    expect(field(projectAdmin(), off)).toEqual(["Visits", "Orders", "Tasks", "Rejected uploads"]);
     expect(canViewDayMap(projectAdmin(), undefined)).toBe(false);
   });
 
