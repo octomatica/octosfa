@@ -2017,9 +2017,15 @@ export const platformAccessLog = pgTable(
     requestKey: uuid("request_key").notNull(),
     /** `X-Request-Id` of the response: finds the request in the logs. */
     requestId: text("request_id").notNull(),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => user.id),
+    /** The Platform admin of the request; empty — the request of a connector (`api_key_id`). */
+    userId: uuid("user_id").references(() => user.id),
+    /**
+     * The API key of a project the connector's request came with (task O.5, ADR-0132 п. 5). No key
+     * to `project_api_key`: the journal outlives the data of the project, the key included.
+     */
+    apiKeyId: uuid("api_key_id"),
+    /** `prefix` of that key, kept here for the same reason: the journal names it after deletion. */
+    apiKeyPrefix: text("api_key_prefix"),
     tenantId: uuid("tenant_id").notNull(),
     /** Empty: the request worked at the level of the client (its projects, its users). */
     projectId: uuid("project_id"),
@@ -2037,6 +2043,12 @@ export const platformAccessLog = pgTable(
     index("platform_access_log_tenant_at_idx").on(t.tenantId, t.at),
     index("platform_access_log_user_at_idx").on(t.userId, t.at),
     check("platform_access_log_status", sql`${t.status} BETWEEN 100 AND 599`),
+    // ADR-0132 п. 5: a row is of a Platform admin or of an API key, never both or neither.
+    check("platform_access_log_actor", sql`(${t.userId} IS NULL) <> (${t.apiKeyId} IS NULL)`),
+    check(
+      "platform_access_log_api_key_prefix",
+      sql`(${t.apiKeyId} IS NULL) = (${t.apiKeyPrefix} IS NULL)`,
+    ),
   ],
 );
 
@@ -3073,5 +3085,38 @@ export const salesOrderFinalLine = pgTable(
       "sales_order_final_line_amounts",
       sql`${t.unitPrice} >= 0 AND ${t.lineSum} >= 0 AND ${t.vat} >= 0 AND ${t.weightKg} >= 0`,
     ),
+  ],
+);
+
+/**
+ * API key of a project for a connector (task O.5, RFC-7 «Справочники: загрузка», ADR-0132 п. 1):
+ * `sfa_` and 32 random bytes in base64url, shown once. Only its SHA-256 is kept (`key_hash`), and
+ * the first characters of the secret for the admin (`prefix`). At most one live key per project
+ * (`revoked_at` empty); issuing a new key revokes the old one in the same transaction. Not
+ * synchronised, never deleted by the application.
+ */
+export const projectApiKey = pgTable(
+  "project_api_key",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    keyHash: bytea("key_hash").notNull(),
+    prefix: text("prefix").notNull(),
+    /** Who issued it: Platform admin or the Project admin. */
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    /** Last request with the key, at most once a minute (ADR-0132 п. 6). */
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  },
+  (t) => [
+    projectKey("project_api_key_project_fk", t),
+    unique("project_api_key_hash_unique").on(t.keyHash),
+    uniqueIndex("project_api_key_live_unique").on(t.projectId).where(sql`${t.revokedAt} IS NULL`),
+    check("project_api_key_hash_length", sql`octet_length(${t.keyHash}) = 32`),
+    check("project_api_key_prefix_length", sql`char_length(${t.prefix}) BETWEEN 4 AND 16`),
   ],
 );
