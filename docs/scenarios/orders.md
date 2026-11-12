@@ -49,7 +49,51 @@
 
 ## Покрытие сценариев тестами
 
-Таблица по образцу [messenger.md](messenger.md#покрытие-сценариев-тестами) заполняется в задаче [O.17](#o17-приёмка-e2e-демо-данные-staging): уровень, где живёт правило, и имя теста.
+Каждый сценарий и критерий спеки проверяется автоматически на уровне, где живёт его правило ([ADR-0142](../adr/0142-order-acceptance-demo.md) п. 5); шаги владельца на staging — [demo/README.md](../../demo/README.md#заказы-приёмка-o-1o-14). API и БД — `apps/api/src/modules/orders/`, `apps/api/src/modules/sync/`, `packages/db/src/`; воркер — `apps/worker/src/`; расчёты — общие фикстуры `contracts/fixtures/orders/` в `packages/config` (`orders.test.ts`) и `sfa_config` (`orders_test.dart`); мобилка — `apps/mobile/test/`, интеграционные — `apps/mobile/integration_test/order_test.dart` против стенда. «Вручную» — то, что тесты не видят: живой телефон, внешний получатель, вид экрана.
+
+| Сценарий | API, БД, воркер, расчёты | Админка (компонентные и e2e) | Мобилка | Вручную |
+| --- | --- | --- | --- | --- |
+| O-1 включение и права | `settings.test.ts` «O-1 through the admin API», «O-1: orders are not turned on without a VAT rate»; `sync-orders.test.ts` «O-1: orders off, on and the right to order»; `accept-orders.test.ts` «the right to order (O-1)» | `order-settings.test.tsx`; e2e `orders.spec.ts` (ставка, флаг, pull), `orders-list.spec.ts` (выключенные — пункта нет, заказы на месте) | `orders_screens_test` «O-1: a worker who may order sees…», «O-1: a worker without the right…»; `orders_sync_test` «orders turned off…»; интеграционный `order_test` «O-1: orders come to the phone…» | вкладка и кнопка на живом телефоне после синхронизации |
+| O-2 справочники файлом | `directories.test.ts` (каждый формат, ошибки строк, повтор, «stock from XLSX… deactivates it (O-2)») | `order-directories-page.test.tsx`; e2e `orders-flow.spec.ts` «O-2: a stock file with an error row…», `orders.spec.ts` (прайс-лист и цены) | `orders_sync_test` «…an inactive price…»; `order_send_sync_test` «a change of the catalog keeps queued drafts»; интеграционный `order_test` «O-2: a full stock import without a SKU…» | XLSX из Excel владельца |
+| O-3 справочники через API | `connector.test.ts` «prices: the same result as a file (O-2)…», «refused keys (O-3, O-13)», «access log (O-3)» | `order-settings.test.tsx` (ключ показан один раз) | — | запрос коннектора с ключом staging (curl) |
+| O-4 очередь без связи | `accept-orders.test.ts` «acceptance and repeats (O-4, spec §20 №19)» | — | `order_send_screens_test` «O-4: «Send» queues the order…»; `order_queue_test`; `order_send_sync_test`; интеграционный `order_test` «O-4: sent without network, restarted…» | авиарежим и перезапуск на телефоне |
+| O-5 отказ сервера | `accept-orders.test.ts` «rejections (O-5)» | — | `order_send_screens_test` «O-5: «Rejected» — the reason…»; интеграционный `order_test` «O-5: the server refuses the order…» | — |
+| O-6 цены на сервере | `accept.test.ts`, `accept-orders.test.ts` «prices of the server (O-6)»; `admin-orders.test.ts` «O-6: header, lines…» | e2e `orders-list.spec.ts` (карточка «Prices changed»), `orders-flow.spec.ts` «O-6, O-12: orders sent through the API…» | интеграционный `order_test` «O-6: the price went up on the server…» | — |
+| O-7 заказ из визита | `admin.test.ts` (визиты) «O-7: «order placed» — the orders made in the visit…»; `accept-orders.test.ts` (`visit_id` без проверки визита: приём в любом порядке) | `visits-page.test.tsx` «O-7: «order placed» with links to the orders of the visit» | `order_details_bloc_test` «O-7: opened from a visit, the draft remembers the visit…» | создать заказ из обзора визита на телефоне |
+| O-8 дата по поясу проекта | `accept-orders.test.ts` ««today» by the project's time zone (O-8)»; фикстура `delivery-date-project-*` | — | `order_details_bloc_test` «O-8: «today» is the date of the project zone…» | телефон в другом поясе — по желанию |
+| O-9 выход пользователя | — (сервер не знает о выходе) | — | `sign_out_test` «O-9: a queued order is named in the warning…», «O-9: queued orders are listed…»; интеграционный `order_test` «O-9: a queued order stays over sign-out…» | вход другого сотрудника на том же телефоне |
+| O-10 вебхук | воркер `transfer.test.ts` «O-10: statuses and retries» (подпись, 500 → 200, повтор); `accept-orders.test.ts` «Повторить»; `admin-orders.test.ts` «O-10, O-11: «Retry transfer»…» | `order-settings.test.tsx` (секрет); e2e `orders.spec.ts` (вебхук и секрет), `orders-list.spec.ts` («Retry transfer») | — | адрес получателя владельца: подпись и тот же UUID на его стороне |
+| O-11 заказы в админке | `admin-orders.test.ts` «O-11: Project admin, Platform admin and the observer…», «O-11: the file has the orders of the list…» | `orders-page`/`order-page` (компонентные); e2e `orders-list.spec.ts` «O-10, O-11…» (роли, Excel воркером) | — | — |
+| O-12 отчёт «Заказы» | `orders-report.test.ts` «the report «Orders» (O-12)», «O-12: the Project admin filters by the supervisor S…»; воркер `marts/orders.test.ts` «order_accepted» (витрины `fact_order`, `fact_order_line`) | e2e `orders-flow.spec.ts` «O-6, O-12…» (воркер витрин, супервайзер видит только команду) | — | Excel таблицы строк из отчёта |
+| O-13 изоляция | `orders-tables.test.ts`, `isolation.test.ts` (RLS); `sync-orders.test.ts` «O-13: isolation»; `connector.test.ts` «refused keys (O-3, O-13)»; `admin-orders.test.ts` (чужой — 404) | e2e `orders-list.spec.ts` (чужой заказ — «No such order») | — | — |
+| O-14 PDF | — | — | `order_pdf_test` «…the PDF has it all (O-14)», «…Cyrillic survives the PDF (O-14)», №22–24 | «Поделиться» и вид PDF на iPhone и Android, оба языка |
+
+Критерии спеки §20 (номера — «спека §20 №N»; №15, №16, №18, №26 заменены сценариями O-4 и O-5):
+
+| № | Уровень и тест | Вручную |
+| --- | --- | --- |
+| 1–3 | мобилка `order_details_bloc_test` «No. 1…», «No. 2…», «No. 3…»; фикстуры `contract-*` в `@sfa/config` и `sfa_config` | — |
+| 4 | `order_details_bloc_test` «No. 4…» (три), `orders_screens_test` «No. 4: the date picker…»; API `accept-orders.test.ts` (`delivery_date_closed`, `delivery_date_not_future`) | пикер даты на телефоне |
+| 5 | `order_details_bloc_test` «No. 5…», `orders_screens_test` «No. 5…», `order_pdf_test` | — |
+| 6–8 | фикстуры `price-list-group-*`, `price-list-product-over-*`, `price-list-no-*`; `order_catalog_bloc_test` «No. 6…», «No. 7…», «No. 8…», `order_draft_screens_test` | — |
+| 9, 10 | фикстуры `totals-spec-*`, `discount-*` (`@sfa/config` `orders.test.ts`, `sfa_config` `orders_test.dart`); API `accept.test.ts` (расчёт сервера по тем же фикстурам) | — |
+| 11–14 | `order_catalog_bloc_test` «No. 11…»–«No. 14…», `order_draft_screens_test` | — |
+| 15, 16 | → O-4: `order_send_sync_test` «…(spec §20 No. 15, 19)», «…(spec §20 No. 16, 21)» | — |
+| 17 | `order_send_screens_test` «…(spec §20 No. 17)»; API `accept-orders.test.ts` «rejections (O-5)» | — |
+| 18 | → O-4 и O-5 (в RFC-7 нет «нельзя отправить» после очереди: заказ уходит, сервер принимает или отклоняет) | — |
+| 19 | API `accept-orders.test.ts` «acceptance and repeats (O-4, spec §20 №19)»; `order_send_sync_test`; интеграционный `order_test` «spec §20 No. 19…» | — |
+| 20 | `order_send_sync_test` «a change of the catalog keeps queued drafts (spec §20 No. 20)»; интеграционный `order_test` «O-2…» (черновик цел) | — |
+| 21 | `order_send_screens_test` «…«Order sent (No. N)» (spec §12.2, §20 No. 21)», `order_send_sync_test` | — |
+| 22–24 | `order_pdf_test` «…(spec §20 No. 22)», «…(spec §20 No. 22, 23)», «…(spec §20 No. 24)»; `order_queue_test` «the final lines of the accounting system win» | итоговые позиции учётной системы на staging не приходят (коннектор «Вебхук» их не возвращает): только тестами |
+| 25 | `order_draft_screens_test` «No. 25: a line whose SKU lost its price…» | — |
+| 26 | → O-5 | — |
+| 27 | `order_catalog_bloc_test`, `order_draft_screens_test` «No. 27…» | — |
+| 28 | `order_details_bloc_test`, `orders_screens_test` «No. 28…» | — |
+| 29 | `order_catalog_bloc_test`, `order_draft_screens_test` «No. 29…» | — |
+| 30 | `order_queue_test` «…(spec §6.4, §20 No. 30)», `order_send_screens_test` «the tab: statuses…» | — |
+| 31 | `order_send_screens_test` «…details, final lines, totals (spec §20 No. 22, 31)» | открыть отправленный заказ и его PDF на телефоне |
+
+Демо-справочники и команда загрузки проверяются `apps/api/src/demo-orders.test.ts`: файлы `demo/orders/` совпадают с тем, что даёт функция, все строки импортируются без ошибок, повтор ничего не меняет, телефон получает данные точки, сервер принимает заказ по ценам файлов.
 
 ## Задачи
 
@@ -129,6 +173,7 @@ RFC-7, исходная спека и ADR-0127 — PR [#413](https://github.com/
 - Демо-справочники заказов в `demo/` и команда их загрузки на staging, e2e админки и интеграционные тесты мобилки по сценариям, таблица покрытия, шаги приёмки владельца в `demo/README.md`.
 - Строка о заказах в реестре обработки `docs/gdpr/processing-register.md` (сотрудник и точка в заказе, срок — как у визитов, RFC-7 «Права и безопасность»).
 - Чувствительное изменение: нет.
+- Решения — [ADR-0142](../adr/0142-order-acceptance-demo.md): справочники `demo/orders/` и команда `seed-demo-orders` из одной функции по точкам и SKU, демо — все настройки и НДС 23 %, e2e `orders-flow.spec.ts` и интеграционные тесты O-1, O-2, O-6 в `order_test.dart`; покрытие — [таблица](#покрытие-сценариев-тестами), шаги владельца — [demo/README.md](../../demo/README.md#заказы-приёмка-o-1o-14).
 
 ## Что нужно от владельца
 
