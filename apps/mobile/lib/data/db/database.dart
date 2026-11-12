@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 
+import 'order_tables.dart';
 import 'sync_tables.dart';
 
+export 'order_tables.dart';
 export 'sync_tables.dart';
 
 part 'database.g.dart';
@@ -69,6 +71,15 @@ class DatabaseKeyException implements Exception {
     Outbox,
     SyncState,
     LocationPoints,
+    ProductGroups,
+    PriceLists,
+    Prices,
+    Warehouses,
+    Stock,
+    OutletOrderData,
+    Orders,
+    OrderDrafts,
+    OrderDraftLines,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -123,10 +134,12 @@ class AppDatabase extends _$AppDatabase {
   /// awaits (3.11, ADR-0047 p. 4). 7: tasks, their results in a visit and task photos (4.10,
   /// ADR-0058 p. 7). 8: the supervisor's team, own outlets, whose plan, tasks set and changed on
   /// the phone (4.11, ADR-0059 p. 2). 9: last prices (5.13, ADR-0072). 10: the location log (L.5,
-  /// ADR-0124 p. 5). Only additions: schema 7
+  /// ADR-0124 p. 5). 11: orders — the catalog, outlet data and accepted orders of the order streams,
+  /// drafts with their lines, weight and VAT rate of SKU, public name of outlets (O.12, ADR-0131
+  /// p. 8, ADR-0137 p. 1). Only additions: schema 7
   /// makes `photos.question_key` nullable, which SQLite does only by copying the table.
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -203,9 +216,52 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 9) await m.createTable(lastPrices);
       if (from < 10) await m.createTable(locationPoints);
+      if (from < 11) await _addOrders(m);
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
+
+  /// Schema 11 (ADR-0137 p. 1): the order tables, the new columns of `products` and `outlets`, and
+  /// the cursors of these two streams start over. A build before this one pulled them at stream
+  /// version 2 and dropped the new fields; the server tells it no `scope_changed` any more, so the
+  /// phone forgets its cursors itself and fetches both again with them (ADR-0131 p. 8).
+  Future<void> _addOrders(Migrator m) async {
+    for (final table in <TableInfo>[
+      productGroups,
+      priceLists,
+      prices,
+      warehouses,
+      stock,
+      outletOrderData,
+      orders,
+      orderDrafts,
+      orderDraftLines,
+    ]) {
+      await m.createTable(table);
+    }
+    // `createTable` makes only the table; `createAll` of a new database also makes its indexes.
+    // A table of an older schema step above may already have its index: made only if missing.
+    final indexes = {
+      for (final row in await customSelect(
+        "SELECT name FROM sqlite_master WHERE type = 'index'",
+      ).get())
+        row.read<String>('name'),
+    };
+    for (final index in [pricesProduct, stockWarehouse, ordersVisit]) {
+      if (!indexes.contains(index.entityName)) await m.createIndex(index);
+    }
+    await _addMissing(m, products, [products.weightKg, products.vatRate]);
+    await _addMissing(m, outlets, [outlets.publicName]);
+    for (final stream in ['products', 'outlets']) {
+      await (delete(syncState)..where(
+            (s) => s.key.isIn([
+              SyncState.cursor(stream),
+              SyncState.fullFetch(stream),
+            ]),
+          ))
+          .go();
+    }
+  }
 
   /// Adds the [columns] [table] does not have yet; true if it added any.
   Future<bool> _addMissing(
@@ -280,6 +336,14 @@ class AppDatabase extends _$AppDatabase {
         await delete(visitPlans).go();
         await delete(lastPrices).go();
         await delete(teamMembers).go();
+        await deleteOrderData();
+        // Their drafts are lost as on a sign-out (RFC-7 «Выход пользователя»).
+        await (delete(
+          orderDraftLines,
+        )..where((l) => l.userId.equals(previous.id))).go();
+        await (delete(
+          orderDrafts,
+        )..where((d) => d.userId.equals(previous.id))).go();
         files = await deleteTasks(const Constant(true));
         await delete(configVersions).go();
         await delete(syncState).go();
@@ -299,6 +363,21 @@ class AppDatabase extends _$AppDatabase {
       return files;
     });
     deleteFiles(files);
+  }
+
+  /// Deletes what the order streams brought: the catalog, the outlet data and accepted orders.
+  Future<void> deleteOrderData() async {
+    for (final table in <TableInfo>[
+      productGroups,
+      priceLists,
+      prices,
+      warehouses,
+      stock,
+      outletOrderData,
+      orders,
+    ]) {
+      await delete(table).go();
+    }
   }
 
   /// Visits with a photo still to send or rejected: their files are the only copy. With

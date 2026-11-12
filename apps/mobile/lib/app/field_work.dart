@@ -6,6 +6,7 @@ import '../auth/session.dart';
 import '../chat/chat_attachments.dart';
 import '../chat/messenger.dart';
 import '../data/field_data.dart';
+import '../data/orders.dart';
 import '../data/team.dart';
 import '../device/about_app.dart';
 import '../device/file_opener.dart';
@@ -53,6 +54,7 @@ class FieldWork {
     this.chatFiles = const PluginChatFileSource(),
     this.links = const PluginLinkOpener(),
     this.notifications,
+    this.orders,
     FileOpener? fileOpener,
     DateTime Function()? clock,
     String Function()? newId,
@@ -121,6 +123,9 @@ class FieldWork {
   /// «Notifications» of the settings (push.md В3, ADR-0119); null — the settings do not show it
   /// (widget tests of others).
   final NotificationSettings? notifications;
+
+  /// Orders (RFC-7, ADR-0137); null — the screens show none of them (widget tests of others).
+  final OrderData? orders;
 
   final DateTime Function() clock;
   final String Function() newId;
