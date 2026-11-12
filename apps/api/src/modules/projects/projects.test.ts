@@ -128,6 +128,7 @@ describe("S0-P1: Platform admin creates a client and a project", () => {
       photo_retention_months: 12,
       hide_staff_names: false,
       location_log_enabled: false,
+      orders_enabled: false,
       created_at: expect.any(String),
     });
 

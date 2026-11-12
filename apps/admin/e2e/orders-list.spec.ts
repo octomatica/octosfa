@@ -3,14 +3,15 @@
 // Platform admin: a Project admin, a supervisor with a field worker of their team, a field worker of
 // no team and a client observer. The directories and two accepted orders are written straight into
 // the tables (as O.7 leaves them, prices of the phone and the server apart for one); the project
-// hides staff names for the observer. Excel is prepared by the worker of the stand. Touches no project
-// of «Acme».
+// has orders on and hides staff names for the observer. Turned off, «Orders» leaves the menu but
+// the list and the card still open by a link (ADR-0136 п. 7). Excel is prepared by the worker of
+// the stand. Touches no project of «Acme».
 // Fixed emails: like the other specs, it expects a fresh stack (global-setup.ts, `retries: 0`).
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
-import { ADMIN_API, adminLogin, call, goToSection, signIn, signOut } from "./api";
+import { ADMIN_API, adminLogin, call, goToSection, projectMenu, signIn, signOut } from "./api";
 import { PASSWORD, USERS } from "./env";
 
 // Required at run time: Playwright's own loader cannot link exceljs' dependencies as an import.
@@ -75,7 +76,11 @@ async function seed(): Promise<Olist> {
       () => randomUUID(),
     );
     const t = tenant.id;
-    await db.query("UPDATE project SET hide_staff_names = true WHERE id = $1", [project]);
+    await db.query(
+      `UPDATE project SET hide_staff_names = true, orders_enabled = true, order_vat_rate = 23
+       WHERE id = $1`,
+      [project],
+    );
     await db.query(
       `INSERT INTO outlet (id, tenant_id, project_id, external_code, name, timezone)
        VALUES ($1, $2, $3, 'OL-1', 'Olist shop', 'Europe/Warsaw')`,
@@ -242,4 +247,23 @@ test("O-10, O-11: the order list, the card and Excel by role", async ({ page }) 
     page.getByLabel("Transfer to the accounting system").getByText("HTTP 500"),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry transfer" })).toHaveCount(0);
+  await signOut(page);
+
+  // Orders turned off: no «Orders» in the menu; the accepted orders still open by a link.
+  await call(`${ADMIN_API}/projects/${olist.project}/order-settings`, {
+    method: "PATCH",
+    token: pa,
+    body: JSON.stringify({ enabled: false }),
+  });
+  await signIn(page, PA, olist.passwords[PA]);
+  await page.getByRole("link", { name: "Olist Sales", exact: true }).click();
+  await expect(projectMenu(page).getByRole("link", { name: "Visits" })).toBeVisible();
+  await expect(projectMenu(page).getByRole("link", { name: "Orders" })).toHaveCount(0);
+  await page.goto(`/projects/${olist.project}/orders`);
+  await expect(grid(page).getByText("Team Seller")).toBeVisible();
+  await page.goto(`/projects/${olist.project}/orders/${olist.orders.team}`);
+  await expect(
+    page.getByRole("heading", { name: "Order No. 1 · OL-1 · Olist shop" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Order details").getByText("OL-K · Shop contract")).toBeVisible();
 });

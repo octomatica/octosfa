@@ -25,7 +25,6 @@ import {
   canManagePlan,
   canManageUsers,
   canUseChats,
-  canViewOrders,
   canViewReports,
   canViewTeamWork,
   canViewVisits,
@@ -71,13 +70,15 @@ const when = (shown: boolean, section: ProjectSection) => (shown ? [section] : [
  * Groups of the menu with the sections the user opens in the project; empty groups are left out.
  * `chats` — the messenger answered for the user (it is on and their role takes part), with the
  * unread count; none — no «Chats». `dayMap` — the location log of the project is on and the user's
- * role sees it (`canViewDayMap`).
+ * role sees it (`canViewDayMap`). `orders` — orders of the project are on and the user's role opens
+ * them (`showsOrdersItem`, ADR-0136 п. 7).
  */
 export function projectSections(
   user: SessionUser,
   projectId: string,
   chats?: { unread: number },
   dayMap = false,
+  orders = false,
 ): ProjectSectionGroup[] {
   const m = t().projectNav;
   const reports = canViewReports(user, projectId);
@@ -103,7 +104,7 @@ export function projectSections(
           label: m.visits,
           icon: VisitsIcon,
         }),
-        ...when(canViewOrders(user, projectId), {
+        ...when(orders, {
           to: "/projects/$projectId/orders",
           label: m.orders,
           icon: OrdersIcon,

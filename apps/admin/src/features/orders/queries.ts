@@ -2,6 +2,7 @@
 // of the project, its API key and the directories of orders — lists and imports (ADR-0130).
 import type { components } from "@sfa/api-client";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/features/queries";
 import { useApi } from "@/lib/api-context";
 import { unwrap } from "@/lib/errors";
 import type { OrderDirectory, OrderQuery } from "@/lib/orders";
@@ -36,7 +37,10 @@ export function useOrderSettings(projectId: string) {
   });
 }
 
-/** Saves the order settings; the answer replaces the cached ones. */
+/**
+ * Saves the order settings; the answer replaces the cached ones. The switch is also a field of the
+ * project (the menu item «Orders», ADR-0136 п. 7): the project is read again.
+ */
 export function useUpdateOrderSettings(projectId: string) {
   const { client } = useApi();
   const queryClient = useQueryClient();
@@ -48,7 +52,10 @@ export function useUpdateOrderSettings(projectId: string) {
           body,
         }),
       ),
-    onSuccess: (settings) => queryClient.setQueryData(orderKeys.settings(projectId), settings),
+    onSuccess: (settings) => {
+      queryClient.setQueryData(orderKeys.settings(projectId), settings);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.project(projectId), exact: true });
+    },
   });
 }
 

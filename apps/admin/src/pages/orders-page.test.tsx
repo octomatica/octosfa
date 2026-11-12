@@ -35,6 +35,7 @@ const PROJECT = {
   timezone: "Europe/Warsaw",
   language: "en",
   photo_retention_months: 12,
+  orders_enabled: true,
   created_at: "2026-10-15T08:00:00.000Z",
 };
 const ANNA = { id: "0c000000-0000-4000-8000-000000000005", name: "Anna Field" };
@@ -262,6 +263,31 @@ describe("the order list", () => {
       expect(await (await projectMenu()).findByRole("link", { name: "Orders" })).toBeTruthy();
       cleanup();
     }
+  });
+
+  test("orders off: no «Orders» in the menu of any role, the list and the card still open by a link (ADR-0136 п. 7)", async () => {
+    const off = () =>
+      server().on(`GET ${P}`, () => json(200, { ...PROJECT, orders_enabled: false }));
+    for (const who of [projectAdmin(), member("supervisor"), member("observer")]) {
+      await open(off(), `/projects/${IDS.project}/visits`, who);
+      const menu = await projectMenu();
+      expect(await menu.findByRole("link", { name: "Visits" })).toBeTruthy();
+      expect(await menu.findByText("Demo Merch")).toBeTruthy();
+      expect(menu.queryByRole("link", { name: "Orders" })).toBeNull();
+      cleanup();
+    }
+    await open(off());
+    expect(await screen.findByRole("heading", { name: "Orders: Demo Merch" })).toBeTruthy();
+    expect(await screen.findByText("Bob Field")).toBeTruthy();
+    expect((await projectMenu()).queryByRole("link", { name: "Orders" })).toBeNull();
+    cleanup();
+    await open(off(), `/projects/${IDS.project}/orders/${summary(1).id}`);
+    expect(
+      await screen.findByRole("heading", { name: "Order No. 1 · SHOP-1 · Shop one" }),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByLabelText("Order details")).getByText("C-1 · Main contract"),
+    ).toBeTruthy();
   });
 
   test("in Russian", async () => {

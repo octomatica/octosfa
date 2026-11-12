@@ -190,7 +190,6 @@ describe("project home page", () => {
       "Home",
       "Reports",
       "Visits",
-      "Orders",
       "Tasks",
       "Rejected uploads",
       "Visit template",
