@@ -137,7 +137,7 @@ docker run -d --name "$MINIO" --network "${PROJECT}_default" --network-alias min
   -e MINIO_ROOT_USER=root -e MINIO_ROOT_PASSWORD "$MINIO_IMAGE" >/dev/null
 # Bitnami runs MinIO for its setup, stops it and starts it again: wait for the final start.
 for i in $(seq 1 90); do
-  docker logs "$MINIO" 2>&1 | grep -q '\*\* Starting MinIO \*\*' && break
+  docker logs "$MINIO" 2>&1 | grep '\*\* Starting MinIO \*\*' >/dev/null && break
   [ "$i" -lt 90 ] || fail "MinIO did not start"
   sleep 1
 done
@@ -256,9 +256,10 @@ bad_env "ANTHROPIC_API_KEY must be an API key" ANTHROPIC_API_KEY="sk-$(rnd)'quot
 bad_env "ASSISTANT_MODEL must be a model id" ASSISTANT_MODEL="Claude $(rnd)"
 bad_env "ASSISTANT_CLIENT_MONTHLY_LIMIT must be a whole number from 1" ASSISTANT_CLIENT_MONTHLY_LIMIT=0
 # The minimum app version (ADR-0044) is optional: empty when the Environment has none.
-env -u MIN_APP_VERSION bash "$ROOT/infra/staging/make-env.sh" | grep -qx "MIN_APP_VERSION=''" ||
+# Piped greps in this file drop -q: with pipefail its early exit can SIGPIPE the writer and fail the pipe.
+env -u MIN_APP_VERSION bash "$ROOT/infra/staging/make-env.sh" | grep -x "MIN_APP_VERSION=''" >/dev/null ||
   fail "make-env.sh does not write an empty MIN_APP_VERSION"
-MIN_APP_VERSION=1.4.0+12 bash "$ROOT/infra/staging/make-env.sh" | grep -qx "MIN_APP_VERSION='1.4.0+12'" ||
+MIN_APP_VERSION=1.4.0+12 bash "$ROOT/infra/staging/make-env.sh" | grep -x "MIN_APP_VERSION='1.4.0+12'" >/dev/null ||
   fail "make-env.sh does not write MIN_APP_VERSION"
 # B2 as staging has it: no S3_FORCE_PATH_STYLE in the Environment -> false; HTTPS endpoint; only S3_*.
 env -u S3_FORCE_PATH_STYLE B2_S3_ENDPOINT=https://s3.eu-central-003.backblazeb2.com B2_REGION=eu-central-003 \
@@ -323,7 +324,7 @@ storage="$(docker exec "$PROJECT-api-1" node -e 'const e = process.env;
     e.S3_ACCESS_KEY_ID === process.argv[1], Boolean(e.S3_SECRET_ACCESS_KEY))' "$B2_KEY_ID")"
 [ "$storage" = "$B2_S3_ENDPOINT $B2_REGION $B2_BUCKET_PHOTOS true true true" ] ||
   fail "API photo storage settings: got '$storage'"
-if docker logs "$PROJECT-api-1" 2>&1 | grep -q "photo storage is not configured"; then
+if docker logs "$PROJECT-api-1" 2>&1 | grep "photo storage is not configured" >/dev/null; then
   fail "API says the photo storage is not configured"
 fi
 
