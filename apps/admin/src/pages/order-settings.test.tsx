@@ -17,6 +17,7 @@ import {
   refused,
   sessionBody,
 } from "@/testing/fake-api";
+import { projectMenu } from "@/testing/project-menu";
 
 const API = "/api/admin/v1";
 const PROJECT = {
@@ -92,7 +93,9 @@ function server(key: Key | null = null, connector: Connector = NONE) {
       };
       return json(201, { ...conn.webhook_secret, secret: SECRET_2 });
     })
-    .on(`GET ${API}/projects/${IDS.project}`, () => json(200, PROJECT))
+    .on(`GET ${API}/projects/${IDS.project}`, () =>
+      json(200, { ...PROJECT, orders_enabled: orders.enabled }),
+    )
     .on(`GET ${API}/tenants/${IDS.tenant}/projects`, () => json(200, [PROJECT]))
     .on(`GET ${API}/projects/${IDS.project}/settings`, () =>
       json(200, {
@@ -166,6 +169,10 @@ describe("order settings (O-1)", () => {
     const fake = server();
     await open(fake);
     const form = await screen.findByRole("form", { name: "Orders" });
+    // Orders off: no «Orders» in the menu (ADR-0136 п. 7); saved on, the item shows.
+    const menu = await projectMenu();
+    expect(await menu.findByRole("link", { name: "Settings" })).toBeTruthy();
+    expect(menu.queryByRole("link", { name: "Orders" })).toBeNull();
     await userEvent.click(within(form).getByRole("switch", { name: "Orders on" }));
     const rate = within(form).getByLabelText("VAT rate");
     await userEvent.type(rate, "abc");
@@ -181,6 +188,7 @@ describe("order settings (O-1)", () => {
     );
     expect(await within(form).findByText("Saved")).toBeTruthy();
     expect(within(form).getByText(/Field workers with «Can create orders»/)).toBeTruthy();
+    expect(await menu.findByRole("link", { name: "Orders" })).toBeTruthy();
   });
 
   test("a refusal of the API about the rate is shown at the field", async () => {

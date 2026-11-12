@@ -1,11 +1,18 @@
 import { describe, expect, test } from "vitest";
 import { setLanguagePreference } from "@/i18n/locale";
 import { IDS, platformAdmin, projectAdmin, user } from "@/testing/fake-api";
-import { canViewDayMap, type Role } from "./access";
+import { canViewDayMap, type Role, showsOrdersItem } from "./access";
 import { isSectionActive, projectSections } from "./project-nav";
 
+/** The menu of a project with orders on (ADR-0136 п. 7); the day map off. */
 const menu = (u: ReturnType<typeof user>) =>
-  projectSections(u, IDS.project).map((g) => [g.label, g.sections.map((s) => s.label)]);
+  projectSections(
+    u,
+    IDS.project,
+    undefined,
+    false,
+    showsOrdersItem(u, { id: IDS.project, orders_enabled: true }),
+  ).map((g) => [g.label, g.sections.map((s) => s.label)]);
 const member = (...roles: Role[]) =>
   user({
     memberships: roles.map((role) => ({ tenant_id: IDS.tenant, project_id: IDS.project, role })),
@@ -73,11 +80,47 @@ describe("the side menu of a project by role (issue 322)", () => {
   });
 });
 
+describe("«Orders» (O.10, ADR-0136 п. 7)", () => {
+  const on = { id: IDS.project, orders_enabled: true };
+  const off = { id: IDS.project, orders_enabled: false };
+  const field = (u: ReturnType<typeof user>, project?: typeof on) =>
+    projectSections(u, IDS.project, undefined, false, showsOrdersItem(u, project))
+      .find((g) => g.label === "Field work")
+      ?.sections.map((s) => s.label);
+
+  test("while orders are on, every role of the admin sees it after the visits", () => {
+    expect(field(projectAdmin(), on)).toEqual(["Visits", "Orders", "Tasks", "Rejected uploads"]);
+    expect(field(platformAdmin(), on)).toEqual(["Visits", "Orders", "Tasks", "Rejected uploads"]);
+    expect(field(member("supervisor"), on)).toEqual([
+      "Visits",
+      "Orders",
+      "Tasks",
+      "Rejected uploads",
+    ]);
+    expect(field(member("observer"), on)).toEqual(["Visits", "Orders"]);
+  });
+
+  test("while they are off or the project is not loaded yet, no role sees it", () => {
+    for (const u of [projectAdmin(), platformAdmin(), member("supervisor"), member("observer")]) {
+      expect(field(u, off)).not.toContain("Orders");
+      expect(field(u)).not.toContain("Orders");
+    }
+  });
+
+  test("a field worker or another project's member never sees it", () => {
+    expect(showsOrdersItem(member("field_worker"), on)).toBe(false);
+    const other = user({
+      memberships: [{ tenant_id: IDS.tenant, project_id: "other", role: "project_admin" }],
+    });
+    expect(showsOrdersItem(other, on)).toBe(false);
+  });
+});
+
 describe("«Day map» (L.6, В3, В6)", () => {
   const on = { id: IDS.project, location_log_enabled: true };
   const off = { id: IDS.project, location_log_enabled: false };
   const field = (u: ReturnType<typeof user>, project: typeof on) =>
-    projectSections(u, IDS.project, undefined, canViewDayMap(u, project))
+    projectSections(u, IDS.project, undefined, canViewDayMap(u, project), true)
       .find((g) => g.label === "Field work")
       ?.sections.map((s) => s.label);
 

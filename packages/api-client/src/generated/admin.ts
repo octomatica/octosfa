@@ -9985,6 +9985,7 @@ export interface components {
             photo_retention_months: number;
             hide_staff_names: boolean;
             location_log_enabled: boolean;
+            orders_enabled: boolean;
             /** Format: date-time */
             created_at: string;
         };

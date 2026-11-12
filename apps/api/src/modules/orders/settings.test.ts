@@ -1,6 +1,7 @@
 // Task O.9 against a migrated Postgres: «Заказы» of the project settings (RFC-7 «Настройки
 // проекта», ADR-0135) — defaults, a change of some fields, no orders without a VAT rate (O-1), the
-// rate as typed, rights and isolation; and O-1 end to end through the API: a field worker with
+// rate as typed, rights and isolation, the switch in the project for every admin role (ADR-0136
+// п. 7); and O-1 end to end through the API: a field worker with
 // «Может создавать заказы» gets `settings.orders.enabled` in the pull, one without it does not.
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
@@ -114,6 +115,20 @@ describe("order settings", () => {
     const off = await call("PATCH", URL, { enabled: false, vat_rate: null });
     expect(off.json()).toMatchObject({ enabled: false, vat_rate: null });
     expect(h.sink.text).toContain("orders.settings_changed");
+  });
+
+  test("the project carries the switch for every role of the admin: the menu item «Orders» (ADR-0136 п. 7)", async () => {
+    const flag = async (as: string) => {
+      const res = await call("GET", `/projects/${P}`, undefined, as);
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json().orders_enabled;
+    };
+    const roles = [tokens.platformAdmin, tokens.projectAdmin, tokens.supervisor, tokens.observer];
+    for (const as of roles) expect(await flag(as)).toBe(false);
+    expect((await call("PATCH", URL, { enabled: true, vat_rate: "22" })).statusCode).toBe(200);
+    for (const as of roles) expect(await flag(as)).toBe(true);
+    expect((await call("PATCH", URL, { enabled: false })).statusCode).toBe(200);
+    expect(await flag(tokens.observer)).toBe(false);
   });
 
   test("an unknown field — 400", async () => {
