@@ -147,7 +147,7 @@ class _List extends StatelessWidget {
                 controller: search,
                 onTapOutside: dismissKeyboardOnTapOutside,
                 decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search),
+                  prefixIcon: const Icon(SfaIcons.search),
                   hintText: l10n.orderSearch,
                 ),
                 onChanged: (v) => bloc.add(SearchTyped(v)),
@@ -161,7 +161,7 @@ class _List extends StatelessWidget {
                   FilterChip(
                     key: const Key('order.groups'),
                     avatar: const Icon(
-                      Icons.filter_list,
+                      SfaIcons.filter,
                       size: SfaSize.iconSmall,
                     ),
                     label: Text(
@@ -393,7 +393,7 @@ class _StockLabel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(
-          out ? Icons.block : SfaStatus.success.icon,
+          out ? SfaIcons.outOfStock : SfaStatus.success.icon,
           size: SfaSize.iconSmall,
           color: color,
         ),

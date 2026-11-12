@@ -31,7 +31,7 @@ class YesNoToggle extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (selected) ...[
-          const Icon(Icons.check, size: SfaSize.icon),
+          const Icon(SfaIcons.check, size: SfaSize.icon),
           const SizedBox(width: SfaSpacing.xs),
         ],
         Text(label),

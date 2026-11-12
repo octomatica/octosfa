@@ -121,9 +121,9 @@ class _ChatViewState extends State<_ChatView> {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final (key, icon, label) in [
-              ('camera', Icons.photo_camera_outlined, l10n.chatAttachCamera),
-              ('gallery', Icons.photo_library_outlined, l10n.chatAttachGallery),
-              ('file', Icons.attach_file, l10n.chatAttachFile),
+              ('camera', SfaIcons.camera, l10n.chatAttachCamera),
+              ('gallery', SfaIcons.gallery, l10n.chatAttachGallery),
+              ('file', SfaIcons.attach, l10n.chatAttachFile),
             ])
               TestId(
                 'chat.attach.$key',
@@ -222,21 +222,21 @@ class _ChatViewState extends State<_ChatView> {
             if (canWrite && !deleted)
               ListTile(
                 key: const Key('message.menu.reply'),
-                leading: const Icon(Icons.reply),
+                leading: const Icon(SfaIcons.reply),
                 title: Text(l10n.chatReply),
                 onTap: () => Navigator.of(context).pop('reply'),
               ),
             if (!deleted && message.text.isNotEmpty)
               ListTile(
                 key: const Key('message.menu.copy'),
-                leading: const Icon(Icons.copy),
+                leading: const Icon(SfaIcons.copy),
                 title: Text(l10n.chatCopy),
                 onTap: () => Navigator.of(context).pop('copy'),
               ),
             if (mine && !deleted)
               ListTile(
                 key: const Key('message.menu.delete'),
-                leading: const Icon(Icons.delete_outline),
+                leading: const Icon(SfaIcons.delete),
                 title: Text(l10n.chatDelete),
                 onTap: () => Navigator.of(context).pop('delete'),
               ),
@@ -453,7 +453,7 @@ class _ChatViewState extends State<_ChatView> {
               key: const Key('chat.replyPreview'),
               children: [
                 const SizedBox(width: SfaSpacing.s),
-                Icon(Icons.reply, color: c.accent, size: SfaSize.iconSmall),
+                Icon(SfaIcons.reply, color: c.accent, size: SfaSize.iconSmall),
                 const SizedBox(width: SfaSpacing.s),
                 Expanded(
                   child: _Quote(
@@ -465,7 +465,7 @@ class _ChatViewState extends State<_ChatView> {
                 IconButton(
                   key: const Key('chat.cancelReply'),
                   tooltip: l10n.chatCancelReply,
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(SfaIcons.close),
                   onPressed: () => setState(() => _replyTo = null),
                 ),
               ],
@@ -487,7 +487,7 @@ class _ChatViewState extends State<_ChatView> {
                     child: IconButton(
                       key: const Key('chat.attach'),
                       tooltip: l10n.chatAttach,
-                      icon: const Icon(Icons.attach_file),
+                      icon: const Icon(SfaIcons.attach),
                       onPressed: _attach,
                     ),
                   ),
@@ -518,7 +518,7 @@ class _ChatViewState extends State<_ChatView> {
                   child: IconButton.filled(
                     key: const Key('chat.send'),
                     tooltip: l10n.chatSend,
-                    icon: const Icon(Icons.send),
+                    icon: const Icon(SfaIcons.send),
                     onPressed: _preparing > 0 ? null : _send,
                   ),
                 ),
@@ -835,7 +835,7 @@ class _SwipeToReplyState extends State<SwipeToReply> {
           if (_dx > 0)
             Opacity(
               opacity: progress,
-              child: Icon(Icons.reply, color: c.accent),
+              child: Icon(SfaIcons.reply, color: c.accent),
             ),
           Transform.translate(offset: Offset(_dx, 0), child: widget.child),
         ],
@@ -978,11 +978,7 @@ class _MessageBubble extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.error_outline,
-                    color: c.error,
-                    size: SfaSize.iconSmall,
-                  ),
+                  Icon(SfaIcons.error, color: c.error, size: SfaSize.iconSmall),
                   const SizedBox(width: SfaSpacing.xs),
                   Text(
                     l10n.chatNotSent,
@@ -1026,10 +1022,10 @@ class _Meta extends StatelessWidget {
     final style = Theme.of(context).textTheme.bodySmall?.copyWith(color: color);
     final (IconData? icon, String? label) = switch (status) {
       // «Sending» is written next to it.
-      OwnStatus.sending => (Icons.schedule, null),
+      OwnStatus.sending => (SfaIcons.pending, null),
       OwnStatus.notSent => (null, null),
-      OwnStatus.delivered => (Icons.done, l10n.chatDelivered),
-      OwnStatus.read => (Icons.done_all, l10n.chatRead),
+      OwnStatus.delivered => (SfaIcons.delivered, l10n.chatDelivered),
+      OwnStatus.read => (SfaIcons.read, l10n.chatRead),
       null => (null, null),
     };
     return Row(

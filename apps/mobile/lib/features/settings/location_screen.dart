@@ -34,7 +34,7 @@ class LocationNoticeScreen extends StatelessWidget {
                   radius: SfaSpacing.xxl,
                   backgroundColor: scheme.primaryContainer,
                   child: Icon(
-                    Icons.location_on_outlined,
+                    SfaIcons.location,
                     size: SfaSpacing.xxl,
                     color: scheme.onPrimaryContainer,
                   ),
@@ -52,15 +52,15 @@ class LocationNoticeScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     ListTile(
-                      leading: const Icon(Icons.storefront_outlined),
+                      leading: const Icon(SfaIcons.outlets),
                       title: Text(l10n.locationMomentVisit),
                     ),
                     ListTile(
-                      leading: const Icon(Icons.photo_camera_outlined),
+                      leading: const Icon(SfaIcons.camera),
                       title: Text(l10n.locationMomentPhoto),
                     ),
                     ListTile(
-                      leading: const Icon(Icons.map_outlined),
+                      leading: const Icon(SfaIcons.map),
                       title: Text(l10n.locationMomentMap),
                     ),
                   ],
@@ -151,7 +151,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen>
           children: [
             ListTile(
               leading: Icon(
-                Icons.location_on_outlined,
+                SfaIcons.location,
                 color: theme.colorScheme.primary,
               ),
               title: Text(l10n.locationLogOn),
@@ -237,10 +237,10 @@ class _LocationSettingsRowState extends State<LocationSettingsRow> {
           ? const SizedBox.shrink()
           : ListTile(
               key: const Key('settings.location'),
-              leading: const Icon(Icons.location_on_outlined),
+              leading: const Icon(SfaIcons.location),
               title: Text(l10n.locationTitle),
               subtitle: Text(l10n.locationRowHint),
-              trailing: const Icon(Icons.chevron_right),
+              trailing: const Icon(SfaIcons.next),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => LocationSettingsScreen(

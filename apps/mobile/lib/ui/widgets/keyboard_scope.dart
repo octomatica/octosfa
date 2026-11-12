@@ -333,13 +333,13 @@ class _Bar extends StatelessWidget {
                 IconButton(
                   key: const Key('keyboard.previous'),
                   tooltip: l10n.fieldPrevious,
-                  icon: const Icon(Icons.keyboard_arrow_up),
+                  icon: const Icon(SfaIcons.previousField),
                   onPressed: onPrevious,
                 ),
                 IconButton(
                   key: const Key('keyboard.next'),
                   tooltip: l10n.fieldNext,
-                  icon: const Icon(Icons.keyboard_arrow_down),
+                  icon: const Icon(SfaIcons.nextField),
                   onPressed: onNext,
                 ),
                 const Spacer(),

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sfa/ui/icons/sfa_icons.dart';
 import 'package:sfa/app/app.dart';
 import 'package:sfa/l10n/language.dart';
 import 'package:sfa/reminders/end_of_day_reminder.dart';
@@ -200,7 +201,7 @@ void main() {
         expect(
           find.descendant(
             of: find.byKey(const Key('language.russian')),
-            matching: find.byIcon(Icons.check),
+            matching: find.byIcon(SfaIcons.check),
           ),
           findsOneWidget,
         );

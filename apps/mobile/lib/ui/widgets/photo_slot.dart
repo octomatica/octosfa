@@ -20,14 +20,10 @@ class PhotoSlot extends StatelessWidget {
     final file = File(photo.filePath);
     final l10n = context.l10n;
     final (icon, label, color) = switch (photo.status) {
-      PhotoStatus.pending => (Icons.schedule, l10n.visitWaiting, c.pending),
-      PhotoStatus.uploaded => (
-        Icons.check_circle,
-        l10n.photoUploaded,
-        c.success,
-      ),
+      PhotoStatus.pending => (SfaIcons.pending, l10n.visitWaiting, c.pending),
+      PhotoStatus.uploaded => (SfaIcons.done, l10n.photoUploaded, c.success),
       PhotoStatus.rejected => (
-        Icons.error_outline,
+        SfaIcons.error,
         l10n.visitNotAccepted,
         c.warning,
       ),
@@ -103,7 +99,7 @@ class EmptyPhotoSlot extends StatelessWidget {
             borderRadius: BorderRadius.circular(SfaRadius.control),
           ),
           child: Icon(
-            Icons.photo_camera_outlined,
+            SfaIcons.camera,
             color: c.accent,
             size: SfaSize.iconLarge,
           ),

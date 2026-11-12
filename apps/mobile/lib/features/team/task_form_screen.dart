@@ -198,6 +198,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                       key: const Key('task_form.assignee'),
                       initialValue: state.assigneeId,
                       isExpanded: true,
+                      icon: const Icon(SfaIcons.expand),
                       hint: Text(l10n.taskFormChooseWho),
                       items: [
                         for (final (id, name) in widget.people)
@@ -229,7 +230,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                           ? null
                           : Text(outlet.data!.address!),
                       trailing: edited == null
-                          ? const Icon(Icons.chevron_right)
+                          ? const Icon(SfaIcons.next)
                           : null,
                       onTap: edited == null
                           ? () => _chooseOutlet(state.assigneeId)
@@ -339,7 +340,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
         TextButton.icon(
           key: const Key('task_form.example.remove'),
           onPressed: () => bloc.add(const TaskExampleRemoved()),
-          icon: const Icon(Icons.delete_outline),
+          icon: const Icon(SfaIcons.delete),
           label: Text(context.l10n.remove),
         ),
       ],
@@ -404,7 +405,7 @@ class _OutletPickerState extends State<_OutletPicker> {
                 key: const Key('task_form.outlet.search'),
                 onTapOutside: dismissKeyboardOnTapOutside,
                 decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search),
+                  prefixIcon: const Icon(SfaIcons.search),
                   hintText: context.l10n.outletsSearch,
                 ),
                 onChanged: (v) => setState(() => _query = v),

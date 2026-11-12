@@ -26,11 +26,7 @@ class TaskBadge extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.assignment_outlined,
-              color: c.accent,
-              size: SfaSize.iconSmall,
-            ),
+            Icon(SfaIcons.tasks, color: c.accent, size: SfaSize.iconSmall),
             const SizedBox(width: SfaSpacing.xs),
             Text(
               context.l10n.countTasks(count),

@@ -404,7 +404,7 @@ class _PickField extends StatelessWidget {
             : value ?? l10n.orderNotChosen,
       ),
       trailing: Icon(
-        locked ? Icons.lock_outline : Icons.chevron_right,
+        locked ? SfaIcons.locked : SfaIcons.next,
         size: SfaSize.icon,
       ),
       enabled: onTap != null || locked,
@@ -436,7 +436,7 @@ Future<String?> _pick(
             key: Key('order.pick.${o.key}'),
             title: Text(o.label),
             trailing: o.key == selected
-                ? const Icon(Icons.check, size: SfaSize.icon)
+                ? const Icon(SfaIcons.check, size: SfaSize.icon)
                 : null,
             onTap: () => Navigator.of(context).pop(o.key),
           ),
@@ -490,7 +490,7 @@ class _DeliveryDate extends StatelessWidget {
         ],
       ),
       trailing: Icon(
-        error ? SfaStatus.error.icon : Icons.calendar_today_outlined,
+        error ? SfaStatus.error.icon : SfaIcons.date,
         color: error ? colors.error : null,
         size: SfaSize.icon,
       ),

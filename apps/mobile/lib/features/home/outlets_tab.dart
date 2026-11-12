@@ -97,7 +97,7 @@ class _OutletsTabState extends State<OutletsTab> {
             key: const Key('outlets.search'),
             onTapOutside: dismissKeyboardOnTapOutside,
             decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
+              prefixIcon: const Icon(SfaIcons.search),
               hintText: context.l10n.outletsSearch,
             ),
             textInputAction: TextInputAction.search,
@@ -144,7 +144,7 @@ class _OutletsTabState extends State<OutletsTab> {
                       openTaskCount(tasks?[o.id], now),
                       Key('outlet.${o.id}.tasks'),
                     ),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const Icon(SfaIcons.next),
                     onTap: () => openOutlet(
                       context,
                       session: widget.session,
@@ -512,7 +512,7 @@ class _OutletSheetState extends State<OutletSheet> {
               OutlinedButton.icon(
                 key: const Key('outlet.new_task'),
                 onPressed: newTask,
-                icon: const Icon(Icons.add_task),
+                icon: const Icon(SfaIcons.newTask),
                 label: Text(l10n.outletNewTask),
               ),
             ],
@@ -523,7 +523,7 @@ class _OutletSheetState extends State<OutletSheet> {
               OutlinedButton.icon(
                 key: const Key('outlet.navigate'),
                 onPressed: _navigate,
-                icon: const Icon(Icons.directions_outlined),
+                icon: const Icon(SfaIcons.navigate),
                 label: Text(l10n.outletNavigate),
               ),
             ],

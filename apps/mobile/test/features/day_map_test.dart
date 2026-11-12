@@ -212,8 +212,8 @@ void main() {
     expect(number(tester, outletA), '2');
     expect(number(tester, outletC), '3');
     expect(statusIcon(tester, outletB), SfaStatus.success.icon);
-    expect(statusIcon(tester, outletA), Icons.timelapse);
-    expect(statusIcon(tester, outletC), Icons.radio_button_unchecked);
+    expect(statusIcon(tester, outletA), SfaIcons.inProgress);
+    expect(statusIcon(tester, outletC), SfaIcons.notStarted);
     expect(
       find.bySemanticsLabel('2. Corner Shop, In progress'),
       findsOneWidget,
@@ -283,7 +283,7 @@ void main() {
     await visit('v-cancelled', outletC, cancelled: true);
     await show(tester);
     await openMap(tester);
-    expect(statusIcon(tester, outletC), Icons.cancel_outlined);
+    expect(statusIcon(tester, outletC), SfaIcons.cancelled);
     final badge = tester.widget<Icon>(
       find.byKey(Key('day.map.status.plan-$outletC')),
     );

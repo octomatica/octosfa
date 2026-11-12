@@ -120,7 +120,7 @@ class _OrderPdfScreenState extends State<OrderPdfScreen> {
               key: _shareButton,
               tooltip: l10n.orderPdfShare,
               onPressed: share,
-              icon: Icon(Icons.adaptive.share),
+              icon: Icon(SfaIcons.share(Theme.of(context).platform)),
             ),
           ],
         ),
@@ -142,7 +142,7 @@ class _OrderPdfScreenState extends State<OrderPdfScreen> {
                   child: FilledButton.icon(
                     key: const Key('order.pdf_share'),
                     onPressed: share,
-                    icon: Icon(Icons.adaptive.share),
+                    icon: Icon(SfaIcons.share(Theme.of(context).platform)),
                     label: Text(l10n.orderPdfShareAll),
                   ),
                 ),

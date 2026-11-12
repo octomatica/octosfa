@@ -17,6 +17,10 @@ The section of a version is the release note testers get with the build. CI warn
 - Orders: «PDF» on a draft and «Order PDF» on a sent order build the order document on the phone, without network, in the app language: details, lines with the list price (draft) or the discounted price (sent order), VAT, amounts, weight and totals. View it in the app and «Share» it to print, save, email or send in a messenger.
 - Orders: the order PDF shows «Promotion» only when promotions are on in your project.
 
+### Changed
+
+- New icons across the app, the same as in the web admin: thinner line icons for tabs, statuses, buttons and fields. The selected tab is shown by its highlight.
+
 ## [1.5.0] - 2026-10-26
 
 ### Added

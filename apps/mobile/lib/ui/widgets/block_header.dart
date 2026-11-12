@@ -63,7 +63,7 @@ class BlockHeader extends StatelessWidget {
                 color: c.success,
                 semanticLabel: l10n.planDone,
               )
-            : const Icon(Icons.chevron_right),
+            : const Icon(SfaIcons.next),
       ),
     );
   }

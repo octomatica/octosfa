@@ -24,8 +24,8 @@ class ChatAvatar extends StatelessWidget {
     final c = SfaColors.of(context);
     final announcements = kind == ChatKind.announcements;
     final icon = switch (kind) {
-      ChatKind.announcements => Icons.campaign_outlined,
-      ChatKind.team || ChatKind.group => Icons.groups_outlined,
+      ChatKind.announcements => SfaIcons.announcements,
+      ChatKind.team || ChatKind.group => SfaIcons.team,
       _ => null,
     };
     return ExcludeSemantics(
@@ -77,7 +77,7 @@ class ChatOfflineBanner extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.wifi_off, color: c.warning, size: SfaSize.icon),
+            Icon(SfaIcons.offline, color: c.warning, size: SfaSize.icon),
             const SizedBox(width: SfaSpacing.s),
             Expanded(
               child: Column(

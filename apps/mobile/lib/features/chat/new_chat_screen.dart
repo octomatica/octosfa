@@ -60,7 +60,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
                 onTapOutside: dismissKeyboardOnTapOutside,
                 decoration: InputDecoration(
                   hintText: l10n.chatsSearch,
-                  prefixIcon: const Icon(Icons.search),
+                  prefixIcon: const Icon(SfaIcons.search),
                 ),
                 onChanged: (v) => setState(() => _query = v.trim()),
               ),

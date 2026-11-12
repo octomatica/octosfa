@@ -10,6 +10,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:sfa/ui/icons/sfa_icons.dart';
 import 'package:sfa/app/app.dart';
 import 'package:sfa/app/dependencies.dart';
 import 'package:sfa/config/app_config.dart';
@@ -116,7 +117,7 @@ void main() {
       await launch(tester, offlineConfig);
       expect(find.text(projectName), findsOneWidget);
       expect(loginButton, findsNothing);
-      expect(find.byIcon(Icons.error_outline), findsNothing);
+      expect(find.byIcon(SfaIcons.error), findsNothing);
 
       // Back online the session still works: the refresh token survived the offline launch.
       await launch(tester);
