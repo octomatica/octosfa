@@ -202,11 +202,13 @@ OrderDocument draftDocument(
         l10n.orderPriceList,
         snapshot.priceList(draft.priceListId)?.name ?? _empty,
       ),
-      (
-        l10n.orderPromo,
-        promo?.name ??
-            f.yesNo(draft.promoId != null || draft.promoParticipation),
-      ),
+      // Only while the project has promotions on (ADR-0141 p. 9 c), as «Details» show it.
+      if (settings.promoEnabled)
+        (
+          l10n.orderPromo,
+          promo?.name ??
+              f.yesNo(draft.promoId != null || draft.promoParticipation),
+        ),
       if (settings.discountEdit && _positive(draft.discount))
         (l10n.orderPdfOrderDiscount, f.percent(draft.discount!)),
     ],
@@ -302,11 +304,12 @@ OrderDocument sentDocument(
           (l10n.orderDeliveryMethod, method),
       (l10n.orderWarehouse, names[id(order.warehouseId)] ?? _empty),
       (l10n.orderPriceList, names[id(order.priceListId)] ?? _empty),
-      (
-        l10n.orderPromo,
-        promo?.name ??
-            f.yesNo(order.promoId != null || order.promoParticipation),
-      ),
+      if (settings.promoEnabled)
+        (
+          l10n.orderPromo,
+          promo?.name ??
+              f.yesNo(order.promoId != null || order.promoParticipation),
+        ),
       if (discounts && _positive(order.discountPercent))
         (l10n.orderPdfOrderDiscount, f.percent(order.discountPercent!)),
     ],
