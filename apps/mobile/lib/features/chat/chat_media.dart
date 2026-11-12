@@ -63,9 +63,8 @@ String fileSize(AppLocalizations l10n, int bytes) {
   return l10n.chatSizeKb((bytes / 1024).ceil().toString());
 }
 
-IconData fileIcon(String contentType) => contentType == 'application/pdf'
-    ? Icons.picture_as_pdf_outlined
-    : Icons.table_chart_outlined;
+IconData fileIcon(String contentType) =>
+    contentType == 'application/pdf' ? SfaIcons.document : SfaIcons.spreadsheet;
 
 /// The photos and files of a sent message: photos as a grid of previews (a tap opens them full
 /// screen), files as rows with the name and the size (a tap opens the file), and in place of one
@@ -236,7 +235,7 @@ class _PreviewState extends State<_Preview> {
           },
           child: Tooltip(
             message: context.l10n.chatPhotoFailed,
-            child: Icon(Icons.broken_image_outlined, color: c.textSecondary),
+            child: Icon(SfaIcons.photoFailed, color: c.textSecondary),
           ),
         ),
       ),
@@ -314,7 +313,7 @@ class _Expired extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.auto_delete_outlined, size: SfaSize.iconSmall, color: color),
+        Icon(SfaIcons.expired, size: SfaSize.iconSmall, color: color),
         const SizedBox(width: SfaSpacing.xs),
         Flexible(
           child: Text(
@@ -456,7 +455,7 @@ class ComposerAttachments extends StatelessWidget {
                         child: Padding(
                           padding: const EdgeInsets.all(2),
                           child: Icon(
-                            Icons.close,
+                            SfaIcons.close,
                             size: SfaSize.iconSmall,
                             color: c.onInverse,
                             semanticLabel: l10n.chatRemoveAttachment,
@@ -659,9 +658,9 @@ class EntityCard extends StatelessWidget {
       children: [
         Icon(
           switch (entity.kind) {
-            ChatEntityKind.outlet => Icons.store_outlined,
-            ChatEntityKind.visit => Icons.fact_check_outlined,
-            _ => Icons.task_alt,
+            ChatEntityKind.outlet => SfaIcons.outlets,
+            ChatEntityKind.visit => SfaIcons.visit,
+            _ => SfaIcons.tasks,
           },
           size: SfaSize.iconSmall,
           color: color,
@@ -673,7 +672,7 @@ class EntityCard extends StatelessWidget {
         ),
         if (cards != null) ...[
           const SizedBox(width: SfaSpacing.xs),
-          Icon(Icons.chevron_right, size: SfaSize.iconSmall, color: color),
+          Icon(SfaIcons.next, size: SfaSize.iconSmall, color: color),
         ],
       ],
     );

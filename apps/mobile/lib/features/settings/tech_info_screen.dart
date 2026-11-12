@@ -93,7 +93,7 @@ class _TechInfoScreenState extends State<TechInfoScreen> {
             Expanded(
               child: FilledButton.icon(
                 key: _shareButton,
-                icon: const Icon(Icons.share),
+                icon: Icon(SfaIcons.share(Theme.of(context).platform)),
                 label: Text(l10n.techInfoShare),
                 onPressed: () => unawaited(_share(report)),
               ),
@@ -102,7 +102,7 @@ class _TechInfoScreenState extends State<TechInfoScreen> {
             Expanded(
               child: OutlinedButton.icon(
                 key: const Key('techInfo.copy'),
-                icon: const Icon(Icons.copy),
+                icon: const Icon(SfaIcons.copy),
                 label: Text(l10n.techInfoCopy),
                 onPressed: () => unawaited(_copy(report)),
               ),

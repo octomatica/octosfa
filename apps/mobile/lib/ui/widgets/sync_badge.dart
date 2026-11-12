@@ -95,9 +95,9 @@ class SyncBadge extends StatelessWidget {
     final c = SfaColors.of(context);
     final state = syncBadgeState(status);
     final (icon, color) = switch (state) {
-      SyncBadgeState.synced => (Icons.cloud_done_outlined, c.success),
-      SyncBadgeState.waiting => (Icons.cloud_queue, c.pending),
-      SyncBadgeState.uploading => (Icons.cloud_upload_outlined, c.pending),
+      SyncBadgeState.synced => (SfaIcons.synced, c.success),
+      SyncBadgeState.waiting => (SfaIcons.waitingToSend, c.pending),
+      SyncBadgeState.uploading => (SfaIcons.uploading, c.pending),
       SyncBadgeState.attention => (SfaStatus.warning.icon, c.warning),
     };
     final text = syncBadgeText(
@@ -132,7 +132,7 @@ class SyncBadge extends StatelessWidget {
                     child: CircularProgressIndicator.adaptive(),
                   )
                 else
-                  Icon(Icons.chevron_right, color: c.textSecondary),
+                  Icon(SfaIcons.next, color: c.textSecondary),
               ],
             ),
           ),

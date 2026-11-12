@@ -43,7 +43,7 @@ class UpdateAvailableBanner extends StatelessWidget {
             child: Row(
               children: [
                 Icon(
-                  Icons.system_update,
+                  SfaIcons.appUpdate,
                   color: scheme.onSecondaryContainer,
                   size: SfaSize.icon,
                 ),
@@ -80,7 +80,7 @@ class UpdateAvailableBanner extends StatelessWidget {
                       tooltip: context.l10n.dismiss,
                       color: scheme.onSecondaryContainer,
                       onPressed: dismiss,
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(SfaIcons.close),
                     ),
                   ),
               ],

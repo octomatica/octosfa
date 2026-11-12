@@ -100,7 +100,7 @@ class ChoiceChips extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const Icon(Icons.expand_more),
+              const Icon(SfaIcons.expand),
             ],
           ),
         ),
@@ -174,7 +174,7 @@ class _ChoiceSheetState extends State<_ChoiceSheet> {
                   key: const Key('choice.search'),
                   onTapOutside: dismissKeyboardOnTapOutside,
                   decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search),
+                    prefixIcon: const Icon(SfaIcons.search),
                     hintText: context.l10n.search,
                     border: const OutlineInputBorder(),
                   ),
@@ -195,7 +195,7 @@ class _ChoiceSheetState extends State<_ChoiceSheet> {
                         title: Text(o.label),
                         selected: _selected.contains(o.key),
                         trailing: _selected.contains(o.key)
-                            ? const Icon(Icons.check)
+                            ? const Icon(SfaIcons.check)
                             : null,
                         onTap: () {
                           final next = widget.toggle(_selected, o.key);

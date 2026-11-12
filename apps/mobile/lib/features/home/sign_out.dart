@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/language.dart';
 import '../../sync/sync_status.dart';
+import '../../ui/icons/sfa_icons.dart';
 
 /// How «Language» names each choice: «System» in the current language, the languages in themselves.
 String languageName(AppLanguage language, AppLocalizations l10n) =>
@@ -29,7 +30,9 @@ Future<void> chooseLanguage(
           ListTile(
             key: Key('language.${option.name}'),
             title: Text(languageName(option, l10n)),
-            trailing: option == language.value ? const Icon(Icons.check) : null,
+            trailing: option == language.value
+                ? const Icon(SfaIcons.check)
+                : null,
             onTap: () => Navigator.of(context).pop(option),
           ),
       ],

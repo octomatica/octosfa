@@ -506,7 +506,7 @@ class _Filters extends StatelessWidget implements PreferredSizeWidget {
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
                 isDense: true,
-                prefixIcon: const Icon(Icons.search),
+                prefixIcon: const Icon(SfaIcons.search),
                 hintText: context.l10n.skuSearch,
                 border: const OutlineInputBorder(),
                 suffixIcon: filters.query.isEmpty
@@ -514,7 +514,7 @@ class _Filters extends StatelessWidget implements PreferredSizeWidget {
                     : IconButton(
                         key: const Key('rows.search.clear'),
                         tooltip: context.l10n.clear,
-                        icon: const Icon(Icons.close),
+                        icon: const Icon(SfaIcons.close),
                         onPressed: () {
                           search.clear();
                           onChanged(filters.copyWith(query: ''));
@@ -614,7 +614,7 @@ class _ValueChip extends StatelessWidget {
                     key: Key('rows.value.${v ?? '*'}'),
                     minTileHeight: SfaSize.listRow,
                     title: Text(v ?? context.l10n.skuAny),
-                    trailing: v == value ? const Icon(Icons.check) : null,
+                    trailing: v == value ? const Icon(SfaIcons.check) : null,
                     onTap: () => Navigator.of(sheet).pop((v,)),
                   ),
               ],
@@ -792,7 +792,7 @@ class _RowView extends StatelessWidget {
     ].join(' · ');
     final (icon, color, label) = switch (data.status) {
       RowStatus.empty => (
-        Icons.radio_button_unchecked,
+        SfaIcons.notStarted,
         c.textSecondary,
         context.l10n.skuRowNotFilled,
       ),

@@ -74,7 +74,7 @@ class _MemberScreenState extends State<MemberScreen> {
           assigneeId: m.id,
           onSaved: widget.onTaskSaved,
         ),
-        icon: const Icon(Icons.add_task),
+        icon: const Icon(SfaIcons.newTask),
         label: Text(l10n.outletNewTask),
       ),
       body: StreamBuilder<List<PlanStop>>(
@@ -125,7 +125,7 @@ class _MemberScreenState extends State<MemberScreen> {
                       trailing: IconButton(
                         key: Key('member.plan.${s.plan.id}.task'),
                         tooltip: l10n.memberNewTaskHere,
-                        icon: const Icon(Icons.add_task),
+                        icon: const Icon(SfaIcons.newTask),
                         onPressed: () => openTaskForm(
                           context,
                           session: widget.session,

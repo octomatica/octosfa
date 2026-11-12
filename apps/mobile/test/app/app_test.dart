@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sfa/ui/icons/sfa_icons.dart';
 import 'package:sfa/app/app.dart';
 import 'package:sfa/features/login/login_bloc.dart';
 import 'package:sfa/features/login/login_screen.dart';
@@ -93,7 +94,7 @@ void main() {
       await restart(tester, api: offline);
 
       expect(find.text('Demo Merch'), findsOneWidget);
-      expect(find.byIcon(Icons.error_outline), findsNothing);
+      expect(find.byIcon(SfaIcons.error), findsNothing);
       expect(offline.count(refreshPath), 1);
     },
   );
@@ -164,7 +165,7 @@ void main() {
     await signIn(tester, password: 'wrong');
 
     expect(find.text('Wrong email or password.'), findsOneWidget);
-    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    expect(find.byIcon(SfaIcons.error), findsOneWidget);
     expect(find.byKey(const Key('login.submit')), findsOneWidget);
     expect(find.text('Demo Merch'), findsNothing);
   });
@@ -312,8 +313,8 @@ void main() {
       await signIn(tester);
 
       expect(find.text(loginErrorText(LoginError.offline, en)), findsOneWidget);
-      expect(find.byIcon(Icons.warning_amber_outlined), findsOneWidget);
-      expect(find.byIcon(Icons.error_outline), findsNothing);
+      expect(find.byIcon(SfaIcons.warning), findsOneWidget);
+      expect(find.byIcon(SfaIcons.error), findsNothing);
     },
   );
 

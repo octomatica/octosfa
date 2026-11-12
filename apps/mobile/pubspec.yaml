@@ -133,6 +133,14 @@ flutter:
     - assets/fonts/NotoSans-Regular.ttf
     - assets/fonts/NotoSans-Bold.ttf
     - assets/fonts/OFL.txt
+    - assets/fonts/Lucide-LICENSE.txt
+
+  # Icons of the app (ADR-0143): the Lucide font of the admin's version (tool/lucide.sh); a release
+  # build keeps only the glyphs the app uses (icon tree shaking). ISC, its text ships next to it.
+  fonts:
+    - family: Lucide
+      fonts:
+        - asset: assets/fonts/Lucide.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -76,7 +76,7 @@ class _TeamTabState extends State<TeamTab> {
           work: widget.work,
           onSaved: widget.onTaskSaved,
         ),
-        icon: const Icon(Icons.add_task),
+        icon: const Icon(SfaIcons.newTask),
         label: Text(context.l10n.outletNewTask),
       ),
       body: BlocBuilder<TeamBloc, TeamState>(
@@ -98,12 +98,12 @@ class _TeamTabState extends State<TeamTab> {
                   ButtonSegment(
                     value: _Section.people,
                     label: Text(context.l10n.teamPeople),
-                    icon: const Icon(Icons.groups_outlined),
+                    icon: const Icon(SfaIcons.team),
                   ),
                   ButtonSegment(
                     value: _Section.tasks,
                     label: Text(context.l10n.teamTasks(_open(state.tasks))),
-                    icon: const Icon(Icons.assignment_outlined),
+                    icon: const Icon(SfaIcons.tasks),
                   ),
                 ],
                 selected: {_section},
@@ -222,7 +222,7 @@ class MemberCard extends StatelessWidget {
                   if (m.role == TeamRole.supervisor)
                     Text(l10n.teamSupervisor, style: text.bodyMedium),
                   if (onTap != null)
-                    Icon(Icons.chevron_right, color: c.textSecondary),
+                    Icon(SfaIcons.next, color: c.textSecondary),
                 ],
               ),
               Text(
@@ -308,19 +308,23 @@ class _Line extends StatelessWidget {
   SfaColors c,
   AppLocalizations l10n,
 ) => switch (state) {
-  SetTaskState.notSent => (l10n.taskStateWaiting, Icons.cloud_queue, c.pending),
-  SetTaskState.open => (
-    l10n.taskStateOpen,
-    Icons.assignment_outlined,
-    c.accent,
+  SetTaskState.notSent => (
+    l10n.taskStateWaiting,
+    SfaIcons.waitingToSend,
+    c.pending,
   ),
+  SetTaskState.open => (l10n.taskStateOpen, SfaIcons.notStarted, c.accent),
   SetTaskState.done => (l10n.taskDone, SfaStatus.success.icon, c.success),
   SetTaskState.expired => (
     l10n.taskStateExpired,
     SfaStatus.warning.icon,
     c.warning,
   ),
-  SetTaskState.cancelled => (l10n.taskCancelled, Icons.block, c.textSecondary),
+  SetTaskState.cancelled => (
+    l10n.taskCancelled,
+    SfaIcons.cancelled,
+    c.textSecondary,
+  ),
   SetTaskState.rejected => (
     l10n.taskStateRejected,
     SfaStatus.error.icon,
@@ -381,7 +385,7 @@ class SetTaskTile extends StatelessWidget {
             ),
           ],
         ),
-        trailing: onTap == null ? null : const Icon(Icons.chevron_right),
+        trailing: onTap == null ? null : const Icon(SfaIcons.next),
       ),
     );
   }

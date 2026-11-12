@@ -58,7 +58,7 @@ class SettingsScreen extends StatelessWidget {
             if (language != null)
               ListTile(
                 key: const Key('account.language'),
-                leading: const Icon(Icons.language),
+                leading: const Icon(SfaIcons.language),
                 title: Text(l10n.accountLanguage),
                 subtitle: Text(languageName(language.value, l10n)),
                 onTap: () => unawaited(chooseLanguage(context, language)),
@@ -77,7 +77,7 @@ class SettingsScreen extends StatelessWidget {
                 future: about.device.read(),
                 builder: (context, snapshot) => ListTile(
                   key: const Key('settings.version'),
-                  leading: const Icon(Icons.info_outline),
+                  leading: const Icon(SfaIcons.info),
                   title: Text(l10n.settingsVersion),
                   subtitle: Text(switch (snapshot.data?.appVersion) {
                     final v? => versionLabel(v, l10n),
@@ -87,10 +87,10 @@ class SettingsScreen extends StatelessWidget {
               ),
               ListTile(
                 key: const Key('settings.techInfo'),
-                leading: const Icon(Icons.phone_android),
+                leading: const Icon(SfaIcons.phone),
                 title: Text(l10n.settingsTechInfo),
                 subtitle: Text(l10n.settingsTechInfoHint),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const Icon(SfaIcons.next),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => TechInfoScreen(
@@ -106,7 +106,7 @@ class SettingsScreen extends StatelessWidget {
             const Divider(),
             ListTile(
               key: const Key('account.signOut'),
-              leading: Icon(Icons.logout, color: scheme.error),
+              leading: Icon(SfaIcons.signOut, color: scheme.error),
               title: Text(l10n.signOut, style: TextStyle(color: scheme.error)),
               onTap: onSignOut,
             ),

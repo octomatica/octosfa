@@ -153,7 +153,7 @@ class _MyDayTabState extends State<MyDayTab> {
               segments: [
                 ButtonSegment(
                   value: DayView.list,
-                  icon: const Icon(Icons.list),
+                  icon: const Icon(SfaIcons.list),
                   label: Text(
                     context.l10n.dayList,
                     key: const Key('day.view.list'),
@@ -161,7 +161,7 @@ class _MyDayTabState extends State<MyDayTab> {
                 ),
                 ButtonSegment(
                   value: DayView.map,
-                  icon: const Icon(Icons.map_outlined),
+                  icon: const Icon(SfaIcons.map),
                   label: Text(
                     context.l10n.dayMap,
                     key: const Key('day.view.map'),
@@ -344,10 +344,10 @@ class _Planned extends StatelessWidget {
     final outlet = planned.outlet;
     final label = planStatusText(planned.status, l10n);
     final (icon, color) = switch (planned.status) {
-      PlanStatus.notStarted => (Icons.radio_button_unchecked, c.textSecondary),
-      PlanStatus.inProgress => (Icons.timelapse, c.accent),
+      PlanStatus.notStarted => (SfaIcons.notStarted, c.textSecondary),
+      PlanStatus.inProgress => (SfaIcons.inProgress, c.accent),
       PlanStatus.completed => (SfaStatus.success.icon, c.success),
-      PlanStatus.cancelled => (Icons.cancel_outlined, c.textSecondary),
+      PlanStatus.cancelled => (SfaIcons.cancelled, c.textSecondary),
     };
     final visit = planned.visit;
     final finished = visit?.finishedAt;
@@ -482,7 +482,7 @@ class _Finished extends StatelessWidget {
     final cancelled = visit.visit.cancelledAt != null;
     final (icon, label, color) = switch (visit.visit.status) {
       _ when cancelled => (
-        Icons.cancel_outlined,
+        SfaIcons.cancelled,
         l10n.planCancelled,
         c.textSecondary,
       ),
@@ -496,7 +496,7 @@ class _Finished extends StatelessWidget {
         l10n.visitNotAccepted,
         c.warning,
       ),
-      _ => (Icons.schedule, l10n.visitWaiting, c.pending),
+      _ => (SfaIcons.waiting, l10n.visitWaiting, c.pending),
     };
     final finished = visit.visit.finishedAt;
     return Card(

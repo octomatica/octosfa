@@ -207,7 +207,7 @@ class _DayMapState extends State<DayMap> {
               key: const Key('day.map.locate'),
               tooltip: context.l10n.mapMyLocation,
               onPressed: _locating ? null : () => _locate(center: true),
-              icon: const Icon(Icons.my_location),
+              icon: const Icon(SfaIcons.myLocation),
             ),
           ),
         ),
@@ -222,13 +222,10 @@ const _singleZoom = 16.0;
 
 /// Colour and icon of a planned visit's status on the map (RFC-4 principle 5).
 (Color, IconData) planStatusLook(PlanStatus status) => switch (status) {
-  PlanStatus.notStarted => (
-    SfaMapColors.notStarted,
-    Icons.radio_button_unchecked,
-  ),
-  PlanStatus.inProgress => (SfaMapColors.inProgress, Icons.timelapse),
+  PlanStatus.notStarted => (SfaMapColors.notStarted, SfaIcons.notStarted),
+  PlanStatus.inProgress => (SfaMapColors.inProgress, SfaIcons.inProgress),
   PlanStatus.completed => (SfaMapColors.completed, SfaStatus.success.icon),
-  PlanStatus.cancelled => (SfaMapColors.cancelled, Icons.cancel_outlined),
+  PlanStatus.cancelled => (SfaMapColors.cancelled, SfaIcons.cancelled),
 };
 
 /// A planned outlet on the map: its number in the day's order in a circle of its status colour,

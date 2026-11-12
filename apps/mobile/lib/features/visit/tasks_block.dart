@@ -91,9 +91,7 @@ class TaskCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
-                  task.done
-                      ? SfaStatus.success.icon
-                      : Icons.assignment_outlined,
+                  task.done ? SfaStatus.success.icon : SfaIcons.tasks,
                   color: task.done ? c.success : c.accent,
                 ),
                 const SizedBox(width: SfaSpacing.s),

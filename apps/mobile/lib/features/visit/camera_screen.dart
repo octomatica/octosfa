@@ -163,7 +163,7 @@ class _CameraScreenState extends State<CameraScreen>
                 key: const Key('camera.close'),
                 tooltip: context.l10n.cameraClose,
                 color: SfaCameraColors.foreground,
-                icon: const Icon(Icons.close),
+                icon: const Icon(SfaIcons.close),
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ),
@@ -269,7 +269,7 @@ class _KeptCount extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(
-                Icons.check_circle,
+                SfaIcons.done,
                 size: SfaSize.icon,
                 color: SfaCameraColors.foreground,
               ),

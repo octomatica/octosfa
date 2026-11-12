@@ -70,7 +70,7 @@ class NumberField extends StatelessWidget {
       children: [
         _Step(
           key: const Key('number.minus'),
-          icon: Icons.remove,
+          icon: SfaIcons.remove,
           label: context.l10n.numberLess,
           onPressed: () => onChanged(clamp((v ?? 0) - 1)),
         ),
@@ -79,7 +79,7 @@ class NumberField extends StatelessWidget {
         const SizedBox(width: SfaSpacing.s),
         _Step(
           key: const Key('number.plus'),
-          icon: Icons.add,
+          icon: SfaIcons.add,
           label: context.l10n.numberMore,
           onPressed: () => onChanged(clamp((v ?? 0) + 1)),
         ),

@@ -164,7 +164,7 @@ class _UploadScreenState extends State<UploadScreen> {
             ListTile(
               key: Key('upload.visit.${v.visit.id}'),
               minTileHeight: SfaSize.listRow,
-              leading: const Icon(Icons.schedule),
+              leading: const Icon(SfaIcons.waiting),
               title: Text(v.outlet?.name ?? l10n.outletFallback),
               subtitle: Text(_when(material, v.visit.startedAt)),
             ),
@@ -172,7 +172,7 @@ class _UploadScreenState extends State<UploadScreen> {
             ListTile(
               key: Key('upload.order.${o.draft.outletId}'),
               minTileHeight: SfaSize.listRow,
-              leading: const Icon(Icons.receipt_long_outlined),
+              leading: const Icon(SfaIcons.orders),
               title: Text(
                 l10n.uploadOrder(o.outlet?.name ?? l10n.outletFallback),
               ),
@@ -182,7 +182,7 @@ class _UploadScreenState extends State<UploadScreen> {
             ListTile(
               key: const Key('upload.photos'),
               minTileHeight: SfaSize.listRow,
-              leading: const Icon(Icons.photo_outlined),
+              leading: const Icon(SfaIcons.photo),
               title: Text(l10n.countPhotos(pendingPhotos)),
               subtitle: Text(l10n.uploadPhotosAfterVisits),
             ),

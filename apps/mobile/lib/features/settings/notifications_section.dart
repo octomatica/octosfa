@@ -112,7 +112,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
               ListTile(
                 key: const Key('notifications.osOff'),
                 leading: Icon(
-                  Icons.notifications_off_outlined,
+                  SfaIcons.notificationsOff,
                   color: theme.colorScheme.error,
                 ),
                 title: Text(l10n.notificationsOsOff),
@@ -125,7 +125,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
               ),
             SwitchListTile(
               key: const Key('notifications.tasks'),
-              secondary: const Icon(Icons.assignment_outlined),
+              secondary: const Icon(SfaIcons.tasks),
               title: Text(l10n.notificationsTasks),
               subtitle: Text(l10n.notificationsTasksHint),
               value: p.tasks,
@@ -133,7 +133,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
             ),
             SwitchListTile(
               key: const Key('notifications.chatMessages'),
-              secondary: const Icon(Icons.chat_bubble_outline),
+              secondary: const Icon(SfaIcons.chats),
               title: Text(l10n.notificationsChatMessages),
               subtitle: Text(l10n.notificationsChatMessagesHint),
               value: p.chatMessages,
@@ -141,7 +141,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
             ),
             ListTile(
               key: const Key('notifications.announcements'),
-              leading: const Icon(Icons.campaign_outlined),
+              leading: const Icon(SfaIcons.announcements),
               title: Text(l10n.notificationsAnnouncements),
               subtitle: Text(l10n.notificationsAnnouncementsHint),
             ),

@@ -26,6 +26,7 @@ import 'outlets_tab.dart';
 import '../settings/location_screen.dart';
 import '../settings/settings_screen.dart';
 import 'sign_out.dart';
+import '../../ui/icons/sfa_icons.dart';
 
 /// The main screen of a signed-in worker (RFC-4 «Карта экранов»): «My day» and «Outlets», and
 /// «Team» for a supervisor (RFC-4 «Режим супервайзера»), «Orders» while the user may order (RFC-4
@@ -373,7 +374,7 @@ class _HomeScreenState extends State<HomeScreen> {
             IconButton(
               key: const Key('account.menu'),
               tooltip: l10n.settingsTitle,
-              icon: const Icon(Icons.settings_outlined),
+              icon: const Icon(SfaIcons.settings),
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => SettingsScreen(
@@ -436,8 +437,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 'tab.day',
                 child: NavigationDestination(
                   key: const Key('tab.day'),
-                  icon: const Icon(Icons.today_outlined),
-                  selectedIcon: const Icon(Icons.today),
+                  icon: const Icon(SfaIcons.myDay),
                   label: l10n.tabDay,
                 ),
               ),
@@ -445,23 +445,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 'tab.outlets',
                 child: NavigationDestination(
                   key: const Key('tab.outlets'),
-                  icon: const Icon(Icons.store_outlined),
-                  selectedIcon: const Icon(Icons.store),
+                  icon: const Icon(SfaIcons.outlets),
                   label: l10n.tabOutlets,
                 ),
               ),
               HomeTab.team => NavigationDestination(
                 key: const Key('tab.team'),
-                icon: const Icon(Icons.groups_outlined),
-                selectedIcon: const Icon(Icons.groups),
+                icon: const Icon(SfaIcons.team),
                 label: l10n.tabTeam,
               ),
               HomeTab.orders => TestId(
                 'tab.orders',
                 child: NavigationDestination(
                   key: const Key('tab.orders'),
-                  icon: const Icon(Icons.receipt_long_outlined),
-                  selectedIcon: const Icon(Icons.receipt_long),
+                  icon: const Icon(SfaIcons.orders),
                   label: l10n.tabOrders,
                 ),
               ),
@@ -478,12 +475,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         key: const Key('tab.chats.unread'),
                         isLabelVisible: unread > 0,
                         label: Text('$unread'),
-                        child: const Icon(Icons.chat_bubble_outline),
-                      ),
-                      selectedIcon: Badge(
-                        isLabelVisible: unread > 0,
-                        label: Text('$unread'),
-                        child: const Icon(Icons.chat_bubble),
+                        child: const Icon(SfaIcons.chats),
                       ),
                       label: l10n.tabChats,
                     );

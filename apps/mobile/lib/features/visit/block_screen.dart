@@ -456,8 +456,8 @@ Future<PhotoSource?> choosePhotoSource(BuildContext context) =>
                     minTileHeight: SfaSize.listRow,
                     leading: Icon(
                       source == PhotoSource.camera
-                          ? Icons.photo_camera_outlined
-                          : Icons.photo_library_outlined,
+                          ? SfaIcons.camera
+                          : SfaIcons.gallery,
                     ),
                     title: Text(label),
                     onTap: () => Navigator.of(sheet).pop(source),
@@ -497,7 +497,7 @@ class PhotoViewScreen extends StatelessWidget {
           : BottomActionBar(
               child: OutlinedButton.icon(
                 key: const Key('photo.delete'),
-                icon: const Icon(Icons.delete_outline),
+                icon: const Icon(SfaIcons.delete),
                 label: Text(context.l10n.photoDelete),
                 onPressed: () {
                   delete();

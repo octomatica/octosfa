@@ -171,7 +171,7 @@ class _DateButton extends StatelessWidget {
         alignment: Alignment.centerLeft,
       ),
       onPressed: onPressed,
-      icon: const Icon(Icons.calendar_today, size: SfaSize.iconSmall),
+      icon: const Icon(SfaIcons.date, size: SfaSize.iconSmall),
       label: Text(
         day == null
             ? label
@@ -197,7 +197,7 @@ class _Clear extends StatelessWidget {
     key: const Key('date.clear'),
     tooltip: context.l10n.clear,
     onPressed: onPressed,
-    icon: const Icon(Icons.close),
+    icon: const Icon(SfaIcons.close),
   );
 }
 

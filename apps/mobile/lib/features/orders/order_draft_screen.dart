@@ -188,7 +188,7 @@ class OrderDraftScreen extends StatelessWidget {
                   child: IconButton(
                     key: const Key('order.pdf'),
                     tooltip: l10n.orderPdf,
-                    icon: const Icon(Icons.description_outlined),
+                    icon: const Icon(SfaIcons.document),
                     onPressed: () => state.snapshot.complete
                         ? onPdf!(state.snapshot)
                         : _say(
@@ -203,6 +203,7 @@ class OrderDraftScreen extends StatelessWidget {
               // A queued order is not deleted (RFC-4: it is already sent for the worker).
               if (ready && !state.snapshot.queued)
                 PopupMenuButton<void>(
+                  icon: Icon(SfaIcons.more(Theme.of(context).platform)),
                   key: const Key('order.menu'),
                   tooltip: l10n.orderDraftActions,
                   itemBuilder: (_) => [
@@ -250,7 +251,7 @@ class OrderDraftScreen extends StatelessWidget {
                           : () => context.read<OrderDraftBloc>().add(
                               const UnqueueTapped(),
                             ),
-                      icon: const Icon(Icons.undo),
+                      icon: const Icon(SfaIcons.undo),
                       label: Text(
                         state.snapshot.sending
                             ? l10n.orderSending
@@ -270,7 +271,7 @@ class OrderDraftScreen extends StatelessWidget {
                             onPressed: () => context.read<OrderDraftBloc>().add(
                               const AddProductsTapped(),
                             ),
-                            icon: const Icon(Icons.add),
+                            icon: const Icon(SfaIcons.add),
                             label: Text(l10n.orderAddProducts),
                           ),
                         ),
@@ -488,7 +489,7 @@ class _DetailsCard extends StatelessWidget {
         ),
         trailing: onTap == null
             ? null
-            : const Icon(Icons.chevron_right, size: SfaSize.icon),
+            : const Icon(SfaIcons.next, size: SfaSize.icon),
       ),
     );
   }
@@ -553,7 +554,7 @@ class _LineCard extends StatelessWidget {
           alignment: AlignmentDirectional.centerEnd,
           child: Padding(
             padding: const EdgeInsets.all(SfaSpacing.l),
-            child: Icon(Icons.delete_outline, color: colors.onAccent),
+            child: Icon(SfaIcons.delete, color: colors.onAccent),
           ),
         ),
       ),

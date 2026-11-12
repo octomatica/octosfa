@@ -99,7 +99,7 @@ class _ChatsTabState extends State<ChatsTab> {
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
                     hintText: l10n.chatsSearch,
-                    prefixIcon: const Icon(Icons.search),
+                    prefixIcon: const Icon(SfaIcons.search),
                   ),
                   onChanged: (v) => setState(() => _query = v.trim()),
                 ),
@@ -109,7 +109,7 @@ class _ChatsTabState extends State<ChatsTab> {
                 child: IconButton(
                   key: const Key('chats.new'),
                   tooltip: l10n.chatsNew,
-                  icon: const Icon(Icons.edit_outlined),
+                  icon: const Icon(SfaIcons.newChat),
                   onPressed: _newChat,
                 ),
               ),

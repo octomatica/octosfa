@@ -33,7 +33,7 @@ class UpdateAppScreen extends StatelessWidget {
           padding: const EdgeInsets.all(SfaSpacing.l),
           children: [
             const SizedBox(height: SfaSpacing.xl),
-            const Icon(Icons.system_update, size: SfaSize.iconLarge),
+            const Icon(SfaIcons.appUpdate, size: SfaSize.iconLarge),
             const SizedBox(height: SfaSpacing.l),
             Text(
               context.l10n.updateTitle,

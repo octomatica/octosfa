@@ -184,6 +184,7 @@ class _VisitScreenState extends State<VisitScreen> {
               TestId(
                 'visit.menu',
                 child: PopupMenuButton<void>(
+                  icon: Icon(SfaIcons.more(Theme.of(context).platform)),
                   key: const Key('visit.menu'),
                   itemBuilder: (_) => [
                     PopupMenuItem<void>(
@@ -466,7 +467,7 @@ Future<void> _showGaps(
                   visitDate: state.context.date,
                 ),
               ),
-              trailing: const Icon(Icons.chevron_right),
+              trailing: const Icon(SfaIcons.next),
               onTap: () {
                 Navigator.of(sheet).pop();
                 openBlock(context, work, _blockIndex(state, gap.block));
@@ -483,7 +484,7 @@ Future<void> _showGaps(
               ),
               title: Text(block.title),
               subtitle: Text(sheet.l10n.visitProductGaps(count)),
-              trailing: const Icon(Icons.chevron_right),
+              trailing: const Icon(SfaIcons.next),
               onTap: () {
                 Navigator.of(sheet).pop();
                 openBlock(

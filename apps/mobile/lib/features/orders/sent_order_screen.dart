@@ -120,7 +120,7 @@ class _SentOrderScreenState extends State<SentOrderScreen> {
                   child: FilledButton.tonalIcon(
                     key: const Key('sent.pdf'),
                     onPressed: () => _pdf(context, view),
-                    icon: const Icon(Icons.description_outlined),
+                    icon: const Icon(SfaIcons.document),
                     label: Text(l10n.orderPdfOpen),
                   ),
                 ),

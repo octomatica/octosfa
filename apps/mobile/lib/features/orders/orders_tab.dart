@@ -94,6 +94,7 @@ class _OrdersTabState extends State<OrdersTab> {
                   ),
                 ),
                 PopupMenuButton<void>(
+                  icon: Icon(SfaIcons.more(Theme.of(context).platform)),
                   key: const Key('orders.menu'),
                   tooltip: l10n.ordersMore,
                   itemBuilder: (_) => [
@@ -213,11 +214,7 @@ class _DraftCard extends StatelessWidget {
     final draft = summary.draft;
     final outletId = draft.outletId;
     final (status, icon, word) = switch (draft.status) {
-      OrderDraftStatus.draft => (
-        null,
-        Icons.edit_note_outlined,
-        l10n.orderStatusDraft,
-      ),
+      OrderDraftStatus.draft => (null, SfaIcons.draft, l10n.orderStatusDraft),
       OrderDraftStatus.queued => (
         SfaStatus.pending,
         SfaStatus.pending.icon,
@@ -311,6 +308,7 @@ class _DraftCard extends StatelessWidget {
                 ),
               ),
               PopupMenuButton<void>(
+                icon: Icon(SfaIcons.more(Theme.of(context).platform)),
                 key: Key('orders.draft_menu.$outletId'),
                 tooltip: l10n.orderDraftActions,
                 itemBuilder: (_) => [
@@ -490,7 +488,7 @@ class _SentCard extends StatelessWidget {
                   ),
                 ],
               ),
-              Icon(Icons.chevron_right, color: colors.textSecondary),
+              Icon(SfaIcons.next, color: colors.textSecondary),
             ],
           ),
         ),

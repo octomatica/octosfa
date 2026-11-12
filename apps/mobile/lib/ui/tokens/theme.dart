@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../icons/sfa_icons.dart';
 import 'colors.dart';
 import 'dimensions.dart';
 import 'typography.dart';
@@ -58,6 +59,13 @@ abstract final class SfaTheme {
       extensions: [c],
       materialTapTargetSize: MaterialTapTargetSize.padded,
       dividerTheme: DividerThemeData(color: c.border, space: 1),
+      // «Back» and «Close» of the app bar in Lucide, as the rest of the icons (ADR-0143); the
+      // back gesture and the system buttons are the platform's.
+      actionIconTheme: ActionIconThemeData(
+        backButtonIconBuilder: (context) =>
+            Icon(SfaIcons.back(Theme.of(context).platform)),
+        closeButtonIconBuilder: (context) => const Icon(SfaIcons.close),
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: c.background,
         foregroundColor: c.textPrimary,
