@@ -109,7 +109,7 @@ void main() {
     expect(await db.select(db.outbox).get(), isEmpty);
     expect(await db.select(db.visits).get(), isEmpty);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 11);
+    expect(version.read<int>('user_version'), 12);
     await db.close();
   });
 
@@ -167,7 +167,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 11);
+    expect(version.read<int>('user_version'), 12);
     // The snapshot goes with its visit.
     await migrated.deleteVisits((v) => v.id.equals('v1'));
     expect(await migrated.select(migrated.visitProducts).get(), isEmpty);
@@ -212,7 +212,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 11);
+    expect(version.read<int>('user_version'), 12);
     await migrated.close();
   });
 
@@ -267,7 +267,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 11);
+    expect(version.read<int>('user_version'), 12);
     await migrated.close();
   });
 
@@ -348,7 +348,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 11);
+    expect(version.read<int>('user_version'), 12);
     await migrated.close();
   });
 
@@ -384,7 +384,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 11);
+    expect(version.read<int>('user_version'), 12);
     await migrated.close();
   });
 
@@ -452,7 +452,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 11);
+    expect(version.read<int>('user_version'), 12);
     await migrated.close();
   });
 
@@ -491,7 +491,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 11);
+    expect(version.read<int>('user_version'), 12);
     await migrated.close();
   });
 
@@ -527,7 +527,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 11);
+    expect(version.read<int>('user_version'), 12);
     await migrated.close();
   });
 
@@ -562,7 +562,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 11);
+    expect(version.read<int>('user_version'), 12);
     await migrated.close();
   });
 
@@ -657,7 +657,39 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 11);
+    expect(version.read<int>('user_version'), 12);
+    await migrated.close();
+  });
+
+  test('migrates a database of schema 11 (O.12): drafts stay and get the '
+      'prices seen column (ADR-0138 p. 6)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.saveSession(user, project);
+    await db.close();
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    old.execute('ALTER TABLE order_drafts DROP COLUMN prices_seen');
+    old.execute(
+      'INSERT INTO order_drafts (user_id, outlet_id, id, project_id, '
+      "created_at, updated_at) VALUES ('u1', 'o1', 'd1', 'p1', 0, 0)",
+    );
+    old.execute('PRAGMA user_version = 11');
+    old.close();
+
+    final migrated = await AppDatabase.open(file, keyA);
+    final draft = await migrated.select(migrated.orderDrafts).getSingle();
+    expect((draft.id, draft.pricesSeen), ('d1', null));
+    await migrated
+        .update(migrated.orderDrafts)
+        .write(const OrderDraftsCompanion(pricesSeen: Value('[]')));
+    expect(
+      (await migrated.select(migrated.orderDrafts).getSingle()).pricesSeen,
+      '[]',
+    );
+    final version = await migrated
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 12);
     await migrated.close();
   });
 

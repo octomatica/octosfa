@@ -11,7 +11,8 @@ The section of a version is the release note testers get with the build. CI warn
 
 ### Added
 
-- Orders: when your project has orders on and you may create them, an «Orders» tab lists your order drafts, and «Create order» appears in the outlet card and in a visit in progress. A draft is kept on the phone, one per outlet; its details (contract, delivery date, warehouse, price type, delivery method, discount, promotion, comment) follow the project's rules, and the earliest delivery date is tomorrow in the project's time zone. Picking products and sending come in a later version.
+- Orders: when your project has orders on and you may create them, an «Orders» tab lists your order drafts, and «Create order» appears in the outlet card and in a visit in progress. A draft is kept on the phone, one per outlet; its details (contract, delivery date, warehouse, price type, delivery method, discount, promotion, comment) follow the project's rules, and the earliest delivery date is tomorrow in the project's time zone. Sending comes in a later version.
+- Orders: the draft screen shows its lines grouped by stock on the chosen warehouse (added, partially available, out of stock) with price, discount, VAT, sum and «48 of 240 in stock», and the order totals. «Products» opens the catalog of the warehouse: search by name or code, product groups, «Hide out of stock», pick several products and set their quantity, discount and price type at once. A line whose product or price left the catalog is marked «Unavailable», and the app tells you when prices under your lines have changed. Swipe a line to remove it, with «Undo».
 
 ## [1.5.0] - 2026-10-26
 

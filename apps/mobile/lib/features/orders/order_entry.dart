@@ -7,21 +7,20 @@ import '../../app/field_work.dart';
 import '../../data/orders.dart';
 import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
-import '../../ui/widgets/number_field.dart' show decimalSeparator;
 import '../../ui/widgets/test_id.dart';
+import 'order_catalog_bloc.dart';
+import 'order_catalog_screen.dart';
 import 'order_details_bloc.dart';
+import 'order_format.dart';
+
+export 'order_format.dart' show formatOrderMoney;
 import 'order_details_screen.dart';
+import 'order_draft_bloc.dart';
+import 'order_draft_screen.dart';
 
-/// [amount] (a decimal string of the API) in [currency], with the decimal separator of the
-/// language (ADR-0094 p. 9).
-String formatOrderMoney(BuildContext context, String amount, String currency) =>
-    context.l10n.orderMoney(
-      amount.replaceAll('.', decimalSeparator(context)),
-      currency,
-    );
-
-/// Opens the order draft of [outletId] (spec §3.2): its details, created the first time. From a
-/// visit in progress, [visitId] is that visit (ADR-0137 p. 4).
+/// Opens the order draft of [outletId] (spec §3.2): the draft screen, created the first time; a
+/// new or incomplete draft opens on its details on top (ADR-0138 p. 8). From a visit in progress,
+/// [visitId] is that visit (ADR-0137 p. 4).
 Future<void> openOrder(
   BuildContext context, {
   required String userId,
@@ -29,23 +28,76 @@ Future<void> openOrder(
   required FieldWork work,
   required String outletId,
   String? visitId,
-}) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
+}) {
+  final navigator = Navigator.of(context);
+  final orders = work.orders!;
+
+  Route<void> catalog() => MaterialPageRoute<void>(
     builder: (_) => BlocProvider(
-      create: (_) => OrderDetailsBloc(
-        orders: work.orders!,
+      create: (_) => OrderCatalogBloc(
+        orders: orders,
         outlet: work.data.outlet,
         userId: userId,
         projectId: projectId,
         outletId: outletId,
-        newId: work.newId,
         clock: work.clock,
-        visitId: visitId,
-      )..add(const DetailsOpened()),
-      child: const OrderDetailsScreen(),
+      )..add(const CatalogOpened()),
+      child: const OrderCatalogScreen(),
     ),
-  ),
-);
+  );
+
+  Route<void>? details;
+  void openDetails() {
+    if (details?.isActive ?? false) return;
+    final route = details = MaterialPageRoute<void>(
+      builder: (_) => BlocProvider(
+        create: (_) => OrderDetailsBloc(
+          orders: orders,
+          outlet: work.data.outlet,
+          userId: userId,
+          projectId: projectId,
+          outletId: outletId,
+          newId: work.newId,
+          clock: work.clock,
+          visitId: visitId,
+        )..add(const DetailsOpened()),
+        // «To products» goes back to the draft and on to its catalog: back from the catalog is
+        // the draft (RFC-4 «Каталог»).
+        child: OrderDetailsScreen(
+          onToProducts: () {
+            final current = details;
+            if (current != null && current.isActive) {
+              navigator.removeRoute(current);
+            }
+            unawaited(navigator.push(catalog()));
+          },
+        ),
+      ),
+    );
+    unawaited(navigator.push(route));
+  }
+
+  return navigator.push(
+    MaterialPageRoute<void>(
+      builder: (_) => BlocProvider(
+        create: (_) => OrderDraftBloc(
+          orders: orders,
+          outlet: work.data.outlet,
+          userId: userId,
+          projectId: projectId,
+          outletId: outletId,
+          newId: work.newId,
+          clock: work.clock,
+          visitId: visitId,
+        )..add(const DraftOpened()),
+        child: OrderDraftScreen(
+          onDetails: openDetails,
+          onCatalog: () => unawaited(navigator.push(catalog())),
+        ),
+      ),
+    ),
+  );
+}
 
 /// «Create order» of an outlet, or «Order draft» with its items and sum when there is one (RFC-4
 /// «Заказы» «Вход»): in the outlet card and on the overview of a visit in progress ([visitId]).

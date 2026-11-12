@@ -139,7 +139,7 @@ class AppDatabase extends _$AppDatabase {
   /// p. 8, ADR-0137 p. 1). Only additions: schema 7
   /// makes `photos.question_key` nullable, which SQLite does only by copying the table.
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -217,6 +217,10 @@ class AppDatabase extends _$AppDatabase {
       if (from < 9) await m.createTable(lastPrices);
       if (from < 10) await m.createTable(locationPoints);
       if (from < 11) await _addOrders(m);
+      // Schema 12 (ADR-0138 p. 6): the prices a draft's lines were last seen at. A database of
+      // schema 11 made its `order_drafts` without the column; one migrated from earlier just made
+      // the table with it.
+      if (from == 11) await m.addColumn(orderDrafts, orderDrafts.pricesSeen);
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
