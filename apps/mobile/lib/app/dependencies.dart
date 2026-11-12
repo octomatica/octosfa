@@ -22,6 +22,7 @@ import '../security/key_backup.dart';
 import '../security/key_recovery.dart';
 import '../security/secure_store.dart';
 import '../data/field_data.dart';
+import '../data/orders.dart';
 import '../data/team.dart';
 import '../data/visits.dart';
 import '../location/geolocation.dart';
@@ -132,8 +133,10 @@ class AppDependencies {
           );
     // The chat open on the screen: its pushes are not shown (ADR-0116 p. 9).
     final presence = ChatPresence();
+    final data = FieldData(database, appVersion: appVersion);
     final work = FieldWork(
-      data: FieldData(database, appVersion: appVersion),
+      data: data,
+      orders: OrderData(database, data),
       visits: VisitStore(database),
       team: TeamData(database),
       location: Geolocation(

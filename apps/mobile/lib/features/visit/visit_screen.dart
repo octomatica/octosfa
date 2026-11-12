@@ -19,6 +19,7 @@ import '../../ui/widgets/block_header.dart';
 import '../../ui/widgets/bottom_action_bar.dart';
 import '../../ui/widgets/keyboard_scope.dart';
 import '../../ui/widgets/test_id.dart';
+import '../orders/order_entry.dart';
 import '../upload/reasons.dart';
 import 'answer_errors.dart';
 import 'block_screen.dart';
@@ -246,6 +247,18 @@ class _VisitScreenState extends State<VisitScreen> {
                 ),
                 const SizedBox(height: SfaSpacing.s),
               ],
+              // The order of the outlet, in a visit in progress (RFC-4 «Заказы» «Вход»).
+              if (state.stage == VisitStage.open &&
+                  !state.isCorrection &&
+                  outlet != null &&
+                  work.orders != null)
+                VisitOrderCard(
+                  userId: visit.userId,
+                  projectId: visit.projectId,
+                  work: work,
+                  outletId: outlet.id,
+                  visitId: visit.id,
+                ),
               for (final (i, block) in template.blocks.indexed)
                 // A block hidden by conditions is not in the visit (RFC-2 «Семантика», 4).
                 if (progress[block.key]!.visible)

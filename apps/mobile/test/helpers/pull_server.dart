@@ -11,6 +11,9 @@ class PullServer {
   int? configVersion;
   bool markRest = false;
   bool priceHint = false;
+
+  /// `settings.orders` of every answer; null — the default (orders off).
+  Map<String, Object?>? orderSettings;
   final Set<String> scopeChanged = {};
 
   /// `team_status` of every answer; null — none (not a supervisor, ADR-0056 p. 5).
@@ -52,7 +55,10 @@ class PullServer {
     asked.add(requested);
     return FakeReply(200, {
       'config_version': configVersion,
-      'settings': pullSettings(markRest: markRest, priceHint: priceHint),
+      'settings': {
+        ...pullSettings(markRest: markRest, priceHint: priceHint),
+        'orders': ?orderSettings,
+      },
       'team_status': ?teamStatus,
       'streams': out,
     });

@@ -1829,4 +1829,138 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get locationFootnote =>
       'Без доступа к геолокации визиты проходят как обычно, просто без координат. Включить или выключить журнал может только офис проекта.';
+
+  @override
+  String get tabOrders => 'Заказы';
+
+  @override
+  String ordersDrafts(int count) {
+    return 'Черновики · $count';
+  }
+
+  @override
+  String get ordersEmpty => 'Нет созданных черновиков';
+
+  @override
+  String get orderStatusDraft => 'Черновик';
+
+  @override
+  String get orderCreate => 'Создать заказ';
+
+  @override
+  String get orderDraftEntry => 'Черновик заказа';
+
+  @override
+  String orderEntrySummary(int lines, String total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      lines,
+      locale: localeName,
+      other: '$lines позиции',
+      many: '$lines позиций',
+      few: '$lines позиции',
+      one: '$lines позиция',
+      zero: 'Нет позиций',
+    );
+    return '$_temp0 · $total';
+  }
+
+  @override
+  String orderMoney(String amount, String currency) {
+    return '$amount $currency';
+  }
+
+  @override
+  String get orderVisitCard => 'Заказ';
+
+  @override
+  String orderAccepted(int number, String total) {
+    return '№ $number · $total';
+  }
+
+  @override
+  String get orderDetailsTitle => 'Реквизиты заказа';
+
+  @override
+  String get orderContract => 'Договор';
+
+  @override
+  String get orderCounterparty => 'Контрагент';
+
+  @override
+  String get orderNotChosen => 'Не выбрано';
+
+  @override
+  String get orderDeliveryDate => 'Дата доставки';
+
+  @override
+  String get orderWarehouse => 'Склад';
+
+  @override
+  String get orderPriceList => 'Тип цены';
+
+  @override
+  String get orderFromContract => 'из договора';
+
+  @override
+  String get orderDeliveryMethod => 'Способ доставки';
+
+  @override
+  String get orderShipment => 'Отгрузка';
+
+  @override
+  String get orderPickup => 'Самовывоз';
+
+  @override
+  String get orderAddress => 'Адрес доставки';
+
+  @override
+  String get orderDiscount => 'Скидка на заказ, %';
+
+  @override
+  String get orderPromo => 'Акция';
+
+  @override
+  String get orderNoPromo => 'Нет';
+
+  @override
+  String get orderPromoParticipation => 'Участвует в акции';
+
+  @override
+  String get orderComment => 'Комментарий';
+
+  @override
+  String get orderToProducts => 'К товарам';
+
+  @override
+  String get orderCatalogUnavailable => 'Данные заказов сейчас недоступны';
+
+  @override
+  String get orderOutletUnavailable =>
+      'Данные торговой точки сейчас недоступны';
+
+  @override
+  String get orderNoContracts =>
+      'У этой торговой точки нет договоров. Создать заказ невозможно.';
+
+  @override
+  String get orderContractGone =>
+      'Выбранный договор больше недоступен. Выберите другой договор.';
+
+  @override
+  String get orderDetailsIncomplete => 'Реквизиты заказа не заполнены';
+
+  @override
+  String get orderSaveFailed => 'Не удалось сохранить изменения';
+
+  @override
+  String get orderDateNotFuture => 'Дата доставки должна быть в будущем';
+
+  @override
+  String get orderDateClosed => 'В этот день точка не работает';
+
+  @override
+  String get orderOutletGone => 'Точки больше нет на телефоне';
+
+  @override
+  String get orderDiscountInvalid => 'Укажите скидку от 0 до 99 с шагом 0,5%';
 }

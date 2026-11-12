@@ -25,6 +25,9 @@ class Outlets extends Table {
   TextColumn get id => text()();
   TextColumn get externalCode => text()();
   TextColumn get name => text()();
+
+  /// The name the outlet goes by for its customers (spec §2), for orders (schema 11, ADR-0131).
+  TextColumn get publicName => text().nullable()();
   TextColumn get address => text().nullable()();
   TextColumn get city => text().nullable()();
   TextColumn get region => text().nullable()();
@@ -62,6 +65,12 @@ class Products extends Table {
 
   /// JSON object «key → string».
   TextColumn get attributes => text()();
+
+  /// Weight of one unit, kg, decimal string; `0` — unknown (schema 11, ADR-0131 p. 1).
+  TextColumn get weightKg => text().withDefault(const Constant('0'))();
+
+  /// VAT rate of the SKU, %; null — the rate of the project (ADR-0127 p. 5).
+  TextColumn get vatRate => text().nullable()();
   BoolColumn get active => boolean()();
 
   /// The full fetch of the stream that last delivered this row (see [SyncState.fullFetch]).

@@ -109,7 +109,7 @@ void main() {
     expect(await db.select(db.outbox).get(), isEmpty);
     expect(await db.select(db.visits).get(), isEmpty);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 10);
+    expect(version.read<int>('user_version'), 11);
     await db.close();
   });
 
@@ -167,7 +167,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 10);
+    expect(version.read<int>('user_version'), 11);
     // The snapshot goes with its visit.
     await migrated.deleteVisits((v) => v.id.equals('v1'));
     expect(await migrated.select(migrated.visitProducts).get(), isEmpty);
@@ -212,7 +212,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 10);
+    expect(version.read<int>('user_version'), 11);
     await migrated.close();
   });
 
@@ -267,7 +267,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 10);
+    expect(version.read<int>('user_version'), 11);
     await migrated.close();
   });
 
@@ -348,7 +348,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 10);
+    expect(version.read<int>('user_version'), 11);
     await migrated.close();
   });
 
@@ -384,7 +384,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 10);
+    expect(version.read<int>('user_version'), 11);
     await migrated.close();
   });
 
@@ -452,7 +452,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 10);
+    expect(version.read<int>('user_version'), 11);
     await migrated.close();
   });
 
@@ -491,7 +491,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 10);
+    expect(version.read<int>('user_version'), 11);
     await migrated.close();
   });
 
@@ -527,7 +527,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 10);
+    expect(version.read<int>('user_version'), 11);
     await migrated.close();
   });
 
@@ -562,8 +562,131 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 10);
+    expect(version.read<int>('user_version'), 11);
     await migrated.close();
+  });
+
+  test('migrates a database of schema 10 (L.5): the order tables and the new '
+      'columns appear, the cursors of products and outlets start over '
+      '(ADR-0131 p. 8)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.saveSession(user, project);
+    await db.close();
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    for (final table in [
+      'product_groups',
+      'price_lists',
+      'prices',
+      'warehouses',
+      'stock',
+      'outlet_order_data',
+      'orders',
+      'order_drafts',
+      'order_draft_lines',
+    ]) {
+      old.execute('DROP TABLE $table');
+    }
+    old.execute('ALTER TABLE products DROP COLUMN weight_kg');
+    old.execute('ALTER TABLE products DROP COLUMN vat_rate');
+    old.execute('ALTER TABLE outlets DROP COLUMN public_name');
+    old.execute(
+      "INSERT INTO products (id, external_code, name, attributes, active) "
+      "VALUES ('s1', 'S1', 'Cola', '{}', 1)",
+    );
+    for (final (key, value) in [
+      ('cursor.products', 'v2-products'),
+      ('cursor.outlets', 'v2-outlets'),
+      ('full_fetch.outlets', '7'),
+      ('cursor.plans', 'plans:3'),
+      ('sku.complete', '1'),
+    ]) {
+      old.execute('INSERT INTO sync_state (key, value) VALUES (?, ?)', [
+        key,
+        value,
+      ]);
+    }
+    old.execute('PRAGMA user_version = 10');
+    old.close();
+
+    final migrated = await AppDatabase.open(file, keyA);
+    expect(await migrated.loadSession(), isNotNull);
+    // The same indexes as a database made new (drift's `createTable` makes none).
+    Future<List<String>> indexes(AppDatabase db) async => [
+      for (final row
+          in await db
+              .customSelect(
+                "SELECT name FROM sqlite_master WHERE type = 'index' "
+                "AND name NOT LIKE 'sqlite_autoindex%' ORDER BY name",
+              )
+              .get())
+        row.read<String>('name'),
+    ];
+    final fresh = await AppDatabase.open(File('${dir.path}/fresh.db'), keyB);
+    expect(await indexes(migrated), await indexes(fresh));
+    expect(
+      await indexes(migrated),
+      containsAll(['prices_product', 'stock_warehouse', 'orders_visit']),
+    );
+    await fresh.close();
+    final product = await migrated.select(migrated.products).getSingle();
+    expect((product.weightKg, product.vatRate), ('0', null));
+    final state = {
+      for (final r in await migrated.select(migrated.syncState).get())
+        r.key: r.value,
+    };
+    expect(state.keys, isNot(contains('cursor.products')));
+    expect(state.keys, isNot(contains('cursor.outlets')));
+    expect(state.keys, isNot(contains('full_fetch.outlets')));
+    expect(state['cursor.plans'], 'plans:3');
+    await migrated
+        .into(migrated.orderDrafts)
+        .insert(
+          OrderDraftsCompanion.insert(
+            userId: 'u1',
+            outletId: 'o1',
+            id: 'd1',
+            projectId: 'p1',
+            createdAt: DateTime.utc(2026, 11, 11),
+            updatedAt: DateTime.utc(2026, 11, 11),
+          ),
+        );
+    final draft = await migrated.select(migrated.orderDrafts).getSingle();
+    expect(draft.status, OrderDraftStatus.draft);
+    expect(await migrated.select(migrated.priceLists).get(), isEmpty);
+    final version = await migrated
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 11);
+    await migrated.close();
+  });
+
+  test('another user signing in: the order data and the drafts of the '
+      'previous one go (RFC-7 «Выход пользователя»)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.saveSession(user, project);
+    await db
+        .into(db.priceLists)
+        .insert(PriceListsCompanion.insert(id: 'l1', name: 'Base'));
+    await db
+        .into(db.orderDrafts)
+        .insert(
+          OrderDraftsCompanion.insert(
+            userId: 'u1',
+            outletId: 'o1',
+            id: 'd1',
+            projectId: 'p1',
+            createdAt: DateTime.utc(2026, 11, 11),
+            updatedAt: DateTime.utc(2026, 11, 11),
+          ),
+        );
+    await db.saveSession(
+      const UserRow(id: 'u2', name: 'Other', email: 'o@example.test'),
+      project,
+    );
+    expect(await db.select(db.priceLists).get(), isEmpty);
+    expect(await db.select(db.orderDrafts).get(), isEmpty);
+    await db.close();
   });
 
   test('another user signing in keeps the unsent location points of the '

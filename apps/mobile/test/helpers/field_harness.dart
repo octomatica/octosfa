@@ -11,6 +11,7 @@ import 'package:sfa/auth/session.dart';
 import 'package:sfa/chat/messenger.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/data/field_data.dart';
+import 'package:sfa/data/orders.dart';
 import 'package:sfa/data/team.dart';
 import 'package:sfa/data/visits.dart';
 import 'package:sfa/device/about_app.dart';
@@ -226,11 +227,14 @@ FieldWork fieldWork(
   TextShare? share,
   Messenger Function(Session session)? messenger,
   NotificationSettings? notifications,
+  bool orders = false,
 }) {
   var n = 0;
+  final data = FieldData(db, appVersion: appVersion);
   var points = 0;
   return FieldWork(
-    data: FieldData(db, appVersion: appVersion),
+    data: data,
+    orders: orders ? OrderData(db, data, clock: clock) : null,
     visits: visits ?? VisitStore(db, clock: clock),
     location: Geolocation(
       location ?? FakeLocation(),

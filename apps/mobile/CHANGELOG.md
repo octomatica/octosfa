@@ -9,6 +9,10 @@ The section of a version is the release note testers get with the build. CI warn
 
 ## [Unreleased]
 
+### Added
+
+- Orders: when your project has orders on and you may create them, an «Orders» tab lists your order drafts, and «Create order» appears in the outlet card and in a visit in progress. A draft is kept on the phone, one per outlet; its details (contract, delivery date, warehouse, price type, delivery method, discount, promotion, comment) follow the project's rules, and the earliest delivery date is tomorrow in the project's time zone. Picking products and sending come in a later version.
+
 ## [1.5.0] - 2026-10-26
 
 ### Added

@@ -34,6 +34,23 @@ const tasksStream = 'tasks';
 const teamStream = 'team';
 const lastPricesStream = 'last_prices';
 
+/// Order streams (RFC-7 «Синхронизация вниз», ADR-0131): empty while the user may not order.
+const productGroupsStream = 'product_groups';
+const priceListsStream = 'price_lists';
+const pricesStream = 'prices';
+const warehousesStream = 'warehouses';
+const stockStream = 'stock';
+// `outletOrderDataStream` and `ordersStream` are in `order_tables.dart`.
+const orderStreams = [
+  productGroupsStream,
+  priceListsStream,
+  pricesStream,
+  warehousesStream,
+  stockStream,
+  outletOrderDataStream,
+  ordersStream,
+];
+
 /// The SKU streams: applied only after the config of the same answer (ADR-0031 p. 1).
 const skuStreams = [productsStream, productListsStream, outletAssortmentStream];
 
@@ -248,8 +265,8 @@ SELECT
   /// version published meanwhile asks the SKU streams again. When all three reach their last page
   /// at the current config, [SyncState.skuComplete] records that version (ADR-0033 p. 5–6); the
   /// first SKU change of a session clears it until then.
-  /// `outlets`, `plans`, `tasks`, `team` and `last_prices` pages are applied as they come
-  /// (ADR-0041, ADR-0058 p. 1, ADR-0068). Every request says `team: true`: this build tells its
+  /// `outlets`, `plans`, `tasks`, `team`, `last_prices` and the order streams pages are applied as
+  /// they come (ADR-0041, ADR-0058 p. 1, ADR-0068, ADR-0137 p. 2). Every request says `team: true`: this build tells its
   /// own outlets and plans from the team's (ADR-0056 p. 1, ADR-0059 p. 1); `team_status` of the
   /// last answer is kept.
   Future<bool> _pull(String project) async {
@@ -259,6 +276,7 @@ SELECT
       tasksStream,
       teamStream,
       lastPricesStream,
+      ...orderStreams,
       ...skuStreams,
     };
     var skuAllowed = true;
@@ -317,14 +335,13 @@ SELECT
               tasks: cursorOf(tasksStream),
               team: cursorOf(teamStream),
               lastPrices: cursorOf(lastPricesStream),
-              // Order streams (O.6, ADR-0131): pulled once the app keeps them (O.12).
-              productGroups: null,
-              priceLists: null,
-              prices: null,
-              warehouses: null,
-              stock: null,
-              outletOrderData: null,
-              orders: null,
+              productGroups: cursorOf(productGroupsStream),
+              priceLists: cursorOf(priceListsStream),
+              prices: cursorOf(pricesStream),
+              warehouses: cursorOf(warehousesStream),
+              stock: cursorOf(stockStream),
+              outletOrderData: cursorOf(outletOrderDataStream),
+              orders: cursorOf(ordersStream),
             ),
             team: true,
           ),
@@ -358,6 +375,13 @@ SELECT
         tasksStream: _Page.of(streams.tasks),
         teamStream: _Page.of(streams.team),
         lastPricesStream: _Page.of(streams.lastPrices),
+        productGroupsStream: _Page.of(streams.productGroups),
+        priceListsStream: _Page.of(streams.priceLists),
+        pricesStream: _Page.of(streams.prices),
+        warehousesStream: _Page.of(streams.warehouses),
+        stockStream: _Page.of(streams.stock),
+        outletOrderDataStream: _Page.of(streams.outletOrderData),
+        ordersStream: _Page.of(streams.orders),
       };
       if (skuStreams.any((s) => pages[s] != null) &&
           version != null &&
@@ -431,6 +455,19 @@ SELECT
         tasksStream => (_db.visitTasks, _db.visitTasks.fetchGeneration),
         teamStream => (_db.teamMembers, _db.teamMembers.fetchGeneration),
         lastPricesStream => (_db.lastPrices, _db.lastPrices.fetchGeneration),
+        productGroupsStream => (
+          _db.productGroups,
+          _db.productGroups.fetchGeneration,
+        ),
+        priceListsStream => (_db.priceLists, _db.priceLists.fetchGeneration),
+        pricesStream => (_db.prices, _db.prices.fetchGeneration),
+        warehousesStream => (_db.warehouses, _db.warehouses.fetchGeneration),
+        stockStream => (_db.stock, _db.stock.fetchGeneration),
+        outletOrderDataStream => (
+          _db.outletOrderData,
+          _db.outletOrderData.fetchGeneration,
+        ),
+        ordersStream => (_db.orders, _db.orders.fetchGeneration),
         _ => (_db.outletAssortment, _db.outletAssortment.fetchGeneration),
       };
 
@@ -461,6 +498,7 @@ SELECT
                 id: o.id.toLowerCase(),
                 externalCode: o.externalCode,
                 name: o.name,
+                publicName: Value(o.publicName),
                 address: Value(o.address),
                 city: Value(o.city),
                 region: Value(o.region),
@@ -493,6 +531,8 @@ SELECT
                 brand: Value(p.brand),
                 category: Value(p.category),
                 attributes: jsonEncode(p.attributes),
+                weightKg: Value(p.weightKg),
+                vatRate: Value(p.vatRate),
                 active: p.active,
                 fetchGeneration: gen,
               ),
@@ -610,6 +650,167 @@ SELECT
             );
           }
         });
+      case productGroupsStream:
+        final page = streams.productGroups!;
+        (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
+        await _db.batch((b) {
+          for (final g in page.records) {
+            final id = g.id.toLowerCase();
+            if (!g.active) {
+              b.deleteWhere(_db.productGroups, (r) => r.id.equals(id));
+              continue;
+            }
+            b.insert(
+              _db.productGroups,
+              ProductGroupsCompanion.insert(
+                id: id,
+                name: g.name,
+                parentId: Value(g.parentId?.toLowerCase()),
+                sortIndex: Value(g.sortIndex),
+                productIds: jsonEncode([
+                  for (final p in g.productIds) p.toLowerCase(),
+                ]),
+                fetchGeneration: gen,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+          }
+        });
+      case priceListsStream:
+        final page = streams.priceLists!;
+        (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
+        await _db.batch((b) {
+          for (final l in page.records) {
+            final id = l.id.toLowerCase();
+            if (!l.active) {
+              b.deleteWhere(_db.priceLists, (r) => r.id.equals(id));
+              continue;
+            }
+            b.insert(
+              _db.priceLists,
+              PriceListsCompanion.insert(
+                id: id,
+                name: l.name,
+                fetchGeneration: gen,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+          }
+        });
+      case pricesStream:
+        final page = streams.prices!;
+        (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
+        await _db.batch((b) {
+          for (final p in page.records) {
+            final id = p.id.toLowerCase();
+            if (!p.active) {
+              b.deleteWhere(_db.prices, (r) => r.id.equals(id));
+              continue;
+            }
+            b.insert(
+              _db.prices,
+              PricesCompanion.insert(
+                id: id,
+                priceListId: p.priceListId.toLowerCase(),
+                productId: p.productId.toLowerCase(),
+                price: p.price,
+                fetchGeneration: gen,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+          }
+        });
+      case warehousesStream:
+        final page = streams.warehouses!;
+        (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
+        await _db.batch((b) {
+          for (final w in page.records) {
+            final id = w.id.toLowerCase();
+            if (!w.active) {
+              b.deleteWhere(_db.warehouses, (r) => r.id.equals(id));
+              continue;
+            }
+            b.insert(
+              _db.warehouses,
+              WarehousesCompanion.insert(
+                id: id,
+                name: w.name,
+                fetchGeneration: gen,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+          }
+        });
+      case stockStream:
+        final page = streams.stock!;
+        (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
+        await _db.batch((b) {
+          for (final s in page.records) {
+            final id = s.id.toLowerCase();
+            if (!s.active) {
+              b.deleteWhere(_db.stock, (r) => r.id.equals(id));
+              continue;
+            }
+            b.insert(
+              _db.stock,
+              StockCompanion.insert(
+                id: id,
+                warehouseId: s.warehouseId.toLowerCase(),
+                productId: s.productId.toLowerCase(),
+                quantity: s.quantity,
+                updatedAt: s.updatedAt,
+                fetchGeneration: gen,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+          }
+        });
+      case outletOrderDataStream:
+        final page = streams.outletOrderData!;
+        (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
+        await _db.batch((b) {
+          for (final d in page.records) {
+            // The record replaces the outlet's data whole (ADR-0131 p. 4, spec R-STORE-2).
+            b.insert(
+              _db.outletOrderData,
+              OutletOrderDataCompanion.insert(
+                outletId: d.outletId.toLowerCase(),
+                contracts: jsonEncode([
+                  for (final c in d.contracts) _contractJson(c),
+                ]),
+                promos: jsonEncode([
+                  for (final p in d.promos)
+                    {...p.toJson(), 'id': p.id.toLowerCase()},
+                ]),
+                closedDays: jsonEncode(d.closedDays),
+                lastContractId: Value(d.lastContractId?.toLowerCase()),
+                lastWarehouseId: Value(d.lastWarehouseId?.toLowerCase()),
+                fetchGeneration: gen,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+          }
+        });
+      case ordersStream:
+        final page = streams.orders!;
+        (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
+        await _db.batch((b) {
+          for (final o in page.records) {
+            b.insert(
+              _db.orders,
+              OrdersCompanion.insert(
+                id: o.id.toLowerCase(),
+                number: o.number,
+                outletId: o.outletId.toLowerCase(),
+                visitId: Value(o.visitId?.toLowerCase()),
+                acceptedAt: o.acceptedAt,
+                record: jsonEncode(o.toJson()),
+                fetchGeneration: gen,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+          }
+        });
       default:
         final page = streams.outletAssortment!;
         (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
@@ -652,6 +853,23 @@ SELECT
     }
     return files;
   });
+
+  /// A contract of the stream `outlet_order_data` with its ids in lower case, as every id stored.
+  static Map<String, Object?> _contractJson(SyncContract c) => {
+    ...c.toJson(),
+    'id': c.id.toLowerCase(),
+    'counterparty_id': c.counterpartyId.toLowerCase(),
+    'price_list_id': c.priceListId.toLowerCase(),
+    'warehouse_id': c.warehouseId?.toLowerCase(),
+    'price_rules': [
+      for (final r in c.priceRules)
+        {
+          'product_id': r.productId?.toLowerCase(),
+          'group_id': r.groupId?.toLowerCase(),
+          'price_list_id': r.priceListId.toLowerCase(),
+        },
+    ],
+  };
 
   /// A task as the server tells it (stream `tasks`, answers of `PUT`/`PATCH /tasks`).
   static VisitTasksCompanion _taskRow(SyncTask t, Value<int> generation) =>
@@ -1829,7 +2047,8 @@ SELECT
   /// [rejectedRetention] ago (ADR-0021 p. 6); visits rejected more than [rejectedRetention] ago
   /// (ADR-0046, Г8). Their files go with them. Planned visits before yesterday: the server no
   /// longer changes them (ADR-0041 p. 1). Last prices out of [lastPriceDays]: no visit hints them
-  /// (ADR-0072). Location points out of their limits (ADR-0124 p. 5).
+  /// (ADR-0072). Accepted orders out of [orderSyncDays] (ADR-0131 p. 6). Location points out of
+  /// their limits (ADR-0124 p. 5).
   Future<void> _cleanup() async {
     final now = _clock();
     await trimLocationPoints(_db, now);
@@ -1843,6 +2062,13 @@ SELECT
     await (_db.delete(
       _db.lastPrices,
     )..where((p) => p.date.isSmallerThanValue(_isoDay(oldest)))).go();
+    // Out of the window of the stream `orders`: the server no longer sends them (ADR-0131 p. 6).
+    await (_db.delete(_db.orders)..where(
+          (o) => o.acceptedAt.isSmallerThanValue(
+            now.toUtc().subtract(const Duration(days: orderSyncDays)),
+          ),
+        ))
+        .go();
     final taskFiles = await _db.transaction(
       () => _db.deleteTasks(
         _db.visitTasks.expiresAt.isSmallerThanValue(
@@ -2106,6 +2332,21 @@ class _Page {
     SyncTasksPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
     SyncTeamPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
     SyncLastPricesPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
+    SyncProductGroupsPage p => _Page(
+      p.records.length,
+      p.hasMore,
+      p.scopeChanged,
+    ),
+    SyncPriceListsPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
+    SyncPricesPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
+    SyncWarehousesPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
+    SyncStockPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
+    SyncOutletOrderDataPage p => _Page(
+      p.records.length,
+      p.hasMore,
+      p.scopeChanged,
+    ),
+    SyncOrdersPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
     _ => null,
   };
 }

@@ -10,6 +10,7 @@ import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/keyboard_scope.dart';
 import '../../ui/widgets/task_badge.dart';
 import '../../ui/widgets/test_id.dart';
+import '../orders/order_entry.dart';
 import '../team/task_form_screen.dart';
 import '../visit/start_visit.dart';
 import '../visit/visit_screen.dart';
@@ -497,6 +498,15 @@ class _OutletSheetState extends State<OutletSheet> {
             Text(l10n.outletCode(outlet.externalCode), style: text.bodyMedium),
             const SizedBox(height: SfaSpacing.l),
             ...actions,
+            // Under «Start visit»: the order of the outlet (RFC-4 «Заказы» «Вход»).
+            if (outlet.own)
+              OrderEntryButton(
+                userId: widget.session.user.id,
+                projectId: widget.session.project.id,
+                work: widget.work,
+                outletId: outlet.id,
+                leading: const SizedBox(height: SfaSpacing.s),
+              ),
             if (widget.newTask case final newTask?) ...[
               const SizedBox(height: SfaSpacing.s),
               OutlinedButton.icon(

@@ -3009,6 +3009,234 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Without location access, visits go on as usual, just without coordinates. Only the project office can turn the log on or off.'**
   String get locationFootnote;
+
+  /// No description provided for @tabOrders.
+  ///
+  /// In en, this message translates to:
+  /// **'Orders'**
+  String get tabOrders;
+
+  /// No description provided for @ordersDrafts.
+  ///
+  /// In en, this message translates to:
+  /// **'Drafts · {count}'**
+  String ordersDrafts(int count);
+
+  /// No description provided for @ordersEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No drafts created'**
+  String get ordersEmpty;
+
+  /// No description provided for @orderStatusDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft'**
+  String get orderStatusDraft;
+
+  /// No description provided for @orderCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create order'**
+  String get orderCreate;
+
+  /// No description provided for @orderDraftEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Order draft'**
+  String get orderDraftEntry;
+
+  /// No description provided for @orderEntrySummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{lines, plural, =0{No items} =1{1 item} other{{lines} items}} · {total}'**
+  String orderEntrySummary(int lines, String total);
+
+  /// No description provided for @orderMoney.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} {currency}'**
+  String orderMoney(String amount, String currency);
+
+  /// No description provided for @orderVisitCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Order'**
+  String get orderVisitCard;
+
+  /// No description provided for @orderAccepted.
+  ///
+  /// In en, this message translates to:
+  /// **'No. {number} · {total}'**
+  String orderAccepted(int number, String total);
+
+  /// No description provided for @orderDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Order details'**
+  String get orderDetailsTitle;
+
+  /// No description provided for @orderContract.
+  ///
+  /// In en, this message translates to:
+  /// **'Contract'**
+  String get orderContract;
+
+  /// No description provided for @orderCounterparty.
+  ///
+  /// In en, this message translates to:
+  /// **'Counterparty'**
+  String get orderCounterparty;
+
+  /// No description provided for @orderNotChosen.
+  ///
+  /// In en, this message translates to:
+  /// **'Not chosen'**
+  String get orderNotChosen;
+
+  /// No description provided for @orderDeliveryDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery date'**
+  String get orderDeliveryDate;
+
+  /// No description provided for @orderWarehouse.
+  ///
+  /// In en, this message translates to:
+  /// **'Warehouse'**
+  String get orderWarehouse;
+
+  /// No description provided for @orderPriceList.
+  ///
+  /// In en, this message translates to:
+  /// **'Price type'**
+  String get orderPriceList;
+
+  /// No description provided for @orderFromContract.
+  ///
+  /// In en, this message translates to:
+  /// **'from contract'**
+  String get orderFromContract;
+
+  /// No description provided for @orderDeliveryMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery method'**
+  String get orderDeliveryMethod;
+
+  /// No description provided for @orderShipment.
+  ///
+  /// In en, this message translates to:
+  /// **'Shipment'**
+  String get orderShipment;
+
+  /// No description provided for @orderPickup.
+  ///
+  /// In en, this message translates to:
+  /// **'Pickup'**
+  String get orderPickup;
+
+  /// No description provided for @orderAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery address'**
+  String get orderAddress;
+
+  /// No description provided for @orderDiscount.
+  ///
+  /// In en, this message translates to:
+  /// **'Order discount, %'**
+  String get orderDiscount;
+
+  /// No description provided for @orderPromo.
+  ///
+  /// In en, this message translates to:
+  /// **'Promotion'**
+  String get orderPromo;
+
+  /// No description provided for @orderNoPromo.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get orderNoPromo;
+
+  /// No description provided for @orderPromoParticipation.
+  ///
+  /// In en, this message translates to:
+  /// **'Participates in a promotion'**
+  String get orderPromoParticipation;
+
+  /// No description provided for @orderComment.
+  ///
+  /// In en, this message translates to:
+  /// **'Comment'**
+  String get orderComment;
+
+  /// No description provided for @orderToProducts.
+  ///
+  /// In en, this message translates to:
+  /// **'To products'**
+  String get orderToProducts;
+
+  /// No description provided for @orderCatalogUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Order data is not available right now'**
+  String get orderCatalogUnavailable;
+
+  /// No description provided for @orderOutletUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Store data is not available right now'**
+  String get orderOutletUnavailable;
+
+  /// No description provided for @orderNoContracts.
+  ///
+  /// In en, this message translates to:
+  /// **'This store has no contracts. An order can\'t be created.'**
+  String get orderNoContracts;
+
+  /// No description provided for @orderContractGone.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected contract is no longer available. Select another contract.'**
+  String get orderContractGone;
+
+  /// No description provided for @orderDetailsIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Order details are not filled in'**
+  String get orderDetailsIncomplete;
+
+  /// No description provided for @orderSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to save changes'**
+  String get orderSaveFailed;
+
+  /// No description provided for @orderDateNotFuture.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery date must be in the future'**
+  String get orderDateNotFuture;
+
+  /// Under a stored delivery date that became a closed day of the outlet (spec §7.4).
+  ///
+  /// In en, this message translates to:
+  /// **'The outlet is closed on this day'**
+  String get orderDateClosed;
+
+  /// Title of a draft whose outlet is no longer in the user's list.
+  ///
+  /// In en, this message translates to:
+  /// **'Outlet is no longer on this phone'**
+  String get orderOutletGone;
+
+  /// No description provided for @orderDiscountInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a discount from 0 to 99 in steps of 0.5%'**
+  String get orderDiscountInvalid;
 }
 
 class _AppLocalizationsDelegate
