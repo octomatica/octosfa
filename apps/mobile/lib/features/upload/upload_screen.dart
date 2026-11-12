@@ -164,7 +164,7 @@ class _UploadScreenState extends State<UploadScreen> {
             ListTile(
               key: Key('upload.visit.${v.visit.id}'),
               minTileHeight: SfaSize.listRow,
-              leading: const Icon(SfaIcons.pending),
+              leading: const Icon(SfaIcons.waiting),
               title: Text(v.outlet?.name ?? l10n.outletFallback),
               subtitle: Text(_when(material, v.visit.startedAt)),
             ),

@@ -1022,7 +1022,7 @@ class _Meta extends StatelessWidget {
     final style = Theme.of(context).textTheme.bodySmall?.copyWith(color: color);
     final (IconData? icon, String? label) = switch (status) {
       // «Sending» is written next to it.
-      OwnStatus.sending => (SfaIcons.pending, null),
+      OwnStatus.sending => (SfaIcons.waiting, null),
       OwnStatus.notSent => (null, null),
       OwnStatus.delivered => (SfaIcons.delivered, l10n.chatDelivered),
       OwnStatus.read => (SfaIcons.read, l10n.chatRead),

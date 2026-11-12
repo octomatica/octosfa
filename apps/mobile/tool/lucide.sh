@@ -10,6 +10,11 @@ cd "$(dirname "$0")/.."
 read -r -a dart <<<"${DART:-fvm dart}"
 
 version="$(node -p "require('../admin/package.json').dependencies['lucide-react']")"
+# An exact version only: a range would download another Lucide than the admin's.
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+  echo "lucide-react in apps/admin/package.json is not an exact version: $version" >&2
+  exit 1
+}
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 (cd "$work" && npm pack --silent "lucide-static@$version" >/dev/null && tar xzf ./*.tgz)
@@ -18,7 +23,7 @@ cp "$work/package/font/lucide.ttf" assets/fonts/Lucide.ttf
 cp "$work/package/LICENSE" assets/fonts/Lucide-LICENSE.txt
 mkdir -p lib/ui/icons
 node - "$work/package/font/codepoints.json" "$version" assets/fonts/Lucide.ttf \
-  >lib/ui/icons/lucide.g.dart <<'JS'
+  >"$work/lucide.g.dart" <<'JS'
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 const [codepointsPath, version, fontPath] = process.argv.slice(2);
@@ -63,5 +68,6 @@ ${lines.join('\n')}
 }
 `);
 JS
+mv "$work/lucide.g.dart" lib/ui/icons/lucide.g.dart
 "${dart[@]}" format lib/ui/icons/lucide.g.dart >/dev/null
 echo "Lucide $version: $(node -p "Object.keys(require('$work/package/font/codepoints.json')).length") icons"

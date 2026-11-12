@@ -19,7 +19,7 @@ The section of a version is the release note testers get with the build. CI warn
 
 ### Changed
 
-- New icons across the app, the same as in the web admin: thinner line icons for tabs, statuses, buttons and fields. The selected tab is shown by its highlight.
+- New icons across the app, the same as in the web admin: outline icons for tabs, statuses, buttons and fields. The selected tab is shown by its highlight.
 
 ## [1.5.0] - 2026-10-26
 

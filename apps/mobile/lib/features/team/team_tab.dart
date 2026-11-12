@@ -313,7 +313,7 @@ class _Line extends StatelessWidget {
     SfaIcons.waitingToSend,
     c.pending,
   ),
-  SetTaskState.open => (l10n.taskStateOpen, SfaIcons.tasks, c.accent),
+  SetTaskState.open => (l10n.taskStateOpen, SfaIcons.notStarted, c.accent),
   SetTaskState.done => (l10n.taskDone, SfaStatus.success.icon, c.success),
   SetTaskState.expired => (
     l10n.taskStateExpired,

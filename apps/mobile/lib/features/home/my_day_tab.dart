@@ -496,7 +496,7 @@ class _Finished extends StatelessWidget {
         l10n.visitNotAccepted,
         c.warning,
       ),
-      _ => (SfaIcons.pending, l10n.visitWaiting, c.pending),
+      _ => (SfaIcons.waiting, l10n.visitWaiting, c.pending),
     };
     final finished = visit.visit.finishedAt;
     return Card(

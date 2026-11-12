@@ -25,7 +25,7 @@ void main() {
         }
         final lines = f.readAsLinesSync();
         for (var i = 0; i < lines.length; i++) {
-          final code = lines[i].split('//').first;
+          final code = lines[i].trimLeft().startsWith('//') ? '' : lines[i];
           if (direct.hasMatch(code)) offenders.add('$path:${i + 1}');
         }
       }
@@ -102,14 +102,18 @@ void main() {
   });
 
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
-    testWidgets('the back button of the app bar is Lucide ($platform)', (
+    testWidgets('back and close of the app bar are Lucide ($platform)', (
       tester,
     ) async {
       final navigator = GlobalKey<NavigatorState>();
       await tester.pumpWidget(
         MaterialApp(
           navigatorKey: navigator,
-          theme: SfaTheme.light().copyWith(platform: platform),
+          theme:
+              (platform == TargetPlatform.iOS
+                      ? SfaTheme.dark()
+                      : SfaTheme.light())
+                  .copyWith(platform: platform),
           home: const Scaffold(),
         ),
       );
@@ -120,6 +124,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byIcon(SfaIcons.back(platform)), findsOneWidget);
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) => Scaffold(appBar: AppBar(title: const Text('y'))),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byIcon(SfaIcons.close), findsOneWidget);
     });
   }
 }

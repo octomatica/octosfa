@@ -26,7 +26,10 @@ abstract final class SfaIcons {
   static const IconData cancelled = Lucide.circleX;
   static const IconData error = Lucide.circleAlert;
   static const IconData warning = Lucide.triangleAlert;
-  static const IconData pending = Lucide.clock;
+
+  /// Waits for its turn (a photo, a visit or a message not sent yet); `SfaStatus.pending` is the
+  /// upload itself ([uploading]).
+  static const IconData waiting = Lucide.clock;
   static const IconData outOfStock = Lucide.ban;
   static const IconData locked = Lucide.lock;
   static const IconData draft = Lucide.notebookPen;

@@ -20,7 +20,7 @@ class PhotoSlot extends StatelessWidget {
     final file = File(photo.filePath);
     final l10n = context.l10n;
     final (icon, label, color) = switch (photo.status) {
-      PhotoStatus.pending => (SfaIcons.pending, l10n.visitWaiting, c.pending),
+      PhotoStatus.pending => (SfaIcons.waiting, l10n.visitWaiting, c.pending),
       PhotoStatus.uploaded => (SfaIcons.done, l10n.photoUploaded, c.success),
       PhotoStatus.rejected => (
         SfaIcons.error,
