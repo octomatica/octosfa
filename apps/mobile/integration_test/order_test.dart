@@ -242,8 +242,10 @@ void main() {
     expect(await server!.order(project, id), isNull);
     expect(await stack.outboxSize(), 1);
 
+    // Signed in again. The entry keeps the retry time of the attempt without network (RFC-1,
+    // 5 s at first), which an automatic session waits for; «Sync now» sends it at once.
     await stack.auth.login(fieldWorker, password);
-    await stack.sync.sync();
+    await stack.sync.sync(manual: true);
     expect(await server!.order(project, id), isNotNull);
     expect(await status(), isNull);
   });
