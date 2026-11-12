@@ -5,6 +5,8 @@ import { createAppDatabase } from "@sfa/db";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
+  addOrder,
+  addOrderDirectories,
   addPlan,
   addTask,
   addVisit,
@@ -353,6 +355,44 @@ describe("other events", () => {
     await enqueue(db.ownerUrl, w, "task_changed", { task_ids: [task] });
     await drain(w);
     expect(await row()).toMatchObject({ status: "cancelled" });
+  });
+
+  test("order_accepted: the order and its lines with the server's sums (O.16, ADR-0140)", async () => {
+    const dirs = await addOrderDirectories(db.ownerUrl, w);
+    const order = await addOrder(
+      db.ownerUrl,
+      w,
+      dirs,
+      3,
+      { status: null, nextAt: null },
+      {
+        acceptedAt: "2026-10-18T23:30:00Z",
+        lines: [
+          {
+            product: w.products[0] as string,
+            quantity: 4,
+            lineSum: "40.00",
+            vat: "7.48",
+            weightKg: "1",
+          },
+        ],
+      },
+    );
+    await enqueue(db.ownerUrl, w, "order_accepted", { order_id: order });
+    await drain(w);
+    const [fact] = await q(
+      `SELECT order_date::text AS day, number, total_sum::text AS sum, line_count
+         FROM rpt.fact_order WHERE order_id = $1`,
+      [order],
+    );
+    // 23:30 UTC is already the next day in Warsaw.
+    expect(fact).toEqual({ day: "2026-10-19", number: 3, sum: "40.0000", line_count: 1 });
+    const lines = await q(
+      `SELECT quantity, line_sum::text AS sum FROM rpt.fact_order_line WHERE order_id = $1`,
+      [order],
+    );
+    expect(lines).toEqual([{ quantity: 4, sum: "40.0000" }]);
+    expect(await queued(w)).toEqual([]);
   });
 
   test("outlet moved to another chain: only dim_outlet changes, facts stay", async () => {

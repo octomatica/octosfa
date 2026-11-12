@@ -259,6 +259,25 @@ describe("an Excel export", () => {
     expect(sheet.getRow(2).getCell(3).numFmt).toBe("#,##0.00");
   });
 
+  test("the lines of «Orders» (task O.16, ADR-0140): the order number is a number cell", async () => {
+    const lines = {
+      name: "Order lines",
+      query: { text: "SELECT n AS c0 FROM (VALUES (12), (9)) v(n) ORDER BY n DESC", params: [] },
+      columns: [{ field: "sys.order", label: "Order No.", type: "order" }],
+      labelled: [],
+    } satisfies ExportSheet;
+    const id = await insertExport(w, excelJob(lines));
+    expect(await runExport({ db: app, files }, ids(w, id))).toMatchObject({ outcome: "done" });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(
+      (await object((await rowOf(id))?.storage_key as string)) as unknown as ExcelJS.Buffer,
+    );
+    const sheet = workbook.getWorksheet("Order lines") as ExcelJS.Worksheet;
+    const cell = sheet.getRow(2).getCell(1);
+    expect(cell.type).toBe(ExcelJS.ValueType.Number);
+    expect([cell.value, cell.numFmt, sheet.getRow(3).getCell(1).value]).toEqual([12, "0", 9]);
+  });
+
   test("an export ordered in Russian: the worker's sheet and line in Russian (ADR-0094 п. 8)", async () => {
     const id = await insertExport(w, excelJob(), { locale: "ru" });
     const result = await runExport({ db: app, files }, ids(w, id));

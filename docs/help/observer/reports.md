@@ -15,6 +15,7 @@ order: 20
 | Promo | outlets where the promo is on at the chosen date |
 | Photo report | the photos of the visits, as a feed |
 | Answers | every answer of the visits, one row per answer |
+| Orders | orders by employee, outlet and day: number and sum, the order sum, the lines of the orders (shown while orders are on in the project) |
 
 A report that says it is not set up is waiting for the agency to choose its question: ask your
 contact at the agency.
@@ -30,6 +31,13 @@ contact at the agency.
 
 The filters are part of the page address: copy the link to share the report exactly as you see it.
 Dates are the local dates of the outlets.
+
+## Orders
+
+Shown in the list while orders are on in the project. **Orders by staff, outlet and day** — the
+number and sum of orders; **Order sum** — their total; **Order lines** — every line: order number,
+outlet, SKU, quantity and sum, the table that goes to Excel. The day of an order is the day the
+server accepted it, in the project's time zone; the sums are those of the order cards.
 
 ## Photo report
 

@@ -18,6 +18,7 @@ import {
 } from "../../test/db.ts";
 import { processBatch } from "./outbox.ts";
 import { FILL_ORDERS_BATCH, fillOrders, rebuildProject } from "./rebuild.ts";
+import { refreshOrders } from "./refresh.ts";
 
 let db: TestDatabase;
 let app: ReturnType<typeof createAppDatabase>;
@@ -174,18 +175,42 @@ describe("orders accepted before O.16", () => {
   test("fillOrders gives every order without rows its rows, in batches, once", async () => {
     const world = await createWorld(db.ownerUrl, "Before");
     const dirs = await addOrderDirectories(db.ownerUrl, world);
-    const ids: string[] = [];
-    for (let n = 1; n <= FILL_ORDERS_BATCH + 2; n++) {
-      ids.push(await addOrder(db.ownerUrl, world, dirs, n, NONE));
-    }
-    expect(await fillOrders(app, world.ctx)).toBe(FILL_ORDERS_BATCH + 2);
+    for (let n = 1; n <= 5; n++) await addOrder(db.ownerUrl, world, dirs, n, NONE);
+    // Batches of 2: 2 + 2 + 1, each its own transaction.
+    let transactions = 0;
+    const counted: typeof app = {
+      ...app,
+      withContext: (ctx, fn) => {
+        transactions++;
+        return app.withContext(ctx, fn);
+      },
+    };
+    expect(await fillOrders(counted, world.ctx, 2)).toBe(5);
+    expect(transactions).toBe(3);
     expect(await fillOrders(app, world.ctx)).toBe(0);
+    expect(FILL_ORDERS_BATCH).toBe(500);
     const s = await sums(world);
     expect(s.facts).toEqual(s.orders);
-    expect(s.factLines?.n).toBe(FILL_ORDERS_BATCH + 2);
+    expect(s.factLines?.n).toBe(5);
     // The order of the other project never had its event: filled there, and only there.
     expect(await fillOrders(app, other.ctx)).toBe(1);
     expect(await fillOrders(app, other.ctx)).toBe(0);
+  });
+
+  test("a day's refresh replaces a row stored under another day (time zone changed)", async () => {
+    const world = await createWorld(db.ownerUrl, "Moved day");
+    const dirs = await addOrderDirectories(db.ownerUrl, world);
+    const id = await addOrder(db.ownerUrl, world, dirs, 1, NONE, {
+      acceptedAt: "2026-10-12T10:00:00Z",
+    });
+    expect(await fillOrders(app, world.ctx)).toBe(1);
+    await q(`UPDATE rpt.fact_order SET order_date = '2026-10-11' WHERE order_id = $1`, [id]);
+    await q(`UPDATE rpt.fact_order_line SET order_date = '2026-10-11' WHERE order_id = $1`, [id]);
+    await app.withContext(world.ctx, (tx) => refreshOrders(tx, { date: "2026-10-12" }));
+    const facts = await rows("fact_order", world, "order_id");
+    expect(facts.map((f) => [f.order_id, f.order_date])).toEqual([[id, "2026-10-12"]]);
+    const lines = await rows("fact_order_line", world, "order_id, position");
+    expect(lines.map((l) => l.order_date)).toEqual(["2026-10-12"]);
   });
 
   test("rebuild-reports writes the rows of orders day by day, stale ones replaced", async () => {

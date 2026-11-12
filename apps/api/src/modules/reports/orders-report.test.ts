@@ -282,6 +282,22 @@ describe("roles (RFC-5 «Для кого»)", () => {
     expect(rounded(await ok(pivot, tokens.observer))).toEqual(rounded(await ok(pivot)));
   });
 
+  test("O-12: the Project admin filters by the supervisor S — the orders of S's team", async () => {
+    const [pivot, total, lines] = views();
+    const bySupervisor = { filters: { field: "sys.supervisor", op: "eq", value: S } };
+    expect(rounded(await ok(pivot, tokens.admin, bySupervisor))).toEqual([
+      [W, O1, "2026-10-13", 2, 130.02],
+      [W, O2, "2026-10-14", 1, 25.01],
+    ]);
+    expect(rounded(await ok(total, tokens.admin, bySupervisor))).toEqual([[155.03]]);
+    // The lines of the same orders add up to the same sum.
+    const lineRows = await ok(lines, tokens.admin, bySupervisor);
+    expect(lineRows.rows.map((row) => row[0])).toEqual([11, 10, 10, 9]);
+    expect(rounded(await ok(kpi("sys.order_line_sum"), tokens.admin, bySupervisor))).toEqual([
+      [155.03],
+    ]);
+  });
+
   test("listed while orders are on — for the observer too; it runs by id", async () => {
     const list = async (token: string) => {
       const res = await h.app.inject({
@@ -321,5 +337,58 @@ describe("roles (RFC-5 «Для кого»)", () => {
       (r) => r.template_key === "orders",
     );
     expect(orders?.title).toBe("Заказы");
+  });
+
+  test("an observer of a project hiding names: the report without staff, sums as they are", async () => {
+    await query(
+      h.db.ownerUrl,
+      "UPDATE project SET orders_enabled = true, order_vat_rate = 23, hide_staff_names = true WHERE id = $1",
+      [P],
+    );
+    try {
+      const list = await h.app.inject({
+        method: "GET",
+        url: `${ADMIN}/projects/${P}/reports`,
+        headers: { authorization: `Bearer ${tokens.observer}` },
+      });
+      const entry = (list.json() as { id: string; template_key: string | null }[]).find(
+        (r) => r.template_key === "orders",
+      );
+      expect(entry).toBeDefined();
+      const run = (view: number, token = tokens.observer, screen: object = {}) =>
+        h.app.inject({
+          method: "POST",
+          url: `${ADMIN}/projects/${P}/reports/${entry?.id}/run`,
+          headers: { authorization: `Bearer ${token}` },
+          payload: { view, ...screen },
+        });
+      const pivot = await run(0);
+      expect(pivot.statusCode, pivot.body).toBe(200);
+      const fields = (pivot.json() as Result).columns.map((c) => c.field);
+      expect(fields).not.toContain("sys.user");
+      expect(fields).toContain("sys.outlet");
+      expect(pivot.body).not.toContain("name-");
+      expect(rounded(pivot.json())).toEqual([
+        [O1, "2026-10-13", 2, 130.02],
+        [O2, "2026-10-14", 2, 55.01],
+      ]);
+      expect(rounded((await run(1)).json())).toEqual([[185.03]]);
+      // A filter by a person, or the person as a field — 400, as in the other reports.
+      const bySupervisor = await run(1, tokens.observer, {
+        filters: { field: "sys.supervisor", op: "eq", value: S },
+      });
+      expect(bySupervisor.statusCode).toBe(400);
+      const byUser = await h.app.inject({
+        method: "POST",
+        url: `${ADMIN}/projects/${P}/report-runs`,
+        headers: { authorization: `Bearer ${tokens.observer}` },
+        payload: { definition: { ...views()[0] } },
+      });
+      expect(byUser.statusCode).toBe(400);
+      // The Project admin keeps the names.
+      expect((await run(0, tokens.admin)).json().labels[W]).toBe("name-5");
+    } finally {
+      await query(h.db.ownerUrl, "UPDATE project SET hide_staff_names = false WHERE id = $1", [P]);
+    }
   });
 });

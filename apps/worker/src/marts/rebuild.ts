@@ -142,17 +142,21 @@ export const FILL_ORDERS_BATCH = 500;
 /**
  * Orders accepted without their mart rows (ADR-0140 п. 4): those accepted before `order_accepted`
  * existed (task O.16), or whose event was lost to an older worker. Filled in batches, each in its
- * own transaction under the project's lock. Returns how many orders were filled.
+ * own transaction under the project's lock (`batch` orders each). Returns how many were filled.
  */
-export async function fillOrders(db: AppDatabase, project: ProjectContext): Promise<number> {
+export async function fillOrders(
+  db: AppDatabase,
+  project: ProjectContext,
+  batch = FILL_ORDERS_BATCH,
+): Promise<number> {
   let filled = 0;
   for (;;) {
     const ids = await locked(db, project, async (tx) => {
-      const missing = await ordersWithoutFacts(tx, FILL_ORDERS_BATCH);
+      const missing = await ordersWithoutFacts(tx, batch);
       if (missing.length > 0) await refreshOrders(tx, { orderIds: missing });
       return missing;
     });
     filled += ids.length;
-    if (ids.length < FILL_ORDERS_BATCH) return filled;
+    if (ids.length < batch) return filled;
   }
 }

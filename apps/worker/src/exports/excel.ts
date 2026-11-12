@@ -136,6 +136,9 @@ export function cellOf(
       return answerCell(column, raw, label, locale);
     case "integer":
       return { value: asNumber(raw), numFmt: "#,##0" };
+    // The number of an order (ADR-0140 п. 5): a number to sort and filter by, without separators.
+    case "order":
+      return { value: asNumber(raw), numFmt: "0" };
     case "number":
     case "seconds":
       return { value: asNumber(raw), numFmt: "#,##0.##" };

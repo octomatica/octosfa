@@ -344,8 +344,14 @@ export async function refreshOrders(tx: Transaction, scope: OrderScope): Promise
   const orders = byId
     ? sql`so.id = ANY(${uuids(scope.orderIds)})`
     : sql`${accepted} = ${scope.date}::date`;
-  await tx.execute(sql`DELETE FROM rpt.fact_order_line WHERE ${facts("order_id", "order_date")}`);
-  await tx.execute(sql`DELETE FROM rpt.fact_order WHERE ${facts("order_id", "order_date")}`);
+  // By day: the rows of the day and the rows of the orders that now fall on it. A row stored under
+  // another day (the project's time zone or tzdata changed since) would otherwise break the key.
+  const removed = byId
+    ? facts("order_id", "order_date")
+    : sql`order_date = ${scope.date}::date OR order_id IN (
+        SELECT so.id FROM sales_order so JOIN project p ON p.id = so.project_id WHERE ${orders})`;
+  await tx.execute(sql`DELETE FROM rpt.fact_order_line WHERE ${removed}`);
+  await tx.execute(sql`DELETE FROM rpt.fact_order WHERE ${removed}`);
   await tx.execute(sql`
     INSERT INTO rpt.fact_order (order_id, tenant_id, project_id, order_date, number, user_id,
       supervisor_id, outlet_id, visit_id, accepted_at, currency, line_count, total_quantity,
