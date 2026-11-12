@@ -43,6 +43,7 @@ describe("cells of the sheet «Data»", () => {
 
   test("numbers, money, percents, dates and times, names and labels", () => {
     expect(cellOf(col("integer"), 3, undefined, "UTC")).toEqual({ value: 3, numFmt: "#,##0" });
+    expect(cellOf(col("order"), 1205, undefined, "UTC")).toEqual({ value: 1205, numFmt: "0" });
     expect(cellOf(col("money", { currency: "PLN" }), "12.50", undefined, "UTC")).toEqual({
       value: 12.5,
       numFmt: '#,##0.00 "PLN"',

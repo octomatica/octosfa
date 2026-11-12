@@ -16,7 +16,9 @@ export type ReportEvent =
   | { kind: "product_changed" }
   | { kind: "member_changed"; userIds: readonly string[] }
   /** Not a mart: the worker makes the thumbnail of a photo of a chat (ADR-0106 п. 7). */
-  | { kind: "chat_photo_uploaded"; attachmentId: string };
+  | { kind: "chat_photo_uploaded"; attachmentId: string }
+  /** `orders`: an order is accepted, its rows of `fact_order` and `fact_order_line` (ADR-0140). */
+  | { kind: "order_accepted"; orderId: string };
 
 const sorted = (values: readonly string[]) => [...new Set(values)].sort();
 
@@ -38,6 +40,8 @@ function payload(event: ReportEvent): Record<string, unknown> {
       return { user_ids: sorted(event.userIds) };
     case "chat_photo_uploaded":
       return { attachment_id: event.attachmentId };
+    case "order_accepted":
+      return { order_id: event.orderId };
   }
 }
 

@@ -94,6 +94,8 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     "rpt.fact_photo": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.fact_plan": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.fact_task": ["SELECT", "INSERT", "UPDATE", "DELETE"],
+    "rpt.fact_order": ["SELECT", "INSERT", "UPDATE", "DELETE"],
+    "rpt.fact_order_line": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.fact_visit": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.last_price": ["SELECT", "INSERT", "UPDATE"],
     // Task 5.9 (ADR-0076): exports are created and never deleted; their state is column grants.

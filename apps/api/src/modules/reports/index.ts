@@ -65,8 +65,8 @@ export interface ReportsOptions {
   /** Attributes of outlets and SKU (`reportAttributes` of `catalog`). */
   attributes: ReportAttributes;
   /**
-   * Time zone, cancellation reasons, the questions of standard reports and «Hide staff names from
-   * the client» (`projectSettings` of `projects`).
+   * Time zone, cancellation reasons, the questions of standard reports, «Hide staff names from
+   * the client» and whether orders are on (`projectSettings` of `projects`).
    */
   settings: Pick<
     ProjectSettings,
@@ -76,6 +76,7 @@ export interface ReportsOptions {
     | "setReportParams"
     | "hideStaffNames"
     | "setHideStaffNames"
+    | "orders"
   >;
   /** The last pull of users (`syncState` of `sync`). */
   sync: SyncState;

@@ -107,6 +107,7 @@ const detail = (overrides: Partial<VisitDetail> = {}): VisitDetail => ({
   cancel_comment: null,
   cancelled_at: null,
   task_results: [],
+  orders: [],
   answers: [
     { question_key: "shelf_photo_before", product_id: null, value: ["p1", "p2"] },
     { question_key: "display_ok", product_id: null, value: false },
@@ -534,6 +535,27 @@ describe("card", () => {
     await open(server(), cardPath);
     await screen.findByLabelText("Visit details");
     expect(screen.queryByRole("list", { name: "Task results" })).toBeNull();
+  });
+
+  test("O-7: «order placed» with links to the orders of the visit (O.16)", async () => {
+    const orders = [
+      { id: "1b000000-0000-4000-8000-000000000005", number: 5 },
+      { id: "1b000000-0000-4000-8000-000000000012", number: 12 },
+    ];
+    const fake = server().on(card(summary(1).id), () => json(200, detail({ orders })));
+    await open(fake, cardPath);
+    const facts = await screen.findByLabelText("Visit details");
+    expect(facts.textContent).toContain("OrderOrder placed:No. 5No. 12");
+    for (const o of orders) {
+      const link = within(facts).getByRole("link", { name: `Open order No. ${o.number}` });
+      expect(link.getAttribute("href")).toBe(`/projects/${IDS.project}/orders/${o.id}`);
+    }
+  });
+
+  test("a visit without orders has no order row", async () => {
+    await open(server(), cardPath);
+    const facts = await screen.findByLabelText("Visit details");
+    expect(facts.textContent).not.toContain("Order placed");
   });
 
   test("an unknown visit: not found", async () => {

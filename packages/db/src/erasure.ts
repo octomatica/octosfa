@@ -21,6 +21,8 @@ export const BATCHED_TABLES = [
   "rpt.fact_visit",
   "rpt.fact_plan",
   "rpt.fact_task",
+  "rpt.fact_order_line",
+  "rpt.fact_order",
   "rpt.dim_outlet",
   "rpt.dim_product",
   "rpt.dim_user",

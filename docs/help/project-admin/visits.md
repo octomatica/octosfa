@@ -52,6 +52,9 @@ deleted by the retention term shows "Deleted by retention policy".
 
 **Tasks** lists the results of tasks marked in this visit.
 
+**Order** — **Order placed** with the numbers of the orders sent from this visit; select a number to
+open the order. A visit without orders has no such line.
+
 ## Corrections
 
 Within the correction window (see [Project settings](project-settings.md)) a field worker can

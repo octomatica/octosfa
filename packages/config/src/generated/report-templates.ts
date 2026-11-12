@@ -116,6 +116,99 @@ export const reportTemplatesJson: unknown[] = [
     ]
   },
   {
+    "key": "orders",
+    "title": "Orders",
+    "order": 9,
+    "visible_to_client": true,
+    "views": [
+      {
+        "schema_version": 1,
+        "title": "Orders by staff, outlet and day",
+        "view": "pivot",
+        "rows": [
+          "sys.user",
+          "sys.outlet"
+        ],
+        "columns": [
+          {
+            "field": "sys.date",
+            "grain": "day"
+          }
+        ],
+        "metrics": [
+          {
+            "field": "sys.orders"
+          },
+          {
+            "field": "sys.order_sum"
+          }
+        ],
+        "filters": {
+          "field": "sys.date",
+          "op": "between",
+          "value": {
+            "relative": "last_7_days"
+          }
+        },
+        "sort": [
+          {
+            "field": "sys.user",
+            "dir": "asc"
+          }
+        ]
+      },
+      {
+        "schema_version": 1,
+        "title": "Order sum",
+        "view": "kpi",
+        "metrics": [
+          {
+            "field": "sys.order_sum"
+          }
+        ],
+        "filters": {
+          "field": "sys.date",
+          "op": "between",
+          "value": {
+            "relative": "last_7_days"
+          }
+        }
+      },
+      {
+        "schema_version": 1,
+        "title": "Order lines",
+        "view": "table",
+        "rows": [
+          "sys.order",
+          "sys.outlet",
+          "sys.product"
+        ],
+        "metrics": [
+          {
+            "field": "sys.order_quantity"
+          },
+          {
+            "field": "sys.order_line_sum"
+          }
+        ],
+        "filters": {
+          "field": "sys.date",
+          "op": "between",
+          "value": {
+            "relative": "last_7_days"
+          }
+        },
+        "sort": [
+          {
+            "field": "sys.order",
+            "dir": "desc"
+          }
+        ],
+        "limit": 10000
+      }
+    ]
+  },
+  {
     "key": "photos",
     "title": "Photo report",
     "order": 6,

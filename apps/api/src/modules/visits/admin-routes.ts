@@ -273,6 +273,14 @@ const VisitTaskResult = z
   })
   .meta({ id: "AdminVisitTaskResult" });
 
+const VisitOrderRef = z
+  .object({
+    id: z.uuid(),
+    /** Number of the order in the project. */
+    number: z.number().int(),
+  })
+  .meta({ id: "VisitOrderRef" });
+
 const VisitDetailBody = VisitSummary.extend({
   config_version: z.number().int(),
   /** Template of the config version the visit was filled by; `null` if it cannot be found. */
@@ -300,6 +308,11 @@ const VisitDetailBody = VisitSummary.extend({
   photos: z.array(VisitPhoto),
   /** Results of the tasks of the outlet the visit did (task 4.9, ADR-0057 п. 4), in order received. */
   task_results: z.array(VisitTaskResult),
+  /**
+   * Orders made in this visit (`visit_id` of the order, task O.16, spec §15 «заказ оформлен»), by
+   * number; empty — none. An order and its visit are accepted in any order (scenario O-7).
+   */
+  orders: z.array(VisitOrderRef),
 }).meta({ id: "VisitDetail" });
 
 const RejectionOutlet = z
@@ -456,6 +469,7 @@ const detailBody = (v: VisitCard) => ({
     value: a.value,
   })),
   photos: v.photos.map(photoBody),
+  orders: v.orders.map((o) => ({ id: o.id, number: o.number })),
   task_results: v.taskResults.map((r) => ({
     task: r.task
       ? {

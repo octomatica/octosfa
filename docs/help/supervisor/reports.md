@@ -16,6 +16,7 @@ it.
 | Promo | outlets where the promo is on at the chosen date |
 | Photo report | the photos of the visits, as a feed |
 | Answers | every answer of the visits, one row per answer |
+| Orders | orders by employee, outlet and day: number and sum, the order sum, the lines of the orders (shown while orders are on in the project) |
 | Tasks | tasks by assignee: set, done, overdue, cancelled |
 | Team activity | visits of each employee today: first and last visit, average duration, outside the geofence, last sync |
 
@@ -31,6 +32,13 @@ it.
 
 A report that says it is not set up needs a question chosen by the Project admin in the project
 settings.
+
+## Orders
+
+Shown in the list while orders are on in the project. **Orders by staff, outlet and day** — the
+number and sum of orders; **Order sum** — their total; **Order lines** — every line: order number,
+outlet, SKU, quantity and sum, the table that goes to Excel. The day of an order is the day the
+server accepted it, in the project's time zone; the sums are those of the order cards.
 
 ## Downloads
 

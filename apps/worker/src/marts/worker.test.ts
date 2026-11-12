@@ -5,6 +5,8 @@ import { type AppDatabase, createAppDatabase } from "@sfa/db";
 import pino from "pino";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
+  addOrder,
+  addOrderDirectories,
   addVisit,
   createWorld,
   enqueue,
@@ -186,6 +188,46 @@ describe("createMartWorker", () => {
     expect(await mart(db.ownerUrl, "last_price", ok, "outlet_id")).toHaveLength(1);
     expect(await mart(db.ownerUrl, "last_price", bad, "outlet_id")).toEqual([]);
     expect(jobs).toEqual([{ job: "marts.last_prices", project: bad.project }]);
+    expect(await queued(bad)).toEqual([]);
+  });
+
+  test("orders without their marts get them at the start; a failure holds no events", async () => {
+    const withOrder = async (name: string) => {
+      const w = await createWorld(db.ownerUrl, name);
+      await rebuildProject(app, w.ctx);
+      // As an order accepted before task O.16: no event, no rows in the marts.
+      await addOrder(db.ownerUrl, w, await addOrderDirectories(db.ownerUrl, w), 1, {
+        status: null,
+        nextAt: null,
+      });
+      return w;
+    };
+    const ok = await withOrder("Orders");
+    const bad = await withOrder("No orders");
+    await enqueue(db.ownerUrl, bad, "outlet_changed", { outlet_ids: [bad.outlet] });
+    const { jobs, errors } = reporter();
+    // The filling check and last prices of `bad` pass, its filling of orders fails.
+    let calls = 0;
+    const worker = createMartWorker({
+      db: {
+        ...app,
+        withContext: (ctx, fn) =>
+          ctx.projectId === bad.project && ++calls === 3
+            ? Promise.reject(new Error("connection terminated"))
+            : app.withContext(ctx, fn),
+      },
+      logger: silent,
+      errors,
+      pollSeconds: 3600,
+      firstFill: true,
+    });
+    worker.wake();
+    await worker.idle();
+    await worker.stop();
+    expect(await mart(db.ownerUrl, "fact_order", ok, "order_id")).toHaveLength(1);
+    expect(await mart(db.ownerUrl, "fact_order_line", ok, "order_id")).toHaveLength(1);
+    expect(await mart(db.ownerUrl, "fact_order", bad, "order_id")).toEqual([]);
+    expect(jobs).toEqual([{ job: "marts.orders", project: bad.project }]);
     expect(await queued(bad)).toEqual([]);
   });
 });

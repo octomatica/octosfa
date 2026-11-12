@@ -41,6 +41,7 @@ const FIELD_TYPES = [
   "visit_status",
   "cancel_reason",
   "question",
+  "order",
   "integer",
   "percent",
   "seconds",

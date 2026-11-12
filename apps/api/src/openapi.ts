@@ -21,7 +21,7 @@ import {
 import { createChat } from "./modules/chat/index.ts";
 import { configDocuments, createConfig } from "./modules/config/index.ts";
 import { createLocation } from "./modules/location/index.ts";
-import { createOrders, syncOrders } from "./modules/orders/index.ts";
+import { createOrders, syncOrders, visitOrders } from "./modules/orders/index.ts";
 import { createPlans, planTemplates, syncPlans, visitPlans } from "./modules/plans/index.ts";
 import {
   createProjects,
@@ -131,6 +131,7 @@ export function offlineModules() {
       plans: visitPlans,
       products: visitProducts,
       tasks: visitTasks,
+      orders: visitOrders,
       adminScope: (user, projectId) => projects.adminScope(user, projectId),
       people: lookup,
       org: orgStructure,

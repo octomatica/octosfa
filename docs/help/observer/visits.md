@@ -15,6 +15,7 @@ visit was corrected on the phone after it was finished.
 
 Select an outlet to open the visit: when and where it started and finished, the distance from the
 outlet, the answers by the blocks of the visit and the photos. A per-SKU block is a table of SKU and
-answers. A cancelled visit shows the reason and has no answers.
+answers. A cancelled visit shows the reason and has no answers. **Order placed** lists the numbers
+of the orders sent from the visit, each opens the order.
 
 Photos upload separately from the answers: a photo may show **Waiting for upload** for a while.

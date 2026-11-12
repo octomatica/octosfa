@@ -1463,6 +1463,8 @@ export const rptEventKind = pgEnum("rpt_event_kind", [
   "member_changed",
   /** A photo of a chat is uploaded: the worker makes its thumbnail (ADR-0106 п. 7). */
   "chat_photo_uploaded",
+  /** An order is accepted: its rows of `fact_order` and `fact_order_line` (task O.16, ADR-0140). */
+  "order_accepted",
 ]);
 
 /**
@@ -3102,6 +3104,74 @@ export const salesOrderFinalLine = pgTable(
       "sales_order_final_line_amounts",
       sql`${t.unitPrice} >= 0 AND ${t.lineSum} >= 0 AND ${t.vat} >= 0 AND ${t.weightKg} >= 0`,
     ),
+  ],
+);
+
+// Marts of orders (task O.16, RFC-7 «Отчётность», ADR-0140): schema `rpt` like the marts of slice
+// 5, written by the worker from `sales_order` and `sales_order_line` on `order_accepted`. Here, not
+// with the other marts: they use the money and weight columns of the orders.
+
+/**
+ * Accepted order (ADR-0140 п. 2): the day of acceptance in the project's time zone (the date of the
+ * admin list), the staff member, their supervisor when the worker wrote the row, the outlet and the
+ * server's totals as `sales_order` keeps them. The outlet's chain and region come from `dim_outlet`.
+ */
+export const factOrder = rpt.table(
+  "fact_order",
+  {
+    orderId: uuid("order_id").primaryKey(),
+    ...martColumns(),
+    orderDate: date("order_date").notNull(),
+    number: integer("number").notNull(),
+    userId: uuid("user_id").notNull(),
+    supervisorId: uuid("supervisor_id"),
+    outletId: uuid("outlet_id").notNull(),
+    /** The visit the order was made in (RFC-7: `visit_id` is optional). */
+    visitId: uuid("visit_id"),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }).notNull(),
+    currency: text("currency").notNull(),
+    lineCount: integer("line_count").notNull(),
+    totalQuantity: integer("total_quantity").notNull(),
+    totalSum: money("total_sum").notNull(),
+    totalVat: money("total_vat").notNull(),
+    totalWeightKg: weight("total_weight_kg").notNull(),
+    pricesChanged: boolean("prices_changed").notNull(),
+  },
+  (t) => [
+    martProject("fact_order", t),
+    index("fact_order_project_date_idx").on(t.projectId, t.orderDate),
+    index("fact_order_project_user_date_idx").on(t.projectId, t.userId, t.orderDate),
+    index("fact_order_project_outlet_date_idx").on(t.projectId, t.outletId, t.orderDate),
+  ],
+);
+
+/**
+ * Line of an accepted order (ADR-0140 п. 2) with the order's day, staff member, supervisor and
+ * outlet, so that a line is filtered and scoped without its order. Brand and category come from
+ * `dim_product`.
+ */
+export const factOrderLine = rpt.table(
+  "fact_order_line",
+  {
+    orderId: uuid("order_id").notNull(),
+    position: smallint("position").notNull(),
+    ...martColumns(),
+    orderDate: date("order_date").notNull(),
+    number: integer("number").notNull(),
+    userId: uuid("user_id").notNull(),
+    supervisorId: uuid("supervisor_id"),
+    outletId: uuid("outlet_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    quantity: integer("quantity").notNull(),
+    lineSum: money("line_sum").notNull(),
+    vat: money("vat").notNull(),
+    weightKg: weight("weight_kg").notNull(),
+  },
+  (t) => [
+    primaryKey({ name: "fact_order_line_pk", columns: [t.orderId, t.position] }),
+    martProject("fact_order_line", t),
+    index("fact_order_line_project_date_idx").on(t.projectId, t.orderDate),
+    index("fact_order_line_project_product_date_idx").on(t.projectId, t.productId, t.orderDate),
   ],
 );
 

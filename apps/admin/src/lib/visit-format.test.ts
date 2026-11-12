@@ -130,6 +130,7 @@ function visit(): VisitDetail {
     cancel_comment: null,
     cancelled_at: null,
     task_results: [],
+    orders: [],
     config_version: 2,
     currency: "PLN",
     context: null,

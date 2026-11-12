@@ -13,6 +13,7 @@ import type {
   VisitProducts,
 } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
+import type { VisitOrder, VisitOrders } from "../orders/index.ts";
 import type {
   AdminProjectScope,
   AdminRole,
@@ -206,6 +207,8 @@ export interface VisitCard extends Omit<VisitDetail, "photos" | "taskResults"> {
   sentContext: { outlet: Record<string, string> } | undefined;
   photos: CardPhoto[];
   taskResults: CardTaskResult[];
+  /** Orders made in the visit (task O.16, ADR-0140 п. 6). */
+  orders: VisitOrder[];
 }
 
 export interface CardTemplate {
@@ -234,6 +237,8 @@ export interface VisitsAdminDeps {
   products: Pick<VisitProducts, "describe">;
   /** Text and due date of the tasks of the results (`visitTasks` of `tasks`, task 4.9). */
   tasks: Pick<VisitTasks, "describe">;
+  /** Orders made in a visit (`visitOrders` of `orders`, task O.16). */
+  orders: VisitOrders;
   configs: ConfigDocuments;
   storage: PhotoStorage | undefined;
   now: () => Date;
@@ -562,11 +567,12 @@ export class VisitsAdmin {
     // Tasks are the agency's own work: the client observer gets no task results (ADR-0074 п. 1).
     const results = ctx.role === "observer" ? [] : visit.taskResults;
 
-    const [authors, { outlets, document, reasons, tasks }] = await Promise.all([
+    const [authors, { outlets, document, reasons, tasks, orders }] = await Promise.all([
       this.authors(ctx),
       this.deps.appDb.withContext(ctx, async (tx) => ({
         outlets: await this.deps.outlets.describe(tx, [visit.outletId]),
         tasks: await this.deps.tasks.describe(tx, [...new Set(results.map((r) => r.taskId))]),
+        orders: await this.deps.orders.ofVisit(tx, visit.id),
         document: await this.deps.configs.find(tx, projectId, visit.configVersion),
         reasons:
           visit.cancelReasonKey === null
@@ -634,6 +640,7 @@ export class VisitsAdmin {
         sentContext: sent && { outlet: sent.outlet },
         photos,
         taskResults,
+        orders,
       },
     };
   }

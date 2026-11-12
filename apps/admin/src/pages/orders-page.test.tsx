@@ -278,7 +278,7 @@ describe("the order list", () => {
     }
     await open(off());
     expect(await screen.findByRole("heading", { name: "Orders: Demo Merch" })).toBeTruthy();
-    expect(await screen.findByText("Bob Field")).toBeTruthy();
+    expect(await screen.findByRole("gridcell", { name: "Bob Field" })).toBeTruthy();
     expect((await projectMenu()).queryByRole("link", { name: "Orders" })).toBeNull();
     cleanup();
     await open(off(), `/projects/${IDS.project}/orders/${summary(1).id}`);

@@ -20,7 +20,8 @@ What to look at:
 
 Select an outlet to open the visit card: details (times, locations, distance from the outlet, device
 clock), the answers by the blocks of the template, photos (**Uploaded** or **Waiting for upload**)
-and the results of tasks. A cancelled visit shows its reason and comment.
+and the results of tasks. A cancelled visit shows its reason and comment. **Order placed** lists the
+numbers of the orders sent from the visit, each opens the order.
 
 **Device clock** is flagged when the phone's clock was more than 10 minutes off: the times of the
 visit may be wrong.

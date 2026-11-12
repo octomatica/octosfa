@@ -18,6 +18,12 @@ export const reportTemplateTextsJson: Record<string, Record<string, Record<strin
       "views.2.title": "OOS",
       "views.2.metrics.0.label": "OOS, %"
     },
+    "orders": {
+      "title": "Заказы",
+      "views.0.title": "Сотрудники, точки и дни",
+      "views.1.title": "Сумма заказов",
+      "views.2.title": "Строки заказов"
+    },
     "photos": {
       "title": "Фотоотчёт",
       "views.0.title": "Фотоотчёт"

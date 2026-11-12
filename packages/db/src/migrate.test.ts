@@ -71,6 +71,8 @@ describe("migrations on an empty database (S0-D1)", { timeout: MIGRATIONS_TIMEOU
         "rpt.fact_photo",
         "rpt.fact_plan",
         "rpt.fact_task",
+        "rpt.fact_order",
+        "rpt.fact_order_line",
         "rpt.fact_visit",
         "rpt.last_price",
         // Orders (task O.2, ADR-0128).
