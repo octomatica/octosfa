@@ -475,8 +475,9 @@ class Photos extends Table {
 }
 
 /// What an outbox entry sends: a visit, a photo of a visit, a task set on the phone, a change of a
-/// task, the example photo of a task (ADR-0059 p. 4–5).
-enum OutboxKind { visit, photo, task, taskChange, taskPhoto }
+/// task, the example photo of a task (ADR-0059 p. 4–5), an order draft «Queued» (ADR-0139 p. 1).
+/// Stored by name: a new kind needs no migration.
+enum OutboxKind { visit, photo, task, taskChange, taskPhoto, order }
 
 /// The send queue (RFC-1): an entry is deleted only after the server confirmed it.
 @DataClassName('OutboxRow')
@@ -594,6 +595,11 @@ class SyncState extends Table {
   /// The latest released app version the API told last (`X-Latest-App-Version`, ADR-0069 p. 6);
   /// absent — none is released.
   static const latestAppVersion = 'app.latest_version';
+
+  /// The UUID of the order whose `PUT` is in flight (ADR-0139 p. 3): «Back to draft» waits for the
+  /// outcome. Cleared after the attempt and at the start of the order phase, should a session
+  /// have died meanwhile.
+  static const orderSending = 'orders.sending';
 
   /// The version whose «Update available» strip the worker closed: it is not shown again for it
   /// (ADR-0069 p. 6).

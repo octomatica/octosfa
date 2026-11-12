@@ -137,10 +137,12 @@ class AppDatabase extends _$AppDatabase {
   /// ADR-0124 p. 5). 11: orders — the catalog, outlet data and accepted orders of the order streams,
   /// drafts with their lines, weight and VAT rate of SKU, public name of outlets (O.12, ADR-0131
   /// p. 8, ADR-0137 p. 1). 12: the prices of draft lines last seen, `order_drafts.prices_seen`
-  /// (O.13, ADR-0138 p. 6). Only additions: schema 7
+  /// (O.13, ADR-0138 p. 6). 13: the frozen body of a queued order and «may have reached the
+  /// server», `order_drafts.body` and `send_attempted` (O.14, ADR-0139 p. 1, 3). Only additions:
+  /// schema 7
   /// makes `photos.question_key` nullable, which SQLite does only by copying the table.
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -222,6 +224,14 @@ class AppDatabase extends _$AppDatabase {
       // schema 11 made its `order_drafts` without the column; one migrated from earlier just made
       // the table with it.
       if (from == 11) await m.addColumn(orderDrafts, orderDrafts.pricesSeen);
+      // Schema 13 (ADR-0139 p. 1, 3): the frozen body of a queued order and «may have reached the
+      // server». A table made above at schema 11 or 12 already has them.
+      if (from >= 11 && from < 13) {
+        await _addMissing(m, orderDrafts, [
+          orderDrafts.body,
+          orderDrafts.sendAttempted,
+        ]);
+      }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
@@ -342,13 +352,25 @@ class AppDatabase extends _$AppDatabase {
         await delete(lastPrices).go();
         await delete(teamMembers).go();
         await deleteOrderData();
-        // Their drafts are lost as on a sign-out (RFC-7 «Выход пользователя»).
-        await (delete(
-          orderDraftLines,
-        )..where((l) => l.userId.equals(previous.id))).go();
-        await (delete(
-          orderDrafts,
-        )..where((d) => d.userId.equals(previous.id))).go();
+        // Their drafts are lost as on a sign-out (RFC-7 «Выход пользователя»); their queued orders
+        // stay with the outbox until they sign in again and send them, as unsent visits do
+        // (ADR-0021 p. 8, ADR-0139 p. 7).
+        final lost = selectOnly(orderDrafts)
+          ..addColumns([orderDrafts.outletId])
+          ..where(
+            orderDrafts.userId.equals(previous.id) &
+                orderDrafts.status.equalsValue(OrderDraftStatus.queued).not(),
+          );
+        await (delete(orderDraftLines)..where(
+              (l) => l.userId.equals(previous.id) & l.outletId.isInQuery(lost),
+            ))
+            .go();
+        await (delete(orderDrafts)..where(
+              (d) =>
+                  d.userId.equals(previous.id) &
+                  d.status.equalsValue(OrderDraftStatus.queued).not(),
+            ))
+            .go();
         files = await deleteTasks(const Constant(true));
         await delete(configVersions).go();
         await delete(syncState).go();

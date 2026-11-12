@@ -213,6 +213,7 @@ void main() {
       deliveryDate: '2026-11-14',
       promoParticipation: false,
       status: OrderDraftStatus.draft,
+      sendAttempted: false,
       createdAt: now,
       updatedAt: now,
     );

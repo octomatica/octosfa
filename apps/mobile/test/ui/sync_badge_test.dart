@@ -77,6 +77,18 @@ void main() {
       '3 visits, 41 photos waiting for network',
     );
     expect(
+      syncBadgeState(const SyncStatus(pendingOrders: 1)),
+      SyncBadgeState.waiting,
+    );
+    expect(
+      syncBadgeText(
+        const SyncStatus(pendingVisits: 1, pendingOrders: 2),
+        material,
+        en,
+      ),
+      '1 visit, 2 orders waiting for network',
+    );
+    expect(
       syncBadgeText(const SyncStatus(pendingPhotos: 1), material, en),
       '1 photo waiting for network',
     );

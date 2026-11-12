@@ -151,10 +151,10 @@ enum OrderDraftStatus {
   /// Being filled in.
   draft,
 
-  /// Frozen in the outbox until the server answers (task O.14).
+  /// Frozen in the outbox until the server answers (ADR-0139 p. 1).
   queued,
 
-  /// The server refused the last send for good (task O.14).
+  /// The server refused the last send for good (ADR-0139 p. 4).
   rejected,
 }
 
@@ -208,8 +208,20 @@ class OrderDrafts extends Table {
     Constant(OrderDraftStatus.draft.name),
   )();
 
-  /// `code` of the last refusal (task O.14).
+  /// The last refusal of the server, JSON of `OrderRefusal` (`orders.dart`, ADR-0139 p. 4): its
+  /// code and the fields and lines it names; null — none.
   TextColumn get rejection => text().nullable()();
+
+  /// The body of `PUT /orders/{uuid}` frozen by «Send», JSON (schema 13, ADR-0139 p. 1): every
+  /// attempt sends the same body, so a repeat after a lost answer is the same order (spec §20
+  /// No. 19). Kept on a refusal: its line numbers name the lines of this body.
+  TextColumn get body => text().nullable()();
+
+  /// An attempt with [id] may have reached the server: the order was taken back from the queue
+  /// after a failed attempt without an answer (schema 13, ADR-0139 p. 3). The draft then says
+  /// «This order may already have been received» (spec §12.1).
+  BoolColumn get sendAttempted =>
+      boolean().withDefault(const Constant(false))();
 
   /// The prices of the lines as the worker last saw them (`linePrices` of `orders.dart`, schema
   /// 12, ADR-0138 p. 6): another value now means the catalog changed under the lines, and the

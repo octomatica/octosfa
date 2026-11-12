@@ -27,6 +27,7 @@ class OrderSnapshot {
     this.data = const OutletOrderInfo(),
     this.catalogReady = false,
     this.today = '',
+    this.sending = false,
   });
 
   static Future<OrderSnapshot> load(
@@ -38,14 +39,17 @@ class OrderSnapshot {
     required DateTime now,
   }) async {
     final settings = await orders.settings();
+    final view = await orders.draftView(userId, projectId, outletId);
+    final sending = await orders.sendingOrder();
     return OrderSnapshot(
       settings: settings,
       outlet: await outlet(outletId),
-      view: await orders.draftView(userId, projectId, outletId),
+      view: view,
       catalog: await orders.catalog(),
       data: await orders.outletData(outletId),
       catalogReady: await orders.catalogReady(),
       today: orderToday(settings, now),
+      sending: sending != null && sending == view?.draft.id,
     );
   }
 
@@ -62,6 +66,17 @@ class OrderSnapshot {
 
   /// `YYYY-MM-DD` of the project.
   final String today;
+
+  /// The `PUT` of this queued order is in flight: «Back to draft» waits (RFC-7 «Состояния»).
+  final bool sending;
+
+  OrderDraftStatus get status => draft?.status ?? OrderDraftStatus.draft;
+
+  /// «Queued»: read only (RFC-4 «В очереди»).
+  bool get queued => status == OrderDraftStatus.queued;
+
+  /// The refusal of a «Rejected» draft.
+  OrderRefusal? get refusal => draft == null ? null : OrderRefusal.of(draft!);
 
   OrderDraftRow? get draft => view?.draft;
 
@@ -95,7 +110,7 @@ class OrderSnapshot {
   /// The draft can be sent (spec §6.3): complete details, a line, none unavailable, a valid date.
   bool get sendable {
     final view = this.view;
-    if (view == null || !catalogReady || today.isEmpty) return false;
+    if (view == null || queued || !catalogReady || today.isEmpty) return false;
     return draftSendable(
       view.draft,
       settings,

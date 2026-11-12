@@ -89,7 +89,11 @@ class FlakyNetwork implements HttpClientAdapter {
     if (fault == Break.answer) {
       await response.stream.drain<void>();
       if (killing) return _stop();
-      throw _dropped(options);
+      // The server took it, the answer never came: a receive timeout to the app.
+      throw DioException.receiveTimeout(
+        requestOptions: options,
+        timeout: const Duration(seconds: 30),
+      );
     }
     return response;
   }
@@ -635,6 +639,58 @@ class Server {
   /// The card of task [taskId]: status, the visit that did it.
   Future<Map<String, dynamic>> task(String projectId, String taskId) async =>
       (await _get('/api/admin/v1/projects/$projectId/tasks/$taskId')).data!;
+
+  /// Turns orders of the project on or off with a VAT rate (admin API, ADR-0135).
+  Future<void> setOrders(String projectId, bool on) async {
+    await _dio.patch<Map<String, dynamic>>(
+      '/api/admin/v1/projects/$projectId/order-settings',
+      data: {'enabled': on, if (on) 'vat_rate': '23'},
+    );
+  }
+
+  /// «May create orders» of the field worker [userId] (admin API, ADR-0135).
+  Future<void> setCanOrder(String projectId, String userId, bool on) async {
+    await _dio.patch<Map<String, dynamic>>(
+      '/api/admin/v1/projects/$projectId/users/$userId',
+      data: {'can_order': on},
+    );
+  }
+
+  /// Imports [csv] into the order directory [directory] (admin API, ADR-0130).
+  Future<void> importOrderDirectory(
+    String projectId,
+    String directory,
+    String csv,
+  ) async {
+    final result = await _dio.post<Map<String, dynamic>>(
+      '/api/admin/v1/projects/$projectId/order-directories/$directory/import',
+      data: {'format': 'csv', 'content_base64': base64Encode(utf8.encode(csv))},
+    );
+    expect(result.data!['errors'], isEmpty, reason: directory);
+  }
+
+  /// Ids of the orders of [userId] the server has (admin API, ADR-0136).
+  Future<Set<String>> orderIds(String projectId, String userId) async {
+    final page = (await _get('/api/admin/v1/projects/$projectId/orders', {
+      'user_id': userId,
+      'limit': 200,
+    })).data!;
+    return {
+      for (final o in page['orders'] as List)
+        ((o as Map)['id'] as String).toLowerCase(),
+    };
+  }
+
+  /// The order [orderId] as the admin shows it; null when the server has none.
+  Future<Map<String, dynamic>?> order(String projectId, String orderId) async {
+    try {
+      return (await _get('/api/admin/v1/projects/$projectId/orders/$orderId'))
+          .data!;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return null;
+      rethrow;
+    }
+  }
 
   void close() => _dio.close(force: true);
 }

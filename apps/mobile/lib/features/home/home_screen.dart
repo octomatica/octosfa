@@ -76,6 +76,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// The user may create orders (RFC-7 «Мобилка: где заказы»): the «Orders» tab.
   bool _orders = false;
   StreamSubscription<bool>? _ordersSwitch;
+  StreamSubscription<void>? _ordersQueued;
 
   /// The messenger while the project has it on; its tab is «Chats».
   Messenger? _messenger;
@@ -99,6 +100,10 @@ class _HomeScreenState extends State<HomeScreen> {
     _supervision = widget.work.team?.watchSupervisor().listen((value) {
       if (value != _supervisor) setState(() => _supervisor = value);
     });
+    // «Send» of an order: up at once, as a finished visit (ADR-0139 p. 2).
+    _ordersQueued = widget.work.orders?.queuedEvents.listen(
+      (_) => unawaited(widget.sync?.visitCompleted()),
+    );
     _ordersSwitch = widget.work.orders
         ?.watchSettings()
         .map((s) => s.enabled)
@@ -180,6 +185,7 @@ class _HomeScreenState extends State<HomeScreen> {
     unawaited(_taps?.cancel());
     unawaited(_supervision?.cancel());
     unawaited(_ordersSwitch?.cancel());
+    unawaited(_ordersQueued?.cancel());
     unawaited(_messengerSwitch?.cancel());
     unawaited(_locationSwitch?.cancel());
     unawaited(_messenger?.dispose());
