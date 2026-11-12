@@ -56,7 +56,11 @@ void main() {
     await seedField(db);
     await seedOrders(
       db,
-      orders: orderSettingsJson(discountEdit: true, deliveryTypeEnabled: true),
+      orders: orderSettingsJson(
+        discountEdit: true,
+        deliveryTypeEnabled: true,
+        promoEnabled: true,
+      ),
       outlets: {
         outletA: outletOrderDataJson(
           outletA,
@@ -399,7 +403,7 @@ void main() {
         'discount; without delivery types no method; a promotion by name', (
       tester,
     ) async {
-      await setOrderSettings(db, orderSettingsJson());
+      await setOrderSettings(db, orderSettingsJson(promoEnabled: true));
       await seedDraft();
       await (db.update(
         db.orderDrafts,
@@ -425,6 +429,40 @@ void main() {
         '25.44',
       ]);
     });
+  });
+
+  testScreens('promotions off in the project: no «Promotion» in the PDF of a '
+      'draft or of a sent order, even with one chosen (ADR-0141 p. 9 c)', (
+    tester,
+  ) async {
+    await setOrderSettings(
+      db,
+      orderSettingsJson(discountEdit: true, deliveryTypeEnabled: true),
+    );
+    await seedDraft();
+    await (db.update(
+      db.orderDrafts,
+    )..where((d) => d.outletId.equals(outletA))).write(
+      const OrderDraftsCompanion(
+        promoId: Value('p1000000-0000-4000-8000-000000000001'),
+        promoParticipation: Value(true),
+      ),
+    );
+    await putSent(
+      'o-promo',
+      lines: [preLine(aqua, quantity: 3, price: '85.5000', sum: '256.5000')],
+    );
+    for (final d in [
+      await draftIn(tester, const Locale('en')),
+      await sentIn(tester, const Locale('en'), 'o-promo'),
+    ]) {
+      expect([for (final (k, _) in d.head) k], isNot(contains('Promotion')));
+      final text = await pdfOf(tester, d);
+      expect(text, isNot(contains('Promotion')));
+      expect(text, isNot(contains('Autumn')));
+    }
+    final ru = await draftIn(tester, const Locale('ru'));
+    expect([for (final (k, _) in ru.head) k], isNot(contains('Акция')));
   });
 
   group('the sent order (spec §14 «PDF отправленного заказа»)', () {
@@ -456,6 +494,7 @@ void main() {
       expect(head['Delivery date'], '13 Nov 2026');
       expect(head['Delivery method'], 'Pickup');
       expect(head['Order discount'], '5%');
+      expect(head['Promotion'], 'No');
       expect(d.columns[3].label, 'Discounted price');
       expect(d.rows, [
         ['1', 'Aqua 0.5', '48', '2.37', '', '21.27', '113.76', '24'],
