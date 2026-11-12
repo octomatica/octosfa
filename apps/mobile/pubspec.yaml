@@ -69,6 +69,8 @@ dependencies:
   web_socket_channel: ^3.0.3
   file_selector: ^1.1.0
   firebase_messaging: ^17.0.1
+  pdf: ^3.13.1
+  printing: ^5.15.1
 
 dev_dependencies:
   flutter_test:
@@ -124,6 +126,13 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # The font of the order PDF (O.15, ADR-0141): Latin and Cyrillic, in the app so that the document
+  # is built offline; SIL Open Font License 1.1, its text ships next to the font.
+  assets:
+    - assets/fonts/NotoSans-Regular.ttf
+    - assets/fonts/NotoSans-Bold.ttf
+    - assets/fonts/OFL.txt
 
   # To add assets to your application, add an assets section, like this:
   # assets:

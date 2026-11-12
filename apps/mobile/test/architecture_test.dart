@@ -179,6 +179,12 @@ void main() {
     expect(importersOf('file_selector'), ['lib/chat/chat_attachments.dart']);
   });
 
+  test('only the PDF view adapter uses printing; the order PDF is built by '
+      'package:pdf in its renderer alone (ADR-0141)', () {
+    expect(importersOf('printing'), ['lib/device/pdf_view.dart']);
+    expect(importersOf('pdf'), ['lib/features/orders/order_pdf.dart']);
+  });
+
   test('only the share adapter uses share_plus', () {
     expect(importersOf('share_plus'), ['lib/device/share.dart']);
   });

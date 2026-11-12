@@ -11,6 +11,7 @@ import '../data/team.dart';
 import '../device/about_app.dart';
 import '../device/file_opener.dart';
 import '../device/links.dart';
+import '../device/pdf_view.dart';
 import '../device/share.dart';
 import '../device/storage.dart';
 import '../data/visits.dart';
@@ -49,6 +50,8 @@ class FieldWork {
     this.team,
     this.about,
     this.share = const PluginTextShare(),
+    this.fileShare = const PluginFileShare(),
+    this.pdfView = const PrintingPdfView(),
     this.messenger,
     this.chatGallery = const PluginMultiGallerySource(),
     this.chatFiles = const PluginChatFileSource(),
@@ -102,6 +105,12 @@ class FieldWork {
 
   /// «Share» of «Technical information».
   final TextShare share;
+
+  /// «Share» of the order PDF (spec §14).
+  final FileShare fileShare;
+
+  /// The order PDF in the app (RFC-4 «PDF»).
+  final PdfView pdfView;
 
   /// Makes the messenger of a signed-in user (ADR-0100); the main screen makes one while the
   /// project has it on. Null — no «Chats» tab (widget tests of others).

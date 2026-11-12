@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:sfa_config/sfa_config.dart' show currencyDigits;
 
@@ -7,9 +9,14 @@ import '../../auth/session.dart';
 import '../../data/orders.dart';
 import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
+import '../../ui/widgets/bottom_action_bar.dart';
+import '../../ui/widgets/status_message.dart';
+import '../../ui/widgets/test_id.dart';
 import '../../ui/widgets/number_field.dart' show decimalSeparator;
 import 'order_format.dart';
+import 'order_document.dart';
 import 'order_messages.dart';
+import 'order_pdf_screen.dart';
 
 /// What the screen of a sent order reads (spec §13.3): the order, names from the catalog and the
 /// outlet data on the phone.
@@ -18,6 +25,7 @@ class SentOrderView {
     required this.sent,
     required this.names,
     required this.data,
+    this.settings = OrderSettings.off,
   });
 
   final SentOrder sent;
@@ -25,12 +33,16 @@ class SentOrderView {
   /// SKU, price lists and warehouses by id.
   final Map<String, String> names;
   final OutletOrderInfo data;
+
+  /// What the PDF shows of the discounts and the delivery method (spec §14).
+  final OrderSettings settings;
 }
 
 /// A sent order, read only (RFC-4 «Отправленный заказ», spec §13.3): number, creation on the
 /// phone, the details as «name: value», lines «quantity × price with discount» — the final lines
 /// of the accounting system when there are any —, VAT and totals with pieces and weight. Read from
-/// the phone: opens without the network. «Order PDF» comes with the PDF (task O.15).
+/// the phone: opens without the network. «Order PDF» at the bottom (spec §14); a read that fails
+/// says «Failed to load order details» instead of a spinner (spec §20 No. 24).
 class SentOrderScreen extends StatefulWidget {
   const SentOrderScreen({
     super.key,
@@ -61,6 +73,7 @@ class _SentOrderScreenState extends State<SentOrderScreen> {
         products: [for (final l in SentLine.of(order)) l.productId],
       ),
       data: await orders.outletData(order.outletId.toLowerCase()),
+      settings: await orders.settings(),
     );
   }
 
@@ -85,13 +98,58 @@ class _SentOrderScreenState extends State<SentOrderScreen> {
         ),
         body: view != null
             ? _Body(view: view, responsible: widget.session.user.name)
+            : snapshot.hasError
+            ? Padding(
+                padding: const EdgeInsets.all(SfaSpacing.l),
+                child: StatusMessage(
+                  key: const Key('sent.load_failed'),
+                  status: SfaStatus.error,
+                  text: l10n.orderDetailsLoadFailed,
+                ),
+              )
             : done
             ? Center(
                 child: Text(l10n.ordersSentEmpty, key: const Key('sent.gone')),
               )
             : const Center(child: CircularProgressIndicator()),
+        bottomNavigationBar: view == null
+            ? null
+            : BottomActionBar(
+                child: TestId(
+                  'sent.pdf',
+                  child: FilledButton.tonalIcon(
+                    key: const Key('sent.pdf'),
+                    onPressed: () => _pdf(context, view),
+                    icon: const Icon(Icons.description_outlined),
+                    label: Text(l10n.orderPdfOpen),
+                  ),
+                ),
+              ),
       );
     },
+  );
+
+  void _pdf(BuildContext context, SentOrderView view) => unawaited(
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OrderPdfScreen(
+          share: widget.work.fileShare,
+          view: widget.work.pdfView,
+          // The same source as the draft's (ADR-0141 p. 4).
+          responsible: () =>
+              widget.work.orders!.userName(widget.session.user.id),
+          document: (context, responsible) => sentDocument(
+            context,
+            view.sent,
+            names: view.names,
+            data: view.data,
+            settings: view.settings,
+            responsible: responsible,
+            now: widget.work.clock(),
+          ),
+        ),
+      ),
+    ),
   );
 }
 

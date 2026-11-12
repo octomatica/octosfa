@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/widgets.dart';
@@ -15,6 +16,7 @@ import 'package:sfa/data/orders.dart';
 import 'package:sfa/data/team.dart';
 import 'package:sfa/data/visits.dart';
 import 'package:sfa/device/about_app.dart';
+import 'package:sfa/device/pdf_view.dart';
 import 'package:sfa/device/share.dart';
 import 'package:sfa/device/storage.dart';
 import 'package:sfa/location/geolocation.dart';
@@ -34,6 +36,38 @@ class FakeShare implements TextShare {
   @override
   Future<void> share(String text, {String? subject, Rect? origin}) async =>
       shared.add((text: text, subject: subject));
+}
+
+/// The share sheet with a file in tests: keeps what was shared.
+class FakeFileShare implements FileShare {
+  final shared = <({Uint8List bytes, String name, String mimeType})>[];
+
+  @override
+  Future<void> shareFile(
+    Uint8List bytes, {
+    required String name,
+    required String mimeType,
+    Rect? origin,
+  }) async => shared.add((bytes: bytes, name: name, mimeType: mimeType));
+}
+
+/// The PDF viewer in tests: the OS rasterizer is not there, so it says how many bytes it got.
+class FakePdfView implements PdfView {
+  const FakePdfView();
+
+  @override
+  Widget view(
+    Uint8List bytes, {
+    required Color background,
+    required Widget loading,
+    required Widget Function(BuildContext context) error,
+  }) => ColoredBox(
+    color: background,
+    child: SizedBox.expand(
+      key: const Key('pdf.view'),
+      child: Semantics(label: '${bytes.length}'),
+    ),
+  );
 }
 
 /// Location of the phone in tests: [fix] answers at once, null never answers (GPS silent).
@@ -225,6 +259,7 @@ FieldWork fieldWork(
   bool team = false,
   AboutApp? about,
   TextShare? share,
+  FileShare? fileShare,
   Messenger Function(Session session)? messenger,
   NotificationSettings? notifications,
   bool orders = false,
@@ -260,6 +295,8 @@ FieldWork fieldWork(
     team: team ? TeamData(db, clock: clock) : null,
     about: about,
     share: share ?? FakeShare(),
+    fileShare: fileShare ?? FakeFileShare(),
+    pdfView: const FakePdfView(),
     messenger: messenger,
     notifications: notifications,
     newId: () => '00000000-0000-4000-8000-${(++n).toString().padLeft(12, '0')}',
