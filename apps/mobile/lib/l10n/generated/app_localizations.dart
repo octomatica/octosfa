@@ -3903,6 +3903,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Order · {outlet}'**
   String uploadOrder(String outlet);
+
+  /// No description provided for @orderPdf.
+  ///
+  /// In en, this message translates to:
+  /// **'PDF'**
+  String get orderPdf;
+
+  /// No description provided for @orderPdfOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Order PDF'**
+  String get orderPdfOpen;
+
+  /// No description provided for @orderPdfShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get orderPdfShare;
+
+  /// No description provided for @orderPdfShareAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Share: print, email, messenger'**
+  String get orderPdfShareAll;
+
+  /// No description provided for @orderPdfPages.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 page} other{{count} pages}} · built on the phone'**
+  String orderPdfPages(int count);
+
+  /// No description provided for @orderPdfFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to generate the document'**
+  String get orderPdfFailed;
+
+  /// No description provided for @orderDetailsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load order details. Check your network connection.'**
+  String get orderDetailsLoadFailed;
+
+  /// No description provided for @orderPdfDraftTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Order (draft)'**
+  String get orderPdfDraftTitle;
+
+  /// No description provided for @orderPdfGenerated.
+  ///
+  /// In en, this message translates to:
+  /// **'Generated {date} {time}'**
+  String orderPdfGenerated(String date, String time);
+
+  /// No description provided for @orderPdfCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Created'**
+  String get orderPdfCreated;
+
+  /// No description provided for @orderPdfAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Address'**
+  String get orderPdfAddress;
+
+  /// No description provided for @orderPdfOrderDiscount.
+  ///
+  /// In en, this message translates to:
+  /// **'Order discount'**
+  String get orderPdfOrderDiscount;
+
+  /// No description provided for @orderPdfLineNo.
+  ///
+  /// In en, this message translates to:
+  /// **'No.'**
+  String get orderPdfLineNo;
+
+  /// No description provided for @orderPdfProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Product'**
+  String get orderPdfProduct;
+
+  /// No description provided for @orderPdfQuantity.
+  ///
+  /// In en, this message translates to:
+  /// **'Pcs'**
+  String get orderPdfQuantity;
+
+  /// No description provided for @orderPdfListPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'List price'**
+  String get orderPdfListPrice;
+
+  /// No description provided for @orderPdfDiscountedPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Discounted price'**
+  String get orderPdfDiscountedPrice;
+
+  /// No description provided for @orderPdfLineDiscount.
+  ///
+  /// In en, this message translates to:
+  /// **'Disc.'**
+  String get orderPdfLineDiscount;
+
+  /// No description provided for @orderPdfSum.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount'**
+  String get orderPdfSum;
+
+  /// No description provided for @orderPdfWeight.
+  ///
+  /// In en, this message translates to:
+  /// **'Kg'**
+  String get orderPdfWeight;
+
+  /// No description provided for @orderPdfDraftNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Amounts are a preview; the server sets final prices when it accepts the order. Currency: {currency}.'**
+  String orderPdfDraftNote(String currency);
+
+  /// No description provided for @orderPdfSentNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Prices were set by the server on acceptance; discounts are already in the price. Currency: {currency}.'**
+  String orderPdfSentNote(String currency);
+
+  /// No description provided for @orderPdfFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Order'**
+  String get orderPdfFile;
+
+  /// No description provided for @orderPdfOutletCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Outlet code'**
+  String get orderPdfOutletCode;
 }
 
 class _AppLocalizationsDelegate

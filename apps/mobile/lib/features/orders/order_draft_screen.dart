@@ -23,13 +23,21 @@ import 'order_snapshot.dart';
 /// the bottom. «Queued» (RFC-4): a banner, read-only lines and only «Back to draft»; «Rejected»: a
 /// red banner with the reason, the fields and lines the server named, «Send again» (ADR-0139).
 class OrderDraftScreen extends StatelessWidget {
-  const OrderDraftScreen({super.key, this.onDetails, this.onCatalog});
+  const OrderDraftScreen({
+    super.key,
+    this.onDetails,
+    this.onCatalog,
+    this.onPdf,
+  });
 
   /// Opens «Details» of the draft.
   final VoidCallback? onDetails;
 
   /// Opens the catalog of the draft.
   final VoidCallback? onCatalog;
+
+  /// Opens the PDF of the draft as the screen shows it (spec §14); null — no «PDF».
+  final void Function(OrderSnapshot snapshot)? onPdf;
 
   void _say(BuildContext context, SnackBar bar) {
     ScaffoldMessenger.of(context)
@@ -172,6 +180,26 @@ class OrderDraftScreen extends StatelessWidget {
               ],
             ),
             actions: [
+              // «PDF» of a ready draft, a queued one too (RFC-7 «Состояния»); otherwise «Order
+              // details are not filled in» (spec §6.3).
+              if (ready && onPdf != null)
+                TestId(
+                  'order.pdf',
+                  child: IconButton(
+                    key: const Key('order.pdf'),
+                    tooltip: l10n.orderPdf,
+                    icon: const Icon(Icons.description_outlined),
+                    onPressed: () => state.snapshot.complete
+                        ? onPdf!(state.snapshot)
+                        : _say(
+                            context,
+                            SnackBar(
+                              key: const Key('order.details_incomplete'),
+                              content: Text(l10n.orderDetailsIncomplete),
+                            ),
+                          ),
+                  ),
+                ),
               // A queued order is not deleted (RFC-4: it is already sent for the worker).
               if (ready && !state.snapshot.queued)
                 PopupMenuButton<void>(
