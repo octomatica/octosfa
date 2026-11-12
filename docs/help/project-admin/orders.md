@@ -6,8 +6,9 @@ order: 92
 ---
 
 **Orders** in the side menu (group «Field work») lists the orders the phones have sent and the server
-has accepted, newest first. The menu item is there even while orders are off in **Settings → Orders**:
-orders accepted earlier stay visible.
+has accepted, newest first. The menu item is there while orders are on in **Settings → Orders**.
+Turning orders off hides the item but deletes nothing: the list still opens by a link, and once
+orders are on again the item shows the orders accepted earlier.
 
 ## Find an order
 

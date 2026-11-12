@@ -1172,6 +1172,8 @@ components:
           type: boolean
         location_log_enabled:
           type: boolean
+        orders_enabled:
+          type: boolean
         created_at:
           type: string
           format: date-time
@@ -1186,6 +1188,7 @@ components:
         - photo_retention_months
         - hide_staff_names
         - location_log_enabled
+        - orders_enabled
         - created_at
       additionalProperties: false
     ProjectSettings:

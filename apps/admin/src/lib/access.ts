@@ -110,11 +110,23 @@ export function canViewVisits(user: SessionUser, projectId: string): boolean {
 }
 
 /**
- * Who opens «Orders» (task O.10, ADR-0136 п. 7): Platform admin, the Project admin, a supervisor
- * (their subtree) and the client observer (read only) — whether orders are on or not.
+ * Who opens «Orders» (task O.10, ADR-0136 п. 1): Platform admin, the Project admin, a supervisor
+ * (their subtree) and the client observer (read only) — whether orders are on or not: the screen
+ * opens by a link even while they are off, the orders accepted earlier stay readable.
  */
 export function canViewOrders(user: SessionUser, projectId: string): boolean {
   return canViewVisits(user, projectId);
+}
+
+/**
+ * «Orders» in the project menu (ADR-0136 п. 7, the owner, 2026-11-12): who opens them, only while
+ * orders are on in the project; turned on again, the item shows the earlier orders.
+ */
+export function showsOrdersItem(
+  user: SessionUser,
+  project: { id: string; orders_enabled: boolean } | undefined,
+): boolean {
+  return project?.orders_enabled === true && canViewOrders(user, project.id);
 }
 
 /**

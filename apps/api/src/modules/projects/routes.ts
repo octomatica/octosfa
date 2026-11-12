@@ -81,6 +81,11 @@ const Project = z
      * `…/location-settings`.
      */
     location_log_enabled: z.boolean(),
+    /**
+     * «Orders» of the project (RFC-7, ADR-0135): the admin shows «Orders» in the menu only while
+     * they are on (ADR-0136 п. 7); changed in `…/order-settings`.
+     */
+    orders_enabled: z.boolean(),
     created_at: z.iso.datetime(),
   })
   .meta({ id: "Project" });
@@ -194,6 +199,7 @@ const projectBody = (p: ProjectRow) => ({
   photo_retention_months: p.photoRetentionMonths,
   hide_staff_names: p.hideStaffNames,
   location_log_enabled: p.locationLogEnabled,
+  orders_enabled: p.ordersEnabled,
   created_at: p.createdAt.toISOString(),
 });
 

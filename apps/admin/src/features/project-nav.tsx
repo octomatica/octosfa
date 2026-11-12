@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useAvailableChats } from "@/features/chats/queries";
 import { useProjects, useTenantProjects } from "@/features/queries";
 import { useT } from "@/i18n";
-import { canUseChats, canViewDayMap, ownProjects } from "@/lib/access";
+import { canUseChats, canViewDayMap, ownProjects, showsOrdersItem } from "@/lib/access";
 import { isSectionActive, projectSections } from "@/lib/project-nav";
 import type { SessionUser } from "@/lib/session";
 
@@ -33,6 +33,7 @@ export function ProjectNav({
     projectId,
     chats && { unread: chats.unread_total },
     canViewDayMap(user, project),
+    showsOrdersItem(user, project),
   );
   return (
     <nav id={MENU_ID} aria-label={t.label} className="grid content-start gap-5 text-sm">

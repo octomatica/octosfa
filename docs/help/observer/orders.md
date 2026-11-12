@@ -6,7 +6,8 @@ order: 35
 ---
 
 **Orders** lists the orders of your project that the server has accepted, newest first. You see them
-read only: nothing here changes an order or its transfer.
+read only: nothing here changes an order or its transfer. The menu item is there while orders are on
+in the project.
 
 ## Find an order
 

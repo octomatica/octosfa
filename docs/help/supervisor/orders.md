@@ -6,7 +6,8 @@ order: 32
 ---
 
 **Orders** in the side menu lists the orders your team has sent: yours and those of everyone below
-you in the team. An order of someone outside your team does not open.
+you in the team. An order of someone outside your team does not open. The menu item is there while
+orders are on in the project.
 
 ## Find an order
 
