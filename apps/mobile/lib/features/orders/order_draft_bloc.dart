@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../data/db/database.dart';
 import '../../data/orders.dart';
+import 'order_send.dart';
 import 'order_snapshot.dart';
 
 sealed class OrderDraftEvent {
@@ -43,12 +44,31 @@ final class DraftLinesSaved extends OrderDraftEvent {
   final List<LineChange> changes;
 }
 
+/// «Send» (RFC-7 «Состояния»): the order freezes and goes to the outbox; also «Send again» of a
+/// rejected one.
+final class SendTapped extends OrderDraftEvent {
+  const SendTapped();
+}
+
+/// «Back to draft» of a queued order.
+final class UnqueueTapped extends OrderDraftEvent {
+  const UnqueueTapped();
+}
+
+/// «Delete draft», confirmed (spec §6.4).
+final class DeleteConfirmed extends OrderDraftEvent {
+  const DeleteConfirmed();
+}
+
 enum DraftStage {
   loading,
 
   /// The first sync of the catalog streams is not finished (spec R-DATA-2).
   catalogUnavailable,
   ready,
+
+  /// The draft is gone: sent and accepted, or deleted elsewhere.
+  gone,
 }
 
 class OrderDraftState {
@@ -63,6 +83,10 @@ class OrderDraftState {
     this.toDetails = 0,
     this.lineRemoved = 0,
     this.saveFailed = 0,
+    this.queued = 0,
+    this.deleted = 0,
+    this.sent = 0,
+    this.sentNumber,
   });
 
   final DraftStage stage;
@@ -84,6 +108,17 @@ class OrderDraftState {
   final int lineRemoved;
   final int saveFailed;
 
+  /// «Send» queued the order: «The order is saved and will be sent automatically» (spec §19).
+  final int queued;
+
+  /// The draft was deleted: the screen closes with «Order draft deleted».
+  final int deleted;
+
+  /// The server accepted the order while the screen was open: it closes with «Order sent (No.
+  /// N)» (spec §12.2).
+  final int sent;
+  final int? sentNumber;
+
   DraftView? get view => snapshot.view;
 
   /// The lines of [group], in the order of adding.
@@ -104,6 +139,10 @@ class OrderDraftState {
     int? toDetails,
     int? lineRemoved,
     int? saveFailed,
+    int? queued,
+    int? deleted,
+    int? sent,
+    int? sentNumber,
   }) => OrderDraftState(
     stage: stage ?? this.stage,
     snapshot: snapshot ?? this.snapshot,
@@ -115,6 +154,10 @@ class OrderDraftState {
     toDetails: toDetails ?? this.toDetails,
     lineRemoved: lineRemoved ?? this.lineRemoved,
     saveFailed: saveFailed ?? this.saveFailed,
+    queued: queued ?? this.queued,
+    deleted: deleted ?? this.deleted,
+    sent: sent ?? this.sent,
+    sentNumber: sentNumber ?? this.sentNumber,
   );
 }
 
@@ -141,7 +184,10 @@ class OrderDraftBloc extends Bloc<OrderDraftEvent, OrderDraftState> {
       return next;
     });
     on<AddProductsTapped>((_, emit) {
-      final ready = state.stage == DraftStage.ready && state.snapshot.complete;
+      final ready =
+          state.stage == DraftStage.ready &&
+          state.snapshot.complete &&
+          !state.snapshot.queued;
       emit(
         ready
             ? state.copyWith(toCatalog: state.toCatalog + 1)
@@ -150,6 +196,24 @@ class OrderDraftBloc extends Bloc<OrderDraftEvent, OrderDraftState> {
     });
     on<LineRemoved>(_removed);
     on<LineRestored>(_restored);
+    on<SendTapped>(_send);
+    on<UnqueueTapped>((_, emit) async {
+      try {
+        await _orders.unqueue(userId, outletId);
+      } on Object {
+        emit(state.copyWith(saveFailed: state.saveFailed + 1));
+      }
+    });
+    on<DeleteConfirmed>((_, emit) async {
+      try {
+        if (await _orders.deleteDraft(userId, outletId)) {
+          _deletedHere = true;
+          emit(state.copyWith(deleted: state.deleted + 1));
+        }
+      } on Object {
+        emit(state.copyWith(saveFailed: state.saveFailed + 1));
+      }
+    });
     on<DraftLinesSaved>((e, emit) async {
       try {
         await _orders.saveLines(userId, outletId, e.changes);
@@ -171,6 +235,10 @@ class OrderDraftBloc extends Bloc<OrderDraftEvent, OrderDraftState> {
   final String? visitId;
 
   StreamSubscription<void>? _sources;
+
+  /// The UUID the draft had when last read: an accepted order is found by it.
+  String? _lastId;
+  bool _deletedHere = false;
   Future<void> _reloads = Future.value();
   bool _first = true;
 
@@ -202,11 +270,31 @@ class OrderDraftBloc extends Bloc<OrderDraftEvent, OrderDraftState> {
       outletId: outletId,
       now: _clock(),
     );
+    // Gone stays gone: the screen is closing.
+    if (state.stage == DraftStage.gone) return;
+    if (snapshot.view == null && _lastId != null) {
+      // The draft went: the server accepted it (spec §12.2), or it was deleted.
+      final number = _deletedHere
+          ? null
+          : await _orders.acceptedNumber(_lastId!);
+      _lastId = null;
+      emit(
+        state.copyWith(
+          stage: DraftStage.gone,
+          snapshot: snapshot,
+          sent: number == null ? null : state.sent + 1,
+          sentNumber: number,
+        ),
+      );
+      return;
+    }
+    _lastId = snapshot.draft?.id ?? _lastId;
     final stage = snapshot.catalogReady
         ? DraftStage.ready
         : DraftStage.catalogUnavailable;
     var changed = false;
-    if (stage == DraftStage.ready) {
+    // A queued order is frozen (RFC-7): its prices are looked at again once it is a draft.
+    if (stage == DraftStage.ready && !snapshot.queued) {
       try {
         changed = await _orders.takePriceChange(userId, outletId);
       } on Object {
@@ -229,6 +317,38 @@ class OrderDraftBloc extends Bloc<OrderDraftEvent, OrderDraftState> {
         toDetails: details ? state.toDetails + 1 : null,
       ),
     );
+  }
+
+  /// Freezes what the worker sees and queues it (RFC-7 «Отправить»): the check «can be sent» is
+  /// done now (spec §6.3); the queued order the server checks itself.
+  Future<void> _send(SendTapped _, Emitter<OrderDraftState> emit) async {
+    final snapshot = state.snapshot;
+    final view = snapshot.view;
+    if (state.stage != DraftStage.ready || view == null || !snapshot.sendable) {
+      return;
+    }
+    try {
+      final draft = view.draft;
+      final visitId = draft.visitId;
+      final visit = visitId == null ? null : await _orders.visit(visitId);
+      final body = orderUploadBody(
+        snapshot,
+        now: _clock(),
+        visitId: visitTakesOrder(visit, snapshot.settings, snapshot.today)
+            ? visitId
+            : null,
+      );
+      final queued = await _orders.queue(
+        seen: draft,
+        seenLines: [for (final l in view.lines) l.line],
+        body: body,
+        newId: _newId,
+      );
+      // Not queued: the draft changed meanwhile, the next read shows it as it is.
+      if (queued) emit(state.copyWith(queued: state.queued + 1));
+    } on Object {
+      emit(state.copyWith(saveFailed: state.saveFailed + 1));
+    }
   }
 
   Future<void> _removed(LineRemoved e, Emitter<OrderDraftState> emit) async {

@@ -14589,6 +14589,30 @@ class $OrderDraftsTable extends OrderDrafts
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _bodyMeta = const VerificationMeta('body');
+  @override
+  late final GeneratedColumn<String> body = GeneratedColumn<String>(
+    'body',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sendAttemptedMeta = const VerificationMeta(
+    'sendAttempted',
+  );
+  @override
+  late final GeneratedColumn<bool> sendAttempted = GeneratedColumn<bool>(
+    'send_attempted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("send_attempted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _pricesSeenMeta = const VerificationMeta(
     'pricesSeen',
   );
@@ -14640,6 +14664,8 @@ class $OrderDraftsTable extends OrderDrafts
     comment,
     status,
     rejection,
+    body,
+    sendAttempted,
     pricesSeen,
     createdAt,
     updatedAt,
@@ -14766,6 +14792,21 @@ class $OrderDraftsTable extends OrderDrafts
         rejection.isAcceptableOrUnknown(data['rejection']!, _rejectionMeta),
       );
     }
+    if (data.containsKey('body')) {
+      context.handle(
+        _bodyMeta,
+        body.isAcceptableOrUnknown(data['body']!, _bodyMeta),
+      );
+    }
+    if (data.containsKey('send_attempted')) {
+      context.handle(
+        _sendAttemptedMeta,
+        sendAttempted.isAcceptableOrUnknown(
+          data['send_attempted']!,
+          _sendAttemptedMeta,
+        ),
+      );
+    }
     if (data.containsKey('prices_seen')) {
       context.handle(
         _pricesSeenMeta,
@@ -14863,6 +14904,14 @@ class $OrderDraftsTable extends OrderDrafts
         DriftSqlType.string,
         data['${effectivePrefix}rejection'],
       ),
+      body: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}body'],
+      ),
+      sendAttempted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}send_attempted'],
+      )!,
       pricesSeen: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}prices_seen'],
@@ -14922,8 +14971,19 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
   final String? comment;
   final OrderDraftStatus status;
 
-  /// `code` of the last refusal (task O.14).
+  /// The last refusal of the server, JSON of `OrderRefusal` (`orders.dart`, ADR-0139 p. 4): its
+  /// code and the fields and lines it names; null — none.
   final String? rejection;
+
+  /// The body of `PUT /orders/{uuid}` frozen by «Send», JSON (schema 13, ADR-0139 p. 1): every
+  /// attempt sends the same body, so a repeat after a lost answer is the same order (spec §20
+  /// No. 19). Kept on a refusal: its line numbers name the lines of this body.
+  final String? body;
+
+  /// An attempt with [id] may have reached the server: the order was taken back from the queue
+  /// after a failed attempt without an answer (schema 13, ADR-0139 p. 3). The draft then says
+  /// «This order may already have been received» (spec §12.1).
+  final bool sendAttempted;
 
   /// The prices of the lines as the worker last saw them (`linePrices` of `orders.dart`, schema
   /// 12, ADR-0138 p. 6): another value now means the catalog changed under the lines, and the
@@ -14949,6 +15009,8 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
     this.comment,
     required this.status,
     this.rejection,
+    this.body,
+    required this.sendAttempted,
     this.pricesSeen,
     required this.createdAt,
     required this.updatedAt,
@@ -14996,6 +15058,10 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
     if (!nullToAbsent || rejection != null) {
       map['rejection'] = Variable<String>(rejection);
     }
+    if (!nullToAbsent || body != null) {
+      map['body'] = Variable<String>(body);
+    }
+    map['send_attempted'] = Variable<bool>(sendAttempted);
     if (!nullToAbsent || pricesSeen != null) {
       map['prices_seen'] = Variable<String>(pricesSeen);
     }
@@ -15042,6 +15108,8 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
       rejection: rejection == null && nullToAbsent
           ? const Value.absent()
           : Value(rejection),
+      body: body == null && nullToAbsent ? const Value.absent() : Value(body),
+      sendAttempted: Value(sendAttempted),
       pricesSeen: pricesSeen == null && nullToAbsent
           ? const Value.absent()
           : Value(pricesSeen),
@@ -15074,6 +15142,8 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
         serializer.fromJson<String>(json['status']),
       ),
       rejection: serializer.fromJson<String?>(json['rejection']),
+      body: serializer.fromJson<String?>(json['body']),
+      sendAttempted: serializer.fromJson<bool>(json['sendAttempted']),
       pricesSeen: serializer.fromJson<String?>(json['pricesSeen']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -15101,6 +15171,8 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
         $OrderDraftsTable.$converterstatus.toJson(status),
       ),
       'rejection': serializer.toJson<String?>(rejection),
+      'body': serializer.toJson<String?>(body),
+      'sendAttempted': serializer.toJson<bool>(sendAttempted),
       'pricesSeen': serializer.toJson<String?>(pricesSeen),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -15124,6 +15196,8 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
     Value<String?> comment = const Value.absent(),
     OrderDraftStatus? status,
     Value<String?> rejection = const Value.absent(),
+    Value<String?> body = const Value.absent(),
+    bool? sendAttempted,
     Value<String?> pricesSeen = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -15146,6 +15220,8 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
     comment: comment.present ? comment.value : this.comment,
     status: status ?? this.status,
     rejection: rejection.present ? rejection.value : this.rejection,
+    body: body.present ? body.value : this.body,
+    sendAttempted: sendAttempted ?? this.sendAttempted,
     pricesSeen: pricesSeen.present ? pricesSeen.value : this.pricesSeen,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -15180,6 +15256,10 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
       comment: data.comment.present ? data.comment.value : this.comment,
       status: data.status.present ? data.status.value : this.status,
       rejection: data.rejection.present ? data.rejection.value : this.rejection,
+      body: data.body.present ? data.body.value : this.body,
+      sendAttempted: data.sendAttempted.present
+          ? data.sendAttempted.value
+          : this.sendAttempted,
       pricesSeen: data.pricesSeen.present
           ? data.pricesSeen.value
           : this.pricesSeen,
@@ -15207,6 +15287,8 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
           ..write('comment: $comment, ')
           ..write('status: $status, ')
           ..write('rejection: $rejection, ')
+          ..write('body: $body, ')
+          ..write('sendAttempted: $sendAttempted, ')
           ..write('pricesSeen: $pricesSeen, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -15215,7 +15297,7 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     userId,
     outletId,
     id,
@@ -15232,10 +15314,12 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
     comment,
     status,
     rejection,
+    body,
+    sendAttempted,
     pricesSeen,
     createdAt,
     updatedAt,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -15256,6 +15340,8 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
           other.comment == this.comment &&
           other.status == this.status &&
           other.rejection == this.rejection &&
+          other.body == this.body &&
+          other.sendAttempted == this.sendAttempted &&
           other.pricesSeen == this.pricesSeen &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -15278,6 +15364,8 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
   final Value<String?> comment;
   final Value<OrderDraftStatus> status;
   final Value<String?> rejection;
+  final Value<String?> body;
+  final Value<bool> sendAttempted;
   final Value<String?> pricesSeen;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -15299,6 +15387,8 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
     this.comment = const Value.absent(),
     this.status = const Value.absent(),
     this.rejection = const Value.absent(),
+    this.body = const Value.absent(),
+    this.sendAttempted = const Value.absent(),
     this.pricesSeen = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -15321,6 +15411,8 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
     this.comment = const Value.absent(),
     this.status = const Value.absent(),
     this.rejection = const Value.absent(),
+    this.body = const Value.absent(),
+    this.sendAttempted = const Value.absent(),
     this.pricesSeen = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -15348,6 +15440,8 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
     Expression<String>? comment,
     Expression<String>? status,
     Expression<String>? rejection,
+    Expression<String>? body,
+    Expression<bool>? sendAttempted,
     Expression<String>? pricesSeen,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -15370,6 +15464,8 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
       if (comment != null) 'comment': comment,
       if (status != null) 'status': status,
       if (rejection != null) 'rejection': rejection,
+      if (body != null) 'body': body,
+      if (sendAttempted != null) 'send_attempted': sendAttempted,
       if (pricesSeen != null) 'prices_seen': pricesSeen,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -15394,6 +15490,8 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
     Value<String?>? comment,
     Value<OrderDraftStatus>? status,
     Value<String?>? rejection,
+    Value<String?>? body,
+    Value<bool>? sendAttempted,
     Value<String?>? pricesSeen,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -15416,6 +15514,8 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
       comment: comment ?? this.comment,
       status: status ?? this.status,
       rejection: rejection ?? this.rejection,
+      body: body ?? this.body,
+      sendAttempted: sendAttempted ?? this.sendAttempted,
       pricesSeen: pricesSeen ?? this.pricesSeen,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -15476,6 +15576,12 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
     if (rejection.present) {
       map['rejection'] = Variable<String>(rejection.value);
     }
+    if (body.present) {
+      map['body'] = Variable<String>(body.value);
+    }
+    if (sendAttempted.present) {
+      map['send_attempted'] = Variable<bool>(sendAttempted.value);
+    }
     if (pricesSeen.present) {
       map['prices_seen'] = Variable<String>(pricesSeen.value);
     }
@@ -15510,6 +15616,8 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
           ..write('comment: $comment, ')
           ..write('status: $status, ')
           ..write('rejection: $rejection, ')
+          ..write('body: $body, ')
+          ..write('sendAttempted: $sendAttempted, ')
           ..write('pricesSeen: $pricesSeen, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -24309,6 +24417,8 @@ typedef $$OrderDraftsTableCreateCompanionBuilder =
       Value<String?> comment,
       Value<OrderDraftStatus> status,
       Value<String?> rejection,
+      Value<String?> body,
+      Value<bool> sendAttempted,
       Value<String?> pricesSeen,
       required DateTime createdAt,
       required DateTime updatedAt,
@@ -24332,6 +24442,8 @@ typedef $$OrderDraftsTableUpdateCompanionBuilder =
       Value<String?> comment,
       Value<OrderDraftStatus> status,
       Value<String?> rejection,
+      Value<String?> body,
+      Value<bool> sendAttempted,
       Value<String?> pricesSeen,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
@@ -24425,6 +24537,16 @@ class $$OrderDraftsTableFilterComposer
 
   ColumnFilters<String> get rejection => $composableBuilder(
     column: $table.rejection,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get body => $composableBuilder(
+    column: $table.body,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get sendAttempted => $composableBuilder(
+    column: $table.sendAttempted,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -24533,6 +24655,16 @@ class $$OrderDraftsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get body => $composableBuilder(
+    column: $table.body,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get sendAttempted => $composableBuilder(
+    column: $table.sendAttempted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get pricesSeen => $composableBuilder(
     column: $table.pricesSeen,
     builder: (column) => ColumnOrderings(column),
@@ -24618,6 +24750,14 @@ class $$OrderDraftsTableAnnotationComposer
   GeneratedColumn<String> get rejection =>
       $composableBuilder(column: $table.rejection, builder: (column) => column);
 
+  GeneratedColumn<String> get body =>
+      $composableBuilder(column: $table.body, builder: (column) => column);
+
+  GeneratedColumn<bool> get sendAttempted => $composableBuilder(
+    column: $table.sendAttempted,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get pricesSeen => $composableBuilder(
     column: $table.pricesSeen,
     builder: (column) => column,
@@ -24677,6 +24817,8 @@ class $$OrderDraftsTableTableManager
                 Value<String?> comment = const Value.absent(),
                 Value<OrderDraftStatus> status = const Value.absent(),
                 Value<String?> rejection = const Value.absent(),
+                Value<String?> body = const Value.absent(),
+                Value<bool> sendAttempted = const Value.absent(),
                 Value<String?> pricesSeen = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -24698,6 +24840,8 @@ class $$OrderDraftsTableTableManager
                 comment: comment,
                 status: status,
                 rejection: rejection,
+                body: body,
+                sendAttempted: sendAttempted,
                 pricesSeen: pricesSeen,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -24721,6 +24865,8 @@ class $$OrderDraftsTableTableManager
                 Value<String?> comment = const Value.absent(),
                 Value<OrderDraftStatus> status = const Value.absent(),
                 Value<String?> rejection = const Value.absent(),
+                Value<String?> body = const Value.absent(),
+                Value<bool> sendAttempted = const Value.absent(),
                 Value<String?> pricesSeen = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
@@ -24742,6 +24888,8 @@ class $$OrderDraftsTableTableManager
                 comment: comment,
                 status: status,
                 rejection: rejection,
+                body: body,
+                sendAttempted: sendAttempted,
                 pricesSeen: pricesSeen,
                 createdAt: createdAt,
                 updatedAt: updatedAt,

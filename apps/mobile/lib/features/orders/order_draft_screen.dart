@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:sfa_config/sfa_config.dart' show DeliveryDateIssue;
 
+import '../../data/db/database.dart' show OrderDraftStatus;
 import '../../data/orders.dart';
 import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
@@ -13,12 +14,14 @@ import '../../ui/widgets/test_id.dart';
 import 'order_draft_bloc.dart';
 import 'order_format.dart';
 import 'order_quantity_sheet.dart';
+import 'order_messages.dart';
 import 'order_snapshot.dart';
 
 /// The draft screen (RFC-4 «Заказы» «Черновик», spec §10): the outlet; the details in short, a tap
 /// opens them; lines grouped by stock with price, discount, VAT, sum and «48 of 240 in stock»; a
 /// tap on a line — «Quantity», a swipe removes it with «Undo»; totals; «+ Products» and «Send» at
-/// the bottom. Sending is not in this build: «Send» stays off (task O.14).
+/// the bottom. «Queued» (RFC-4): a banner, read-only lines and only «Back to draft»; «Rejected»: a
+/// red banner with the reason, the fields and lines the server named, «Send again» (ADR-0139).
 class OrderDraftScreen extends StatelessWidget {
   const OrderDraftScreen({super.key, this.onDetails, this.onCatalog});
 
@@ -32,6 +35,14 @@ class OrderDraftScreen extends StatelessWidget {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(bar);
+  }
+
+  /// «Delete draft» with the confirmation of spec §6.4.
+  Future<void> _delete(BuildContext context) async {
+    final bloc = context.read<OrderDraftBloc>();
+    if (await confirmOrderDelete(context, all: false)) {
+      bloc.add(const DeleteConfirmed());
+    }
   }
 
   @override
@@ -93,6 +104,45 @@ class OrderDraftScreen extends StatelessWidget {
         },
       ),
       BlocListener<OrderDraftBloc, OrderDraftState>(
+        listenWhen: (a, b) => b.queued > a.queued,
+        listener: (context, _) => _say(
+          context,
+          SnackBar(
+            key: const Key('order.queued_saved'),
+            content: Text(context.l10n.orderQueuedSaved),
+          ),
+        ),
+      ),
+      BlocListener<OrderDraftBloc, OrderDraftState>(
+        listenWhen: (a, b) =>
+            a.stage != DraftStage.gone && b.stage == DraftStage.gone,
+        listener: (context, state) {
+          final messenger = ScaffoldMessenger.of(context);
+          final l10n = context.l10n;
+          final number = state.sentNumber;
+          Navigator.of(context).pop();
+          if (state.deleted > 0) {
+            messenger
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  key: const Key('order.deleted'),
+                  content: Text(l10n.orderDeleted),
+                ),
+              );
+          } else if (state.sent > 0 && number != null) {
+            messenger
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  key: const Key('order.sent'),
+                  content: Text(l10n.orderSentNumber(number)),
+                ),
+              );
+          }
+        },
+      ),
+      BlocListener<OrderDraftBloc, OrderDraftState>(
         listenWhen: (a, b) => b.toCatalog > a.toCatalog,
         listener: (context, _) => onCatalog?.call(),
       ),
@@ -121,6 +171,21 @@ class OrderDraftScreen extends StatelessWidget {
                   ),
               ],
             ),
+            actions: [
+              // A queued order is not deleted (RFC-4: it is already sent for the worker).
+              if (ready && !state.snapshot.queued)
+                PopupMenuButton<void>(
+                  key: const Key('order.menu'),
+                  tooltip: l10n.orderDraftActions,
+                  itemBuilder: (_) => [
+                    PopupMenuItem<void>(
+                      key: const Key('order.delete'),
+                      onTap: () => _delete(context),
+                      child: Text(l10n.orderDeleteDraft),
+                    ),
+                  ],
+                ),
+            ],
           ),
           body: switch (state.stage) {
             DraftStage.loading => const Center(
@@ -134,10 +199,39 @@ class OrderDraftScreen extends StatelessWidget {
                 text: l10n.orderCatalogUnavailable,
               ),
             ),
-            DraftStage.ready => _Body(state: state, onDetails: onDetails),
+            DraftStage.ready when state.view != null => _Body(
+              state: state,
+              onDetails: onDetails,
+            ),
+            DraftStage.ready => const Center(
+              child: CircularProgressIndicator(),
+            ),
+            DraftStage.gone => const SizedBox.shrink(),
           },
-          bottomNavigationBar: ready
+          bottomNavigationBar: !ready
+              ? null
+              : state.snapshot.queued
               ? BottomActionBar(
+                  child: TestId(
+                    'order.unqueue',
+                    child: OutlinedButton.icon(
+                      key: const Key('order.unqueue'),
+                      // Not while its send is in flight (RFC-7 «Состояния»).
+                      onPressed: state.snapshot.sending
+                          ? null
+                          : () => context.read<OrderDraftBloc>().add(
+                              const UnqueueTapped(),
+                            ),
+                      icon: const Icon(Icons.undo),
+                      label: Text(
+                        state.snapshot.sending
+                            ? l10n.orderSending
+                            : l10n.orderUnqueue,
+                      ),
+                    ),
+                  ),
+                )
+              : BottomActionBar(
                   child: Row(
                     children: [
                       Expanded(
@@ -156,17 +250,27 @@ class OrderDraftScreen extends StatelessWidget {
                       const SizedBox(width: SfaSpacing.s),
                       Expanded(
                         flex: 2,
-                        child: FilledButton(
-                          key: const Key('order.send'),
-                          // Sending comes with task O.14 (ADR-0138 p. 9).
-                          onPressed: null,
-                          child: Text(l10n.orderSend),
+                        child: TestId(
+                          'order.send',
+                          child: FilledButton(
+                            key: const Key('order.send'),
+                            // Off while the draft cannot be sent (spec §6.3).
+                            onPressed: state.snapshot.sendable
+                                ? () => context.read<OrderDraftBloc>().add(
+                                    const SendTapped(),
+                                  )
+                                : null,
+                            child: Text(
+                              state.snapshot.status == OrderDraftStatus.rejected
+                                  ? l10n.orderSendAgain
+                                  : l10n.orderSend,
+                            ),
+                          ),
                         ),
                       ),
                     ],
                   ),
-                )
-              : null,
+                ),
         );
       },
     ),
@@ -189,7 +293,32 @@ class _Body extends StatelessWidget {
       key: const Key('order.draft'),
       padding: const EdgeInsets.all(SfaSpacing.l),
       children: [
-        _DetailsCard(snapshot: snapshot, onTap: onDetails),
+        if (snapshot.queued)
+          _Banner(
+            key: const Key('order.queued_banner'),
+            status: SfaStatus.pending,
+            title: l10n.orderStatusQueued,
+            text: l10n.orderQueuedText,
+          ),
+        if (snapshot.refusal case final refusal?)
+          _Banner(
+            key: const Key('order.rejected_banner'),
+            status: SfaStatus.error,
+            title: l10n.orderRejectedTitle,
+            text: orderRefusalText(context, refusal, snapshot.draft!),
+          ),
+        if (snapshot.status == OrderDraftStatus.draft &&
+            snapshot.draft!.sendAttempted)
+          _Banner(
+            key: const Key('order.maybe_received'),
+            status: SfaStatus.warning,
+            text: l10n.orderMaybeReceived,
+          ),
+        // A queued order is frozen: its details are not opened for editing.
+        _DetailsCard(
+          snapshot: snapshot,
+          onTap: snapshot.queued ? null : onDetails,
+        ),
         if (StockGroup.values.every((g) => state.linesOf(g).isEmpty))
           Padding(
             padding: const EdgeInsets.symmetric(vertical: SfaSpacing.xl),
@@ -320,9 +449,18 @@ class _DetailsCard extends StatelessWidget {
                 key: const Key('order.draft_date_issue'),
                 style: TextStyle(color: colors.error),
               ),
+            // What the server said about the fields (RFC-4 «Отклонён»: highlighted where it is).
+            for (final cause in snapshot.refusal?.fieldCauses ?? const [])
+              Text(
+                orderFieldCauseText(context, cause),
+                key: Key('order.field_cause.${cause.field}'),
+                style: TextStyle(color: colors.error),
+              ),
           ],
         ),
-        trailing: const Icon(Icons.chevron_right, size: SfaSize.icon),
+        trailing: onTap == null
+            ? null
+            : const Icon(Icons.chevron_right, size: SfaSize.icon),
       ),
     );
   }
@@ -372,9 +510,12 @@ class _LineCard extends StatelessWidget {
         formatOrderDiscount(context, row.discount!),
     ].join(' · ');
     final bloc = context.read<OrderDraftBloc>();
+    final frozen = snapshot.queued;
+    final causes = snapshot.refusal?.lineCauses(row.productId) ?? const [];
     return Dismissible(
       key: Key('order.line.${row.productId}'),
-      direction: DismissDirection.endToStart,
+      // A queued order is read only (RFC-4 «В очереди»).
+      direction: frozen ? DismissDirection.none : DismissDirection.endToStart,
       background: DecoratedBox(
         decoration: BoxDecoration(
           color: colors.error,
@@ -393,7 +534,7 @@ class _LineCard extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: SfaSpacing.s),
         child: InkWell(
           borderRadius: BorderRadius.circular(SfaRadius.card),
-          onTap: item == null
+          onTap: item == null || frozen
               ? null
               : () => openQuantity(
                   context,
@@ -477,6 +618,15 @@ class _LineCard extends StatelessWidget {
                   key: Key('order.line_stock.${row.productId}'),
                   style: text.labelMedium?.copyWith(color: color),
                 ),
+                for (final cause in causes)
+                  Padding(
+                    padding: const EdgeInsets.only(top: SfaSpacing.xs),
+                    child: Text(
+                      orderLineCauseText(context, cause),
+                      key: Key('order.line_cause.${row.productId}'),
+                      style: text.bodySmall?.copyWith(color: colors.error),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -577,6 +727,60 @@ class _TotalsCard extends StatelessWidget {
               ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A banner over the draft (RFC-4 «В очереди», «Отклонён»): icon, title and text in the color of
+/// [status] on its tint.
+class _Banner extends StatelessWidget {
+  const _Banner({
+    super.key,
+    required this.status,
+    required this.text,
+    this.title,
+  });
+
+  final SfaStatus status;
+  final String? title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = status.color(SfaColors.of(context));
+    final textTheme = Theme.of(context).textTheme;
+    return Semantics(
+      liveRegion: true,
+      child: Card(
+        color: color.withValues(alpha: 0.12),
+        margin: const EdgeInsets.only(bottom: SfaSpacing.m),
+        child: Padding(
+          padding: const EdgeInsets.all(SfaSpacing.l),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(status.icon, color: color, size: SfaSize.icon),
+              const SizedBox(width: SfaSpacing.m),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (title case final title?)
+                      Text(
+                        title,
+                        style: textTheme.titleMedium?.copyWith(color: color),
+                      ),
+                    Text(
+                      text,
+                      style: textTheme.bodyMedium?.copyWith(color: color),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

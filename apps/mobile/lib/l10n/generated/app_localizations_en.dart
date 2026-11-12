@@ -2186,4 +2186,221 @@ class AppLocalizationsEn extends AppLocalizations {
   String orderQuantityStockHint(int max, String name) {
     return 'At most $max: the stock of $name. 0 removes them from the order.';
   }
+
+  @override
+  String countOrders(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count orders',
+      one: '1 order',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String signOutDrafts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'You have $count order drafts. If another person signs in on this phone, they will be deleted.',
+      one: 'You have 1 order draft. If another person signs in on this phone, it will be deleted.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get ordersSent => 'Sent';
+
+  @override
+  String get ordersMore => 'More: delete all drafts';
+
+  @override
+  String get ordersDeleteAll => 'Delete all drafts';
+
+  @override
+  String get ordersDeleteAllConfirm =>
+      'Do you really want to delete all order drafts?';
+
+  @override
+  String get ordersHint =>
+      'One draft per outlet, saved as you go. Start a new order from an outlet card or from a visit.';
+
+  @override
+  String get ordersSentEmpty => 'No orders created';
+
+  @override
+  String get ordersSentHint =>
+      'Orders sent in the last 90 days. They are stored on the phone and open offline; a sent order cannot be changed or cancelled.';
+
+  @override
+  String get orderDraftActions => 'Draft actions';
+
+  @override
+  String get orderOpen => 'Open';
+
+  @override
+  String get orderDelete => 'Delete';
+
+  @override
+  String get orderDeleteDraft => 'Delete draft';
+
+  @override
+  String get orderDeleteConfirm =>
+      'Do you really want to delete the order draft?';
+
+  @override
+  String get orderDeleted => 'Order draft deleted';
+
+  @override
+  String get orderStatusQueued => 'Queued';
+
+  @override
+  String get orderStatusRejected => 'Rejected';
+
+  @override
+  String get orderQueuedNote => 'Sends by itself when online';
+
+  @override
+  String get orderQueuedText =>
+      'The order sends by itself when the phone is online. While queued it cannot be changed; to edit it, tap “Back to draft”.';
+
+  @override
+  String get orderUnqueue => 'Back to draft';
+
+  @override
+  String get orderSending => 'Sending…';
+
+  @override
+  String get orderQueuedSaved =>
+      'The order is saved and will be sent automatically';
+
+  @override
+  String orderSentNumber(int number) {
+    return 'Order sent (No. $number)';
+  }
+
+  @override
+  String get orderMaybeReceived =>
+      'This order may already have been received. Changes made now may be ignored.';
+
+  @override
+  String get orderRejectedTitle => 'The server rejected the order';
+
+  @override
+  String get orderSendAgain => 'Send again';
+
+  @override
+  String orderRefusedDateClosed(String date) {
+    return 'Delivery date $date is a closed day for the outlet. Pick another date in the details and send again.';
+  }
+
+  @override
+  String get orderRefusedNoPrice =>
+      'Some products have no price on the server. Remove them or change their price type and send again.';
+
+  @override
+  String get orderRefusedValidation =>
+      'The server rejected the order. Check the order data and try again.';
+
+  @override
+  String get orderRefusedOther => 'Failed to send the order. Please try again.';
+
+  @override
+  String get orderLineNoPrice => 'No price on the server';
+
+  @override
+  String get orderLineRefused => 'Rejected by the server: check the line';
+
+  @override
+  String orderFieldCause(String field, String reason) {
+    return '$field: $reason';
+  }
+
+  @override
+  String get orderFieldRefused => 'check the value';
+
+  @override
+  String orderSentToday(String date) {
+    return 'Today, $date';
+  }
+
+  @override
+  String orderSentYesterday(String date) {
+    return 'Yesterday, $date';
+  }
+
+  @override
+  String orderSentMeta(String date, int lines) {
+    String _temp0 = intl.Intl.pluralLogic(
+      lines,
+      locale: localeName,
+      other: '$lines items',
+      one: '1 item',
+    );
+    return 'Delivery $date · $_temp0';
+  }
+
+  @override
+  String orderNumber(int number) {
+    return 'No. $number';
+  }
+
+  @override
+  String orderTitle(int number) {
+    return 'Order No. $number';
+  }
+
+  @override
+  String orderCreatedAt(String date, String time) {
+    return 'Created $date at $time';
+  }
+
+  @override
+  String get orderOutlet => 'Outlet';
+
+  @override
+  String get orderResponsible => 'Responsible';
+
+  @override
+  String get orderDelivery => 'Delivery';
+
+  @override
+  String get orderDiscountShort => 'Discount';
+
+  @override
+  String orderSentLines(int count) {
+    return 'Items · $count';
+  }
+
+  @override
+  String get orderTotalsWeight => 'Weight';
+
+  @override
+  String orderWeight(String kg) {
+    return '$kg kg';
+  }
+
+  @override
+  String orderSentLine(int quantity, String price) {
+    return '$quantity × $price';
+  }
+
+  @override
+  String get orderSentHint =>
+      'Prices and totals were set by the server on acceptance; discounts are already in the price. A sent order cannot be changed or cancelled in the app.';
+
+  @override
+  String orderPercent(String percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get orderBackToSent => 'Back to sent';
+
+  @override
+  String uploadOrder(String outlet) {
+    return 'Order · $outlet';
+  }
 }

@@ -3591,6 +3591,318 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'At most {max}: the stock of {name}. 0 removes them from the order.'**
   String orderQuantityStockHint(int max, String name);
+
+  /// No description provided for @countOrders.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 order} other{{count} orders}}'**
+  String countOrders(int count);
+
+  /// No description provided for @signOutDrafts.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{You have 1 order draft. If another person signs in on this phone, it will be deleted.} other{You have {count} order drafts. If another person signs in on this phone, they will be deleted.}}'**
+  String signOutDrafts(int count);
+
+  /// No description provided for @ordersSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get ordersSent;
+
+  /// No description provided for @ordersMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More: delete all drafts'**
+  String get ordersMore;
+
+  /// No description provided for @ordersDeleteAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete all drafts'**
+  String get ordersDeleteAll;
+
+  /// No description provided for @ordersDeleteAllConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Do you really want to delete all order drafts?'**
+  String get ordersDeleteAllConfirm;
+
+  /// No description provided for @ordersHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One draft per outlet, saved as you go. Start a new order from an outlet card or from a visit.'**
+  String get ordersHint;
+
+  /// No description provided for @ordersSentEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No orders created'**
+  String get ordersSentEmpty;
+
+  /// No description provided for @ordersSentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Orders sent in the last 90 days. They are stored on the phone and open offline; a sent order cannot be changed or cancelled.'**
+  String get ordersSentHint;
+
+  /// No description provided for @orderDraftActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft actions'**
+  String get orderDraftActions;
+
+  /// No description provided for @orderOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get orderOpen;
+
+  /// No description provided for @orderDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get orderDelete;
+
+  /// No description provided for @orderDeleteDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete draft'**
+  String get orderDeleteDraft;
+
+  /// No description provided for @orderDeleteConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Do you really want to delete the order draft?'**
+  String get orderDeleteConfirm;
+
+  /// No description provided for @orderDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Order draft deleted'**
+  String get orderDeleted;
+
+  /// No description provided for @orderStatusQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get orderStatusQueued;
+
+  /// No description provided for @orderStatusRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected'**
+  String get orderStatusRejected;
+
+  /// No description provided for @orderQueuedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends by itself when online'**
+  String get orderQueuedNote;
+
+  /// No description provided for @orderQueuedText.
+  ///
+  /// In en, this message translates to:
+  /// **'The order sends by itself when the phone is online. While queued it cannot be changed; to edit it, tap “Back to draft”.'**
+  String get orderQueuedText;
+
+  /// No description provided for @orderUnqueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to draft'**
+  String get orderUnqueue;
+
+  /// No description provided for @orderSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get orderSending;
+
+  /// No description provided for @orderQueuedSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'The order is saved and will be sent automatically'**
+  String get orderQueuedSaved;
+
+  /// No description provided for @orderSentNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Order sent (No. {number})'**
+  String orderSentNumber(int number);
+
+  /// No description provided for @orderMaybeReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'This order may already have been received. Changes made now may be ignored.'**
+  String get orderMaybeReceived;
+
+  /// No description provided for @orderRejectedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The server rejected the order'**
+  String get orderRejectedTitle;
+
+  /// No description provided for @orderSendAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Send again'**
+  String get orderSendAgain;
+
+  /// No description provided for @orderRefusedDateClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery date {date} is a closed day for the outlet. Pick another date in the details and send again.'**
+  String orderRefusedDateClosed(String date);
+
+  /// No description provided for @orderRefusedNoPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Some products have no price on the server. Remove them or change their price type and send again.'**
+  String get orderRefusedNoPrice;
+
+  /// No description provided for @orderRefusedValidation.
+  ///
+  /// In en, this message translates to:
+  /// **'The server rejected the order. Check the order data and try again.'**
+  String get orderRefusedValidation;
+
+  /// No description provided for @orderRefusedOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to send the order. Please try again.'**
+  String get orderRefusedOther;
+
+  /// No description provided for @orderLineNoPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'No price on the server'**
+  String get orderLineNoPrice;
+
+  /// No description provided for @orderLineRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected by the server: check the line'**
+  String get orderLineRefused;
+
+  /// No description provided for @orderFieldCause.
+  ///
+  /// In en, this message translates to:
+  /// **'{field}: {reason}'**
+  String orderFieldCause(String field, String reason);
+
+  /// No description provided for @orderFieldRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'check the value'**
+  String get orderFieldRefused;
+
+  /// No description provided for @orderSentToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today, {date}'**
+  String orderSentToday(String date);
+
+  /// No description provided for @orderSentYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday, {date}'**
+  String orderSentYesterday(String date);
+
+  /// No description provided for @orderSentMeta.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery {date} · {lines, plural, =1{1 item} other{{lines} items}}'**
+  String orderSentMeta(String date, int lines);
+
+  /// No description provided for @orderNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'No. {number}'**
+  String orderNumber(int number);
+
+  /// No description provided for @orderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Order No. {number}'**
+  String orderTitle(int number);
+
+  /// No description provided for @orderCreatedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Created {date} at {time}'**
+  String orderCreatedAt(String date, String time);
+
+  /// No description provided for @orderOutlet.
+  ///
+  /// In en, this message translates to:
+  /// **'Outlet'**
+  String get orderOutlet;
+
+  /// No description provided for @orderResponsible.
+  ///
+  /// In en, this message translates to:
+  /// **'Responsible'**
+  String get orderResponsible;
+
+  /// No description provided for @orderDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery'**
+  String get orderDelivery;
+
+  /// No description provided for @orderDiscountShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Discount'**
+  String get orderDiscountShort;
+
+  /// No description provided for @orderSentLines.
+  ///
+  /// In en, this message translates to:
+  /// **'Items · {count}'**
+  String orderSentLines(int count);
+
+  /// No description provided for @orderTotalsWeight.
+  ///
+  /// In en, this message translates to:
+  /// **'Weight'**
+  String get orderTotalsWeight;
+
+  /// No description provided for @orderWeight.
+  ///
+  /// In en, this message translates to:
+  /// **'{kg} kg'**
+  String orderWeight(String kg);
+
+  /// No description provided for @orderSentLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{quantity} × {price}'**
+  String orderSentLine(int quantity, String price);
+
+  /// No description provided for @orderSentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Prices and totals were set by the server on acceptance; discounts are already in the price. A sent order cannot be changed or cancelled in the app.'**
+  String get orderSentHint;
+
+  /// No description provided for @orderPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}%'**
+  String orderPercent(String percent);
+
+  /// No description provided for @orderBackToSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to sent'**
+  String get orderBackToSent;
+
+  /// No description provided for @uploadOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'Order · {outlet}'**
+  String uploadOrder(String outlet);
 }
 
 class _AppLocalizationsDelegate

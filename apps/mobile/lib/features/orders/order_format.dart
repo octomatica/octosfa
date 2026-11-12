@@ -1,4 +1,7 @@
 import 'package:flutter/widgets.dart';
+import 'package:sfa_config/sfa_config.dart' show currencyDigits;
+
+import '../../data/orders.dart' show decimalDigits;
 
 import '../../l10n/language.dart';
 import '../../ui/widgets/number_field.dart' show decimalSeparator;
@@ -15,3 +18,15 @@ String formatOrderMoney(BuildContext context, String amount, String currency) =>
 String formatOrderDiscount(BuildContext context, String discount) => context
     .l10n
     .orderLineDiscount(discount.replaceAll('.', decimalSeparator(context)));
+
+/// A sum the server sent (`numeric(18,4)`: `113.7600`) as money of [currency]: the digits of the
+/// currency (ISO 4217), as the server rounded it (RFC-7 «Настройки проекта»).
+String formatServerMoney(
+  BuildContext context,
+  String amount,
+  String currency,
+) => formatOrderMoney(
+  context,
+  decimalDigits(amount, currencyDigits(currency)),
+  currency,
+);

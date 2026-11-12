@@ -636,5 +636,45 @@ class Server {
   Future<Map<String, dynamic>> task(String projectId, String taskId) async =>
       (await _get('/api/admin/v1/projects/$projectId/tasks/$taskId')).data!;
 
+  /// Turns orders of the project on or off with a VAT rate (admin API, ADR-0135).
+  Future<void> setOrders(String projectId, bool on) async {
+    await _dio.patch<Map<String, dynamic>>(
+      '/api/admin/v1/projects/$projectId/order-settings',
+      data: {'enabled': on, if (on) 'vat_rate': '23'},
+    );
+  }
+
+  /// «May create orders» of the field worker [userId] (admin API, ADR-0135).
+  Future<void> setCanOrder(String projectId, String userId, bool on) async {
+    await _dio.patch<Map<String, dynamic>>(
+      '/api/admin/v1/projects/$projectId/users/$userId',
+      data: {'can_order': on},
+    );
+  }
+
+  /// Imports [csv] into the order directory [directory] (admin API, ADR-0130).
+  Future<void> importOrderDirectory(
+    String projectId,
+    String directory,
+    String csv,
+  ) async {
+    final result = await _dio.post<Map<String, dynamic>>(
+      '/api/admin/v1/projects/$projectId/order-directories/$directory/import',
+      data: {'format': 'csv', 'content_base64': base64Encode(utf8.encode(csv))},
+    );
+    expect(result.data!['errors'], isEmpty, reason: directory);
+  }
+
+  /// The order [orderId] as the admin shows it; null when the server has none.
+  Future<Map<String, dynamic>?> order(String projectId, String orderId) async {
+    try {
+      return (await _get('/api/admin/v1/projects/$projectId/orders/$orderId'))
+          .data!;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
   void close() => _dio.close(force: true);
 }

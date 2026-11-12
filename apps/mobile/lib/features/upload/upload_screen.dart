@@ -6,6 +6,7 @@ import '../../app/field_work.dart';
 import '../../auth/session.dart';
 import '../../data/db/database.dart';
 import '../../data/field_data.dart';
+import '../../data/orders.dart';
 import '../../l10n/language.dart';
 import '../../sync/sync_status.dart';
 import '../../ui/tokens/tokens.dart';
@@ -39,6 +40,14 @@ class _UploadScreenState extends State<UploadScreen> {
       .watchUnsentPhotos(widget.session.user.id);
   late final Stream<SyncStatus> _status = widget.sync.watchStatus();
 
+  /// Queued orders, shown with the visits (RFC-4 «Заказы»).
+  late final Stream<List<DraftSummary>> _orders =
+      widget.work.orders?.watchDrafts(
+        widget.session.user.id,
+        widget.session.project.id,
+      ) ??
+      const Stream.empty();
+
   @override
   Widget build(BuildContext context) => StreamBuilder<SyncStatus>(
     stream: _status,
@@ -50,12 +59,21 @@ class _UploadScreenState extends State<UploadScreen> {
           stream: _visits,
           builder: (context, visitsSnapshot) => StreamBuilder<List<PhotoRow>>(
             stream: _photos,
-            builder: (context, photosSnapshot) => _body(
-              context,
-              status,
-              visitsSnapshot.data ?? const [],
-              photosSnapshot.data ?? const [],
-            ),
+            builder: (context, photosSnapshot) =>
+                StreamBuilder<List<DraftSummary>>(
+                  stream: _orders,
+                  builder: (context, ordersSnapshot) => _body(
+                    context,
+                    status,
+                    visitsSnapshot.data ?? const [],
+                    photosSnapshot.data ?? const [],
+                    [
+                      for (final d
+                          in ordersSnapshot.data ?? const <DraftSummary>[])
+                        if (d.draft.status == OrderDraftStatus.queued) d,
+                    ],
+                  ),
+                ),
           ),
         ),
         bottomNavigationBar: BottomActionBar(
@@ -80,6 +98,7 @@ class _UploadScreenState extends State<UploadScreen> {
     SyncStatus status,
     List<VisitSummary> visits,
     List<PhotoRow> photos,
+    List<DraftSummary> orders,
   ) {
     final text = Theme.of(context).textTheme;
     final material = MaterialLocalizations.of(context);
@@ -138,7 +157,7 @@ class _UploadScreenState extends State<UploadScreen> {
         const SizedBox(height: SfaSpacing.xl),
         Text(l10n.uploadWaiting, style: text.titleLarge),
         const SizedBox(height: SfaSpacing.s),
-        if (waiting.isEmpty && pendingPhotos == 0)
+        if (waiting.isEmpty && pendingPhotos == 0 && orders.isEmpty)
           StatusMessage(status: SfaStatus.success, text: l10n.uploadAllSent)
         else ...[
           for (final v in waiting)
@@ -148,6 +167,16 @@ class _UploadScreenState extends State<UploadScreen> {
               leading: const Icon(Icons.schedule),
               title: Text(v.outlet?.name ?? l10n.outletFallback),
               subtitle: Text(_when(material, v.visit.startedAt)),
+            ),
+          for (final o in orders)
+            ListTile(
+              key: Key('upload.order.${o.draft.outletId}'),
+              minTileHeight: SfaSize.listRow,
+              leading: const Icon(Icons.receipt_long_outlined),
+              title: Text(
+                l10n.uploadOrder(o.outlet?.name ?? l10n.outletFallback),
+              ),
+              subtitle: Text(_when(material, o.draft.updatedAt)),
             ),
           if (pendingPhotos > 0)
             ListTile(

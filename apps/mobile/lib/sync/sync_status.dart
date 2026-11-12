@@ -17,6 +17,8 @@ class SyncStatus extends Equatable {
     this.availableAppVersion,
     this.visitInProgress = false,
     this.pendingTasks = 0,
+    this.pendingOrders = 0,
+    this.orderDrafts = 0,
     this.running = false,
   });
 
@@ -57,6 +59,13 @@ class SyncStatus extends Equatable {
   /// Tasks the user set or changed and example photos of them still in the outbox (ADR-0059).
   final int pendingTasks;
 
+  /// Orders of the user «Queued» in the outbox (RFC-4 «Заказы»: counted with the visits).
+  final int pendingOrders;
+
+  /// Order drafts of the user not queued (drafts and rejected ones): lost if another person signs
+  /// in on this phone (RFC-7 «Выход пользователя»).
+  final int orderDrafts;
+
   /// A session is in progress.
   final bool running;
 
@@ -70,7 +79,8 @@ class SyncStatus extends Equatable {
       !visitInProgress &&
       pendingVisits == 0 &&
       pendingPhotos == 0 &&
-      pendingTasks == 0;
+      pendingTasks == 0 &&
+      pendingOrders == 0;
 
   SyncStatus copyWith({bool? running}) => SyncStatus(
     pendingVisits: pendingVisits,
@@ -86,6 +96,8 @@ class SyncStatus extends Equatable {
     availableAppVersion: availableAppVersion,
     visitInProgress: visitInProgress,
     pendingTasks: pendingTasks,
+    pendingOrders: pendingOrders,
+    orderDrafts: orderDrafts,
     running: running ?? this.running,
   );
 
@@ -104,6 +116,8 @@ class SyncStatus extends Equatable {
     availableAppVersion,
     visitInProgress,
     pendingTasks,
+    pendingOrders,
+    orderDrafts,
     running,
   ];
 }

@@ -176,5 +176,28 @@ void main() {
         'phone, it will be deleted.',
       );
     });
+    test('O-9: queued orders are listed with visits and photos; drafts are '
+        'deleted if another person signs in (ADR-0139 p. 7)', () {
+      expect(
+        signOutWarning(
+          const SyncStatus(
+            pendingVisits: 2,
+            pendingOrders: 1,
+            pendingPhotos: 3,
+          ),
+          en,
+        ),
+        startsWith('2 visits, 1 order and 3 photos are not sent yet.'),
+      );
+      expect(
+        signOutWarning(const SyncStatus(pendingOrders: 1), en),
+        startsWith('1 order is not sent yet.'),
+      );
+      expect(
+        signOutWarning(const SyncStatus(orderDrafts: 2), en),
+        'You have 2 order drafts. If another person signs in on this phone, '
+        'they will be deleted.',
+      );
+    });
   });
 }

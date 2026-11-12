@@ -41,24 +41,28 @@ Future<void> chooseLanguage(
 /// What the user chose in the sign-out dialog.
 enum SignOutChoice { cancel, syncNow, signOut }
 
-/// Why sign-out needs a warning, or null when everything is sent (ADR-0060): unsent visits and
-/// photos stay on the phone until this user signs in again; an unfinished visit is deleted if
-/// another person signs in (ADR-0021 p. 8).
+/// Why sign-out needs a warning, or null when everything is sent (ADR-0060): unsent visits, photos
+/// and queued orders stay on the phone until this user signs in again; an unfinished visit and
+/// order drafts are deleted if another person signs in (ADR-0021 p. 8, RFC-7 «Выход пользователя»,
+/// ADR-0139 p. 7).
 String? signOutWarning(SyncStatus status, AppLocalizations l10n) {
   final visits = status.pendingVisits;
   final photos = status.pendingPhotos;
-  final items = switch ((visits > 0, photos > 0)) {
-    (true, true) => l10n.listAnd(
-      l10n.countVisits(visits),
-      l10n.countPhotos(photos),
-    ),
-    (true, false) => l10n.countVisits(visits),
-    (false, true) => l10n.countPhotos(photos),
-    (false, false) => null,
+  final orders = status.pendingOrders;
+  final parts = [
+    if (visits > 0) l10n.countVisits(visits),
+    if (orders > 0) l10n.countOrders(orders),
+    if (photos > 0) l10n.countPhotos(photos),
+  ];
+  final items = switch (parts) {
+    [] => null,
+    [final one] => one,
+    [...final head, final last] => l10n.listAnd(head.join(', '), last),
   };
   final lines = [
-    if (items != null) l10n.signOutUnsent(items, visits + photos),
+    if (items != null) l10n.signOutUnsent(items, visits + photos + orders),
     if (status.visitInProgress) l10n.signOutUnfinished,
+    if (status.orderDrafts > 0) l10n.signOutDrafts(status.orderDrafts),
   ];
   return lines.isEmpty ? null : lines.join('\n\n');
 }
@@ -71,7 +75,8 @@ Future<SignOutChoice> askSignOut(
 }) async {
   final l10n = context.l10n;
   final warning = signOutWarning(status, l10n);
-  final unsent = status.pendingVisits + status.pendingPhotos > 0;
+  final unsent =
+      status.pendingVisits + status.pendingPhotos + status.pendingOrders > 0;
   return await showAdaptiveDialog<SignOutChoice>(
         context: context,
         builder: (context) {
