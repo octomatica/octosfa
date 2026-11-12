@@ -3237,6 +3237,360 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter a discount from 0 to 99 in steps of 0.5%'**
   String get orderDiscountInvalid;
+
+  /// No description provided for @orderDraftDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get orderDraftDetails;
+
+  /// No description provided for @orderDraftDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery {date}'**
+  String orderDraftDelivery(String date);
+
+  /// A discount on a line or the order: «10%», «7.5%» (spec §11.3).
+  ///
+  /// In en, this message translates to:
+  /// **'−{percent}%'**
+  String orderLineDiscount(String percent);
+
+  /// No description provided for @orderGroupAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Added products'**
+  String get orderGroupAdded;
+
+  /// No description provided for @orderGroupPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Partly available'**
+  String get orderGroupPartial;
+
+  /// No description provided for @orderGroupOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Out of stock'**
+  String get orderGroupOut;
+
+  /// No description provided for @orderGroupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{title} · {count}'**
+  String orderGroupTitle(String title, int count);
+
+  /// No description provided for @orderLineStockOk.
+  ///
+  /// In en, this message translates to:
+  /// **'{quantity} of {stock} in stock'**
+  String orderLineStockOk(int quantity, int stock);
+
+  /// No description provided for @orderLineStockPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'{quantity}, only {stock} in stock'**
+  String orderLineStockPartial(int quantity, int stock);
+
+  /// No description provided for @orderLineStockOut.
+  ///
+  /// In en, this message translates to:
+  /// **'{quantity}, 0 in stock'**
+  String orderLineStockOut(int quantity);
+
+  /// No description provided for @orderLineVat.
+  ///
+  /// In en, this message translates to:
+  /// **'VAT {amount}'**
+  String orderLineVat(String amount);
+
+  /// No description provided for @orderUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get orderUnavailable;
+
+  /// Name of a draft line whose product is gone from the catalog (spec R-DATA-7).
+  ///
+  /// In en, this message translates to:
+  /// **'Product is no longer in the catalog'**
+  String get orderProductGone;
+
+  /// No description provided for @orderTotalsItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Items'**
+  String get orderTotalsItems;
+
+  /// No description provided for @orderTotalsPieces.
+  ///
+  /// In en, this message translates to:
+  /// **'Pieces'**
+  String get orderTotalsPieces;
+
+  /// No description provided for @orderTotalsVat.
+  ///
+  /// In en, this message translates to:
+  /// **'VAT'**
+  String get orderTotalsVat;
+
+  /// No description provided for @orderTotalsSum.
+  ///
+  /// In en, this message translates to:
+  /// **'Total'**
+  String get orderTotalsSum;
+
+  /// No description provided for @orderDraftEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No products in the draft.'**
+  String get orderDraftEmpty;
+
+  /// No description provided for @orderDraftEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap “Products” to add them.'**
+  String get orderDraftEmptyHint;
+
+  /// No description provided for @orderDraftHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Totals on the phone are a preview: the server sets the final prices when it accepts the order. Tap a line to change the quantity; 0 removes it.'**
+  String get orderDraftHint;
+
+  /// No description provided for @orderAddProducts.
+  ///
+  /// In en, this message translates to:
+  /// **'Products'**
+  String get orderAddProducts;
+
+  /// No description provided for @orderSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get orderSend;
+
+  /// No description provided for @orderLineRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Product removed from the order'**
+  String get orderLineRemoved;
+
+  /// No description provided for @orderPricesUpdatedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Attention'**
+  String get orderPricesUpdatedTitle;
+
+  /// No description provided for @orderPricesUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Product prices have been updated. Please check the data in your order drafts.'**
+  String get orderPricesUpdated;
+
+  /// No description provided for @orderCatalogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Products'**
+  String get orderCatalogTitle;
+
+  /// No description provided for @orderSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Name or code'**
+  String get orderSearch;
+
+  /// No description provided for @orderGroups.
+  ///
+  /// In en, this message translates to:
+  /// **'Groups'**
+  String get orderGroups;
+
+  /// No description provided for @orderGroupsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Groups · {count}'**
+  String orderGroupsCount(int count);
+
+  /// No description provided for @orderHideOutOfStock.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide out of stock'**
+  String get orderHideOutOfStock;
+
+  /// No description provided for @orderResetFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get orderResetFilters;
+
+  /// No description provided for @orderProducts.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 product} other{{count} products}}'**
+  String orderProducts(int count);
+
+  /// No description provided for @orderSelectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get orderSelectAll;
+
+  /// No description provided for @orderNoItems.
+  ///
+  /// In en, this message translates to:
+  /// **'No items to display'**
+  String get orderNoItems;
+
+  /// No description provided for @orderNoPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'no price'**
+  String get orderNoPrice;
+
+  /// No description provided for @orderInStock.
+  ///
+  /// In en, this message translates to:
+  /// **'In stock {count}'**
+  String orderInStock(int count);
+
+  /// No description provided for @orderInOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'In order {quantity} pcs · {sum}'**
+  String orderInOrder(int quantity, String sum);
+
+  /// No description provided for @orderCatalogTotals.
+  ///
+  /// In en, this message translates to:
+  /// **'In order: {lines, plural, =0{no items} =1{1 item} other{{lines} items}} · {quantity} pcs'**
+  String orderCatalogTotals(int lines, int quantity);
+
+  /// No description provided for @orderSetQuantity.
+  ///
+  /// In en, this message translates to:
+  /// **'Set quantity · {count}'**
+  String orderSetQuantity(int count);
+
+  /// No description provided for @orderSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Select: {name}'**
+  String orderSelect(String name);
+
+  /// No description provided for @orderUnselect.
+  ///
+  /// In en, this message translates to:
+  /// **'Unselect: {name}'**
+  String orderUnselect(String name);
+
+  /// No description provided for @orderProductOutOfStock.
+  ///
+  /// In en, this message translates to:
+  /// **'Product out of stock'**
+  String get orderProductOutOfStock;
+
+  /// No description provided for @orderPriceTypeUnresolved.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not determine the price type for the selected products. Please add the needed products one at a time.'**
+  String get orderPriceTypeUnresolved;
+
+  /// No description provided for @orderGroupsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Product groups'**
+  String get orderGroupsTitle;
+
+  /// No description provided for @orderGroupsLegend.
+  ///
+  /// In en, this message translates to:
+  /// **'✓ whole group · — part'**
+  String get orderGroupsLegend;
+
+  /// No description provided for @orderGroupsShow.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Show · 1 product} other{Show · {count} products}}'**
+  String orderGroupsShow(int count);
+
+  /// No description provided for @orderPickInStock.
+  ///
+  /// In en, this message translates to:
+  /// **'in stock {stock}'**
+  String orderPickInStock(int stock);
+
+  /// No description provided for @orderPickInOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'in order {quantity} · in stock {stock}'**
+  String orderPickInOrder(int quantity, int stock);
+
+  /// No description provided for @orderQuantity.
+  ///
+  /// In en, this message translates to:
+  /// **'Quantity, pcs'**
+  String get orderQuantity;
+
+  /// No description provided for @orderQuantityHint.
+  ///
+  /// In en, this message translates to:
+  /// **'At most {max}. 0 removes them from the order.'**
+  String orderQuantityHint(int max);
+
+  /// No description provided for @orderQuantityMax.
+  ///
+  /// In en, this message translates to:
+  /// **'Value must be at most {max}'**
+  String orderQuantityMax(int max);
+
+  /// No description provided for @orderLineDiscountLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Product discount'**
+  String get orderLineDiscountLabel;
+
+  /// No description provided for @orderKeepAsIs.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep as is'**
+  String get orderKeepAsIs;
+
+  /// No description provided for @orderPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected total, after discounts'**
+  String get orderPreview;
+
+  /// No description provided for @orderByContract.
+  ///
+  /// In en, this message translates to:
+  /// **'by contract'**
+  String get orderByContract;
+
+  /// No description provided for @orderBackToDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to draft'**
+  String get orderBackToDraft;
+
+  /// No description provided for @orderDiscountOff.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% off'**
+  String orderDiscountOff(String percent);
+
+  /// No description provided for @orderTotalsVatRate.
+  ///
+  /// In en, this message translates to:
+  /// **'VAT {rate}%'**
+  String orderTotalsVatRate(String rate);
+
+  /// No description provided for @orderQuantityStockHint.
+  ///
+  /// In en, this message translates to:
+  /// **'At most {max}: the stock of {name}. 0 removes them from the order.'**
+  String orderQuantityStockHint(int max, String name);
 }
 
 class _AppLocalizationsDelegate

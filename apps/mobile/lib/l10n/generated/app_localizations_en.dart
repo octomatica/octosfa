@@ -1941,4 +1941,249 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get orderDiscountInvalid =>
       'Enter a discount from 0 to 99 in steps of 0.5%';
+
+  @override
+  String get orderDraftDetails => 'Details';
+
+  @override
+  String orderDraftDelivery(String date) {
+    return 'Delivery $date';
+  }
+
+  @override
+  String orderLineDiscount(String percent) {
+    return '−$percent%';
+  }
+
+  @override
+  String get orderGroupAdded => 'Added products';
+
+  @override
+  String get orderGroupPartial => 'Partly available';
+
+  @override
+  String get orderGroupOut => 'Out of stock';
+
+  @override
+  String orderGroupTitle(String title, int count) {
+    return '$title · $count';
+  }
+
+  @override
+  String orderLineStockOk(int quantity, int stock) {
+    return '$quantity of $stock in stock';
+  }
+
+  @override
+  String orderLineStockPartial(int quantity, int stock) {
+    return '$quantity, only $stock in stock';
+  }
+
+  @override
+  String orderLineStockOut(int quantity) {
+    return '$quantity, 0 in stock';
+  }
+
+  @override
+  String orderLineVat(String amount) {
+    return 'VAT $amount';
+  }
+
+  @override
+  String get orderUnavailable => 'Unavailable';
+
+  @override
+  String get orderProductGone => 'Product is no longer in the catalog';
+
+  @override
+  String get orderTotalsItems => 'Items';
+
+  @override
+  String get orderTotalsPieces => 'Pieces';
+
+  @override
+  String get orderTotalsVat => 'VAT';
+
+  @override
+  String get orderTotalsSum => 'Total';
+
+  @override
+  String get orderDraftEmpty => 'No products in the draft.';
+
+  @override
+  String get orderDraftEmptyHint => 'Tap “Products” to add them.';
+
+  @override
+  String get orderDraftHint =>
+      'Totals on the phone are a preview: the server sets the final prices when it accepts the order. Tap a line to change the quantity; 0 removes it.';
+
+  @override
+  String get orderAddProducts => 'Products';
+
+  @override
+  String get orderSend => 'Send';
+
+  @override
+  String get orderLineRemoved => 'Product removed from the order';
+
+  @override
+  String get orderPricesUpdatedTitle => 'Attention';
+
+  @override
+  String get orderPricesUpdated =>
+      'Product prices have been updated. Please check the data in your order drafts.';
+
+  @override
+  String get orderCatalogTitle => 'Products';
+
+  @override
+  String get orderSearch => 'Name or code';
+
+  @override
+  String get orderGroups => 'Groups';
+
+  @override
+  String orderGroupsCount(int count) {
+    return 'Groups · $count';
+  }
+
+  @override
+  String get orderHideOutOfStock => 'Hide out of stock';
+
+  @override
+  String get orderResetFilters => 'Reset';
+
+  @override
+  String orderProducts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count products',
+      one: '1 product',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get orderSelectAll => 'Select all';
+
+  @override
+  String get orderNoItems => 'No items to display';
+
+  @override
+  String get orderNoPrice => 'no price';
+
+  @override
+  String orderInStock(int count) {
+    return 'In stock $count';
+  }
+
+  @override
+  String orderInOrder(int quantity, String sum) {
+    return 'In order $quantity pcs · $sum';
+  }
+
+  @override
+  String orderCatalogTotals(int lines, int quantity) {
+    String _temp0 = intl.Intl.pluralLogic(
+      lines,
+      locale: localeName,
+      other: '$lines items',
+      one: '1 item',
+      zero: 'no items',
+    );
+    return 'In order: $_temp0 · $quantity pcs';
+  }
+
+  @override
+  String orderSetQuantity(int count) {
+    return 'Set quantity · $count';
+  }
+
+  @override
+  String orderSelect(String name) {
+    return 'Select: $name';
+  }
+
+  @override
+  String orderUnselect(String name) {
+    return 'Unselect: $name';
+  }
+
+  @override
+  String get orderProductOutOfStock => 'Product out of stock';
+
+  @override
+  String get orderPriceTypeUnresolved =>
+      'Could not determine the price type for the selected products. Please add the needed products one at a time.';
+
+  @override
+  String get orderGroupsTitle => 'Product groups';
+
+  @override
+  String get orderGroupsLegend => '✓ whole group · — part';
+
+  @override
+  String orderGroupsShow(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Show · $count products',
+      one: 'Show · 1 product',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String orderPickInStock(int stock) {
+    return 'in stock $stock';
+  }
+
+  @override
+  String orderPickInOrder(int quantity, int stock) {
+    return 'in order $quantity · in stock $stock';
+  }
+
+  @override
+  String get orderQuantity => 'Quantity, pcs';
+
+  @override
+  String orderQuantityHint(int max) {
+    return 'At most $max. 0 removes them from the order.';
+  }
+
+  @override
+  String orderQuantityMax(int max) {
+    return 'Value must be at most $max';
+  }
+
+  @override
+  String get orderLineDiscountLabel => 'Product discount';
+
+  @override
+  String get orderKeepAsIs => 'Keep as is';
+
+  @override
+  String get orderPreview => 'Selected total, after discounts';
+
+  @override
+  String get orderByContract => 'by contract';
+
+  @override
+  String get orderBackToDraft => 'Back to draft';
+
+  @override
+  String orderDiscountOff(String percent) {
+    return '$percent% off';
+  }
+
+  @override
+  String orderTotalsVatRate(String rate) {
+    return 'VAT $rate%';
+  }
+
+  @override
+  String orderQuantityStockHint(int max, String name) {
+    return 'At most $max: the stock of $name. 0 removes them from the order.';
+  }
 }

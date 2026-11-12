@@ -1963,4 +1963,255 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get orderDiscountInvalid => 'Укажите скидку от 0 до 99 с шагом 0,5%';
+
+  @override
+  String get orderDraftDetails => 'Реквизиты';
+
+  @override
+  String orderDraftDelivery(String date) {
+    return 'Доставка $date';
+  }
+
+  @override
+  String orderLineDiscount(String percent) {
+    return '−$percent%';
+  }
+
+  @override
+  String get orderGroupAdded => 'Добавленные товары';
+
+  @override
+  String get orderGroupPartial => 'Доступно частично';
+
+  @override
+  String get orderGroupOut => 'Нет на остатке';
+
+  @override
+  String orderGroupTitle(String title, int count) {
+    return '$title · $count';
+  }
+
+  @override
+  String orderLineStockOk(int quantity, int stock) {
+    return '$quantity из $stock на складе';
+  }
+
+  @override
+  String orderLineStockPartial(int quantity, int stock) {
+    return '$quantity, на складе только $stock';
+  }
+
+  @override
+  String orderLineStockOut(int quantity) {
+    return '$quantity, на складе 0';
+  }
+
+  @override
+  String orderLineVat(String amount) {
+    return 'НДС $amount';
+  }
+
+  @override
+  String get orderUnavailable => 'Недоступно';
+
+  @override
+  String get orderProductGone => 'Товара больше нет в каталоге';
+
+  @override
+  String get orderTotalsItems => 'Позиций';
+
+  @override
+  String get orderTotalsPieces => 'Штук';
+
+  @override
+  String get orderTotalsVat => 'НДС';
+
+  @override
+  String get orderTotalsSum => 'Итого';
+
+  @override
+  String get orderDraftEmpty => 'Нет товаров в черновике.';
+
+  @override
+  String get orderDraftEmptyHint => 'Нажмите «Товары», чтобы добавить их.';
+
+  @override
+  String get orderDraftHint =>
+      'Суммы на телефоне предварительные: окончательные цены считает сервер при приёме. Нажатие на строку — изменить количество; 0 удаляет строку.';
+
+  @override
+  String get orderAddProducts => 'Товары';
+
+  @override
+  String get orderSend => 'Отправить';
+
+  @override
+  String get orderLineRemoved => 'Товар убран из заказа';
+
+  @override
+  String get orderPricesUpdatedTitle => 'Внимание';
+
+  @override
+  String get orderPricesUpdated =>
+      'Цены на товары обновлены. Пожалуйста, проверьте данные в черновиках заказов.';
+
+  @override
+  String get orderCatalogTitle => 'Товары';
+
+  @override
+  String get orderSearch => 'Название или код';
+
+  @override
+  String get orderGroups => 'Группы';
+
+  @override
+  String orderGroupsCount(int count) {
+    return 'Группы · $count';
+  }
+
+  @override
+  String get orderHideOutOfStock => 'Скрыть без остатка';
+
+  @override
+  String get orderResetFilters => 'Сбросить';
+
+  @override
+  String orderProducts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count товара',
+      many: '$count товаров',
+      few: '$count товара',
+      one: '$count товар',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get orderSelectAll => 'Выбрать все';
+
+  @override
+  String get orderNoItems => 'Нет элементов для отображения';
+
+  @override
+  String get orderNoPrice => 'нет цены';
+
+  @override
+  String orderInStock(int count) {
+    return 'На складе $count';
+  }
+
+  @override
+  String orderInOrder(int quantity, String sum) {
+    return 'В заказе $quantity шт · $sum';
+  }
+
+  @override
+  String orderCatalogTotals(int lines, int quantity) {
+    String _temp0 = intl.Intl.pluralLogic(
+      lines,
+      locale: localeName,
+      other: '$lines позиции',
+      many: '$lines позиций',
+      few: '$lines позиции',
+      one: '$lines позиция',
+      zero: 'нет позиций',
+    );
+    return 'В заказе: $_temp0 · $quantity шт';
+  }
+
+  @override
+  String orderSetQuantity(int count) {
+    return 'Указать количество · $count';
+  }
+
+  @override
+  String orderSelect(String name) {
+    return 'Выбрать: $name';
+  }
+
+  @override
+  String orderUnselect(String name) {
+    return 'Снять выбор: $name';
+  }
+
+  @override
+  String get orderProductOutOfStock => 'Товар закончился';
+
+  @override
+  String get orderPriceTypeUnresolved =>
+      'Не удалось определить тип цены для выбранных товаров. Пожалуйста, добавьте нужные товары по-одному.';
+
+  @override
+  String get orderGroupsTitle => 'Группы товаров';
+
+  @override
+  String get orderGroupsLegend => '✓ вся группа · — часть';
+
+  @override
+  String orderGroupsShow(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Показать · $count товара',
+      many: 'Показать · $count товаров',
+      few: 'Показать · $count товара',
+      one: 'Показать · $count товар',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String orderPickInStock(int stock) {
+    return 'на складе $stock';
+  }
+
+  @override
+  String orderPickInOrder(int quantity, int stock) {
+    return 'в заказе $quantity · на складе $stock';
+  }
+
+  @override
+  String get orderQuantity => 'Количество, шт';
+
+  @override
+  String orderQuantityHint(int max) {
+    return 'Не больше $max. 0 — убрать из заказа.';
+  }
+
+  @override
+  String orderQuantityMax(int max) {
+    return 'Значение должно быть не больше $max';
+  }
+
+  @override
+  String get orderLineDiscountLabel => 'Скидка на товары';
+
+  @override
+  String get orderKeepAsIs => 'Не менять';
+
+  @override
+  String get orderPreview => 'Сумма по выбранным, со скидкой';
+
+  @override
+  String get orderByContract => 'по договору';
+
+  @override
+  String get orderBackToDraft => 'К черновику';
+
+  @override
+  String orderDiscountOff(String percent) {
+    return 'скидка $percent %';
+  }
+
+  @override
+  String orderTotalsVatRate(String rate) {
+    return 'НДС $rate %';
+  }
+
+  @override
+  String orderQuantityStockHint(int max, String name) {
+    return 'Не больше $max: столько «$name» на складе. 0 — убрать из заказа.';
+  }
 }

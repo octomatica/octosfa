@@ -135,4 +135,144 @@ void main() {
     expect(data.contracts.map((c) => c.id), [contractC1]);
     expect((await orders.outletData(outletB)).contracts, isEmpty);
   });
+
+  group('O.13: lines, totals and the prices seen', () {
+    final a = sku(1);
+    final b = sku(2);
+
+    setUp(() async {
+      await seedOrders(db);
+      await putProduct(db, a, 'Aqua', vatRate: '8');
+      await putProduct(db, b, 'Cola');
+      await putPrice(db, a, listBase, '10.00');
+      await putPrice(db, b, listBase, '100.00');
+      await putStock(db, a, 5);
+      await putDraft(db, outletId: outletA);
+    });
+
+    test('saveLines adds new lines last, replaces existing ones in place and '
+        'removes those of quantity 0 (spec §9.6)', () async {
+      await orders.saveLines(userId, outletA, [
+        LineChange(productId: a, quantity: 2, priceListId: listBase),
+        LineChange(productId: b, quantity: 1, priceListId: listBase),
+      ]);
+      await orders.saveLines(userId, outletA, [
+        LineChange(
+          productId: a,
+          quantity: 4,
+          priceListId: listWholesale,
+          discount: '5',
+        ),
+      ]);
+      var rows = await orders.lines(userId, outletA);
+      expect(
+        [
+          for (final l in rows)
+            (l.productId, l.quantity, l.priceListId, l.discount, l.position),
+        ],
+        [(a, 4, listWholesale, '5', 0), (b, 1, listBase, null, 1)],
+      );
+      await orders.saveLines(userId, outletA, [
+        LineChange(productId: a, quantity: 0, priceListId: listBase),
+        LineChange(productId: sku(9), quantity: 0, priceListId: listBase),
+      ]);
+      rows = await orders.lines(userId, outletA);
+      expect([for (final l in rows) l.productId], [b]);
+      expect((await orders.draft(userId, outletA))!.pricesSeen, isNotNull);
+    });
+
+    test(
+      'draftView: stock of the draft warehouse, a missing stock record is 0, '
+      'an unavailable line is out of the totals; VAT by the SKU rate or the '
+      'project one (spec §10, §11, R-DATA-7)',
+      () async {
+        await putLine(db, outletId: outletA, product: a, quantity: 3);
+        await putLine(
+          db,
+          outletId: outletA,
+          product: b,
+          quantity: 1,
+          priceList: listWholesale,
+          position: 1,
+        );
+        final view = (await orders.draftView(userId, projectId, outletA))!;
+        expect(view.currency, 'EUR');
+        expect([for (final l in view.lines) l.stock], [5, 0]);
+        expect(
+          [for (final l in view.lines) l.group],
+          [StockGroup.added, StockGroup.outOfStock],
+        );
+        expect(view.unavailableLines, 1);
+        expect(view.lines.last.totals, isNull);
+        // 30.00 with VAT 8%: 2.22.
+        expect(view.lines.first.totals!.vat, '2.22');
+        expect((view.totals!.lineCount, view.totals!.totalSum), (1, '30.00'));
+
+        await putPrice(db, b, listWholesale, '90.00');
+        final again = (await orders.draftView(userId, projectId, outletA))!;
+        // 90.00 with the project rate 23%: 16.83.
+        expect(again.lines.last.totals!.vat, '16.83');
+        expect(again.totals!.totalSum, '120.00');
+      },
+    );
+
+    test('a price under a price list the phone does not know does not count '
+        '(spec R-DATA-6)', () async {
+      await putPrice(db, b, 'a1000000-0000-4000-8000-0000000000ff', '1.00');
+      await putLine(
+        db,
+        outletId: outletA,
+        product: b,
+        quantity: 1,
+        priceList: 'a1000000-0000-4000-8000-0000000000ff',
+      );
+      final view = (await orders.draftView(userId, projectId, outletA))!;
+      expect(view.lines.single.unavailable, isTrue);
+    });
+
+    test('takePriceChange: true once after the catalog changed the prices of '
+        'the lines; not for a draft without lines (spec R-DATA-3)', () async {
+      expect(await orders.takePriceChange(userId, outletA), isFalse);
+      await putPrice(db, a, listBase, '11.00');
+      expect(await orders.takePriceChange(userId, outletA), isFalse);
+
+      await orders.saveLines(userId, outletA, [
+        LineChange(productId: a, quantity: 1, priceListId: listBase),
+      ]);
+      expect(await orders.takePriceChange(userId, outletA), isFalse);
+      await putPrice(db, a, listBase, '12.00');
+      expect(await orders.takePriceChange(userId, outletA), isTrue);
+      expect(await orders.takePriceChange(userId, outletA), isFalse);
+      // A price of a SKU not in the draft changes nothing.
+      await putPrice(db, b, listBase, '99.00');
+      expect(await orders.takePriceChange(userId, outletA), isFalse);
+      // A price gone counts as a change.
+      await deletePrice(db, a, listBase);
+      expect(await orders.takePriceChange(userId, outletA), isTrue);
+      expect(await orders.takePriceChange(userId, 'no-such-outlet'), isFalse);
+      // The same price written another way is no change: 12.00 and 12.
+      await putPrice(db, a, listBase, '12.00');
+      expect(await orders.takePriceChange(userId, outletA), isTrue);
+      await putPrice(db, a, listBase, '12');
+      expect(await orders.takePriceChange(userId, outletA), isFalse);
+    });
+
+    test('removeLine and restoreLine put the same line back', () async {
+      await orders.saveLines(userId, outletA, [
+        LineChange(productId: a, quantity: 2, priceListId: listBase),
+        LineChange(productId: b, quantity: 1, priceListId: listBase),
+      ]);
+      final first = (await orders.lines(userId, outletA)).first;
+      await orders.removeLine(userId, outletA, a);
+      expect(
+        [for (final l in await orders.lines(userId, outletA)) l.productId],
+        [b],
+      );
+      await orders.restoreLine(first);
+      expect(await orders.lines(userId, outletA), [
+        first,
+        isA<OrderDraftLineRow>(),
+      ]);
+    });
+  });
 }

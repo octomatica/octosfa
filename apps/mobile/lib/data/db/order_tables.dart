@@ -210,6 +210,12 @@ class OrderDrafts extends Table {
 
   /// `code` of the last refusal (task O.14).
   TextColumn get rejection => text().nullable()();
+
+  /// The prices of the lines as the worker last saw them (`linePrices` of `orders.dart`, schema
+  /// 12, ADR-0138 p. 6): another value now means the catalog changed under the lines, and the
+  /// draft screen says «Product prices have been updated» (spec R-DATA-3). Null — no lines saved
+  /// yet.
+  TextColumn get pricesSeen => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 

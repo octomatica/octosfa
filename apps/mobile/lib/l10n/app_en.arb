@@ -1257,5 +1257,250 @@
   "@orderOutletGone": {
     "description": "Title of a draft whose outlet is no longer in the user's list."
   },
-  "orderDiscountInvalid": "Enter a discount from 0 to 99 in steps of 0.5%"
+  "orderDiscountInvalid": "Enter a discount from 0 to 99 in steps of 0.5%",
+  "orderDraftDetails": "Details",
+  "orderDraftDelivery": "Delivery {date}",
+  "@orderDraftDelivery": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "orderLineDiscount": "−{percent}%",
+  "@orderLineDiscount": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    },
+    "description": "A discount on a line or the order: «10%», «7.5%» (spec §11.3)."
+  },
+  "orderGroupAdded": "Added products",
+  "orderGroupPartial": "Partly available",
+  "orderGroupOut": "Out of stock",
+  "orderGroupTitle": "{title} · {count}",
+  "@orderGroupTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderLineStockOk": "{quantity} of {stock} in stock",
+  "@orderLineStockOk": {
+    "placeholders": {
+      "quantity": {
+        "type": "int"
+      },
+      "stock": {
+        "type": "int"
+      }
+    }
+  },
+  "orderLineStockPartial": "{quantity}, only {stock} in stock",
+  "@orderLineStockPartial": {
+    "placeholders": {
+      "quantity": {
+        "type": "int"
+      },
+      "stock": {
+        "type": "int"
+      }
+    }
+  },
+  "orderLineStockOut": "{quantity}, 0 in stock",
+  "@orderLineStockOut": {
+    "placeholders": {
+      "quantity": {
+        "type": "int"
+      }
+    }
+  },
+  "orderLineVat": "VAT {amount}",
+  "@orderLineVat": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "orderUnavailable": "Unavailable",
+  "orderProductGone": "Product is no longer in the catalog",
+  "@orderProductGone": {
+    "description": "Name of a draft line whose product is gone from the catalog (spec R-DATA-7)."
+  },
+  "orderTotalsItems": "Items",
+  "orderTotalsPieces": "Pieces",
+  "orderTotalsVat": "VAT",
+  "orderTotalsSum": "Total",
+  "orderDraftEmpty": "No products in the draft.",
+  "orderDraftEmptyHint": "Tap “Products” to add them.",
+  "orderDraftHint": "Totals on the phone are a preview: the server sets the final prices when it accepts the order. Tap a line to change the quantity; 0 removes it.",
+  "orderAddProducts": "Products",
+  "orderSend": "Send",
+  "orderLineRemoved": "Product removed from the order",
+  "orderPricesUpdatedTitle": "Attention",
+  "orderPricesUpdated": "Product prices have been updated. Please check the data in your order drafts.",
+  "orderCatalogTitle": "Products",
+  "orderSearch": "Name or code",
+  "orderGroups": "Groups",
+  "orderGroupsCount": "Groups · {count}",
+  "@orderGroupsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderHideOutOfStock": "Hide out of stock",
+  "orderResetFilters": "Reset",
+  "orderProducts": "{count, plural, =1{1 product} other{{count} products}}",
+  "@orderProducts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderSelectAll": "Select all",
+  "orderNoItems": "No items to display",
+  "orderNoPrice": "no price",
+  "orderInStock": "In stock {count}",
+  "@orderInStock": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderInOrder": "In order {quantity} pcs · {sum}",
+  "@orderInOrder": {
+    "placeholders": {
+      "quantity": {
+        "type": "int"
+      },
+      "sum": {
+        "type": "String"
+      }
+    }
+  },
+  "orderCatalogTotals": "In order: {lines, plural, =0{no items} =1{1 item} other{{lines} items}} · {quantity} pcs",
+  "@orderCatalogTotals": {
+    "placeholders": {
+      "lines": {
+        "type": "int"
+      },
+      "quantity": {
+        "type": "int"
+      }
+    }
+  },
+  "orderSetQuantity": "Set quantity · {count}",
+  "@orderSetQuantity": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderSelect": "Select: {name}",
+  "@orderSelect": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "orderUnselect": "Unselect: {name}",
+  "@orderUnselect": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "orderProductOutOfStock": "Product out of stock",
+  "orderPriceTypeUnresolved": "Could not determine the price type for the selected products. Please add the needed products one at a time.",
+  "orderGroupsTitle": "Product groups",
+  "orderGroupsLegend": "✓ whole group · — part",
+  "orderGroupsShow": "{count, plural, =1{Show · 1 product} other{Show · {count} products}}",
+  "@orderGroupsShow": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderPickInStock": "in stock {stock}",
+  "@orderPickInStock": {
+    "placeholders": {
+      "stock": {
+        "type": "int"
+      }
+    }
+  },
+  "orderPickInOrder": "in order {quantity} · in stock {stock}",
+  "@orderPickInOrder": {
+    "placeholders": {
+      "quantity": {
+        "type": "int"
+      },
+      "stock": {
+        "type": "int"
+      }
+    }
+  },
+  "orderQuantity": "Quantity, pcs",
+  "orderQuantityHint": "At most {max}. 0 removes them from the order.",
+  "@orderQuantityHint": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "orderQuantityMax": "Value must be at most {max}",
+  "@orderQuantityMax": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "orderLineDiscountLabel": "Product discount",
+  "orderKeepAsIs": "Keep as is",
+  "orderPreview": "Selected total, after discounts",
+  "orderByContract": "by contract",
+  "orderBackToDraft": "Back to draft",
+  "orderDiscountOff": "{percent}% off",
+  "@orderDiscountOff": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "orderTotalsVatRate": "VAT {rate}%",
+  "@orderTotalsVatRate": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "orderQuantityStockHint": "At most {max}: the stock of {name}. 0 removes them from the order.",
+  "@orderQuantityStockHint": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

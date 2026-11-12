@@ -3,9 +3,17 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 import 'package:sfa_config/sfa_config.dart'
-    show TotalsLine, checkDeliveryDate, orderTotals;
+    show
+        LineTotals,
+        OrderTotals,
+        PriceRule,
+        TotalsLine,
+        checkDeliveryDate,
+        orderTotals,
+        resolvePriceList;
 
 import '../api/generated/models/sync_contract.dart';
+import '../api/generated/models/sync_contract_price_rule.dart';
 import '../api/generated/models/sync_order.dart';
 import '../api/generated/models/sync_order_settings.dart';
 import '../api/generated/models/sync_promo.dart';
@@ -255,6 +263,213 @@ class AcceptedOrder {
   final String currency;
 }
 
+/// A product of the catalog as an order sees it (spec §9.2): the SKU, its stock on the warehouse of
+/// the draft, the groups it is linked to directly and its prices by price list.
+class CatalogItem {
+  const CatalogItem({
+    required this.product,
+    required this.stock,
+    this.groups = const [],
+    this.prices = const {},
+  });
+
+  final ProductRow product;
+
+  /// Units on the warehouse of the draft; 0 also without a stock record (spec R-DATA-7).
+  final int stock;
+
+  /// Groups the SKU is linked to directly (spec §8: ancestors do not count).
+  final List<String> groups;
+
+  /// Price, VAT included, by price list; only price lists the phone knows (spec R-DATA-6).
+  final Map<String, String> prices;
+
+  String get id => product.id;
+}
+
+/// Where a line of the draft is on the draft screen by the stock of the warehouse (spec §10).
+enum StockGroup {
+  /// Stock > 0 and the quantity fits.
+  added,
+
+  /// Stock > 0 but less than the quantity.
+  partial,
+
+  /// No stock (no stock record counts as 0, spec R-DATA-7).
+  outOfStock;
+
+  static StockGroup of(int quantity, int stock) => stock <= 0
+      ? outOfStock
+      : quantity <= stock
+      ? added
+      : partial;
+}
+
+/// A line of a draft with what the current catalog says about it.
+class DraftLine {
+  const DraftLine(this.line, this.item, this.totals);
+
+  final OrderDraftLineRow line;
+
+  /// The SKU in the catalog; null — it is gone (spec R-DATA-7).
+  final CatalogItem? item;
+
+  /// The sums of the line; null — the line is unavailable.
+  final LineTotals? totals;
+
+  String get productId => line.productId;
+  int get stock => item?.stock ?? 0;
+
+  /// Unit price, without discount, under the price list of the line; null — none.
+  String? get price => item?.prices[line.priceListId];
+
+  /// The SKU is gone, has no price under the price list of the line (spec R-DATA-7), or its record
+  /// does not parse (R-DATA-6): no sums, not in the totals, the draft cannot be sent.
+  bool get unavailable => price == null || totals == null;
+
+  StockGroup get group => StockGroup.of(line.quantity, stock);
+}
+
+/// A draft with its lines and totals by the current catalog (spec §10, §11).
+class DraftView {
+  const DraftView({
+    required this.draft,
+    required this.lines,
+    required this.totals,
+    required this.currency,
+  });
+
+  final OrderDraftRow draft;
+
+  /// In the order of adding.
+  final List<DraftLine> lines;
+
+  /// Null — the data does not add up (a malformed record, spec R-DATA-6).
+  final OrderTotals? totals;
+
+  /// Currency of the project, that of the current config; null — no config yet.
+  final String? currency;
+
+  int get unavailableLines => lines.where((l) => l.unavailable).length;
+}
+
+/// A change of one line from «Quantity» (spec §9.6): [quantity] 0 removes the line.
+class LineChange {
+  const LineChange({
+    required this.productId,
+    required this.quantity,
+    required this.priceListId,
+    this.discount,
+  });
+
+  final String productId;
+  final int quantity;
+  final String priceListId;
+
+  /// Canonical, %; null — none.
+  final String? discount;
+}
+
+/// The totals of [lines] by the current catalog with `orderTotals` of `sfa_config` (spec §11):
+/// an unavailable line is not in them (R-DATA-7); discounts count only while [settings] has
+/// `discount_edit` on. A line whose record does not parse is unavailable alone (spec R-DATA-6);
+/// null — the settings or the order discount do not parse, every line is unavailable.
+OrderTotals? draftTotals(
+  List<(OrderDraftLineRow, CatalogItem?)> lines,
+  OrderDraftRow draft,
+  OrderSettings settings,
+  String currency,
+) {
+  OrderTotals totals(List<TotalsLine> input) => orderTotals(
+    currency: currency,
+    vatRate: settings.vatRate ?? '0',
+    orderDiscount: settings.discountEdit ? draft.discount : null,
+    lines: input,
+  );
+  final input = <TotalsLine>[];
+  for (final (line, item) in lines) {
+    final full = TotalsLine(
+      quantity: line.quantity,
+      price: item?.prices[line.priceListId],
+      discount: settings.discountEdit ? line.discount : null,
+      vatRate: item?.product.vatRate,
+      weightKg: item?.product.weightKg ?? '0',
+    );
+    try {
+      totals([full]);
+      input.add(full);
+    } on RangeError {
+      // A record that does not parse makes only its line unavailable (spec R-DATA-6).
+      input.add(
+        TotalsLine(
+          quantity: line.quantity > 0 ? line.quantity : 1,
+          price: null,
+          weightKg: '0',
+        ),
+      );
+    }
+  }
+  try {
+    return totals(input);
+  } on RangeError {
+    return null;
+  }
+}
+
+/// The individual prices of [contract] for `resolvePriceList` (spec §8).
+List<PriceRule> priceRules(SyncContract? contract) => [
+  for (final r in contract?.priceRules ?? const <SyncContractPriceRule>[])
+    PriceRule(
+      product: r.productId?.toLowerCase(),
+      group: r.groupId?.toLowerCase(),
+      priceList: r.priceListId.toLowerCase(),
+    ),
+];
+
+/// The price list of [item] in the draft (spec §8): that of its [line] while the line has a price
+/// under it, otherwise resolved by the contract rules from the price list of the draft; null —
+/// none (spec «NONE»).
+String? priceListOf(
+  CatalogItem item,
+  OrderDraftLineRow? line,
+  OrderDraftRow draft,
+  List<PriceRule> rules,
+) {
+  if (line != null && item.prices.containsKey(line.priceListId)) {
+    return line.priceListId;
+  }
+  return resolvePriceList(
+    product: item.id,
+    groups: item.groups,
+    base: draft.priceListId,
+    rules: rules,
+    pricedIn: item.prices.keys.toList(),
+  );
+}
+
+/// What the worker saw of the prices of [lines]: compared with the stored `prices_seen` of the
+/// draft (spec R-DATA-3, ADR-0138 p. 6).
+String linePrices(
+  Iterable<OrderDraftLineRow> lines,
+  Map<String, CatalogItem> items,
+) {
+  final sorted = lines.toList()
+    ..sort((a, b) => a.productId.compareTo(b.productId));
+  return jsonEncode([
+    for (final l in sorted)
+      [
+        l.productId,
+        l.priceListId,
+        _number(items[l.productId]?.prices[l.priceListId]),
+      ],
+  ]);
+}
+
+/// [price] without trailing zeros after the point: `2.50` and `2.5` are one price.
+String? _number(String? price) => price == null || !price.contains('.')
+    ? price
+    : price.replaceFirst(RegExp(r'\.?0+$'), '');
+
 /// Orders on the phone (RFC-7 «Черновик и отправка на телефоне», ADR-0137): the settings, the
 /// catalog and outlet data of the order streams, drafts. Streams follow every write, the sync's
 /// included.
@@ -441,43 +656,15 @@ class OrderData {
     String? currency,
   ) async {
     if (lines.isEmpty) return (0, currency == null ? null : _zero(currency));
-    final ids = {for (final l in lines) l.productId};
-    final products = {
-      for (final p in await (_db.select(
-        _db.products,
-      )..where((p) => p.id.isIn(ids))).get())
-        p.id: p,
-    };
-    final prices = {
-      for (final p in await (_db.select(
-        _db.prices,
-      )..where((p) => p.productId.isIn(ids))).get())
-        (p.productId, p.priceListId): p.price,
-    };
-    final input = <TotalsLine>[];
-    for (final l in lines) {
-      final product = products[l.productId];
-      input.add(
-        TotalsLine(
-          quantity: l.quantity,
-          price: product == null ? null : prices[(l.productId, l.priceListId)],
-          discount: settings.discountEdit ? l.discount : null,
-          vatRate: product?.vatRate,
-          weightKg: product?.weightKg ?? '0',
-        ),
-      );
-    }
-    try {
-      final totals = orderTotals(
-        currency: currency ?? '',
-        vatRate: settings.vatRate ?? '0',
-        orderDiscount: settings.discountEdit ? draft.discount : null,
-        lines: input,
-      );
-      return (totals.lineCount, currency == null ? null : totals.totalSum);
-    } on RangeError {
-      return (0, null);
-    }
+    final items = await _items({for (final l in lines) l.productId});
+    final totals = draftTotals(
+      [for (final l in lines) (l, items[l.productId])],
+      draft,
+      settings,
+      currency ?? '',
+    );
+    if (totals == null) return (0, null);
+    return (totals.lineCount, currency == null ? null : totals.totalSum);
   }
 
   String _zero(String currency) => orderTotals(
@@ -489,6 +676,209 @@ class OrderData {
 
   Future<String?> _currency(String projectId) async =>
       (await _field.currentConfig(projectId))?.config.currency;
+
+  /// Catalog items of [ids] on [warehouseId]; a SKU no longer in the catalog (gone or inactive) is
+  /// left out (spec R-DATA-5). Without [ids] — every SKU with a stock record on the warehouse
+  /// (spec §9.3).
+  Future<Map<String, CatalogItem>> _items(
+    Set<String>? ids, {
+    String? warehouseId,
+  }) async {
+    final stock = <String, int>{};
+    if (warehouseId != null) {
+      final query = _db.select(_db.stock)
+        ..where((s) => s.warehouseId.equals(warehouseId));
+      if (ids != null) query.where((s) => s.productId.isIn(ids));
+      for (final s in await query.get()) {
+        stock[s.productId] = s.quantity;
+      }
+    }
+    final wanted = ids ?? stock.keys.toSet();
+    if (wanted.isEmpty) return const {};
+    final products = await (_db.select(
+      _db.products,
+    )..where((p) => p.id.isIn(wanted) & p.active.equals(true))).get();
+    final known = {
+      for (final l in await _db.select(_db.priceLists).get()) l.id,
+    };
+    final prices = <String, Map<String, String>>{};
+    for (final p in await (_db.select(
+      _db.prices,
+    )..where((p) => p.productId.isIn(wanted))).get()) {
+      if (known.contains(p.priceListId)) {
+        (prices[p.productId] ??= {})[p.priceListId] = p.price;
+      }
+    }
+    final groups = <String, List<String>>{};
+    for (final g in await _db.select(_db.productGroups).get()) {
+      for (final id in _decodeList(g.productIds)) {
+        if (id is String && wanted.contains(id)) {
+          (groups[id] ??= []).add(g.id);
+        }
+      }
+    }
+    return {
+      for (final p in products)
+        p.id: CatalogItem(
+          product: p,
+          stock: stock[p.id] ?? 0,
+          groups: groups[p.id] ?? const [],
+          prices: prices[p.id] ?? const {},
+        ),
+    };
+  }
+
+  /// The catalog of [warehouseId] (spec §9.3): SKU with a stock record there, by name, case
+  /// ignored.
+  Future<List<CatalogItem>> catalogItems(String warehouseId) async {
+    final items = (await _items(
+      null,
+      warehouseId: warehouseId,
+    )).values.toList();
+    int byName(CatalogItem a, CatalogItem b) {
+      final c = a.product.name.toLowerCase().compareTo(
+        b.product.name.toLowerCase(),
+      );
+      return c != 0 ? c : a.id.compareTo(b.id);
+    }
+
+    return items..sort(byName);
+  }
+
+  /// Groups of products (spec §9.4).
+  Future<List<ProductGroupRow>> productGroups() =>
+      _db.select(_db.productGroups).get();
+
+  /// Everything the draft screen and the catalog read, again after every change of it.
+  Stream<void> watchDraftSources() => _watch([
+    _db.syncState,
+    _db.configVersions,
+    _db.products,
+    _db.productGroups,
+    _db.priceLists,
+    _db.prices,
+    _db.warehouses,
+    _db.stock,
+    _db.outletOrderData,
+    _db.orderDrafts,
+    _db.orderDraftLines,
+  ], () async {});
+
+  /// The draft of [outletId] with its lines and totals by the current catalog (spec §10, §11);
+  /// null — there is none.
+  Future<DraftView?> draftView(
+    String userId,
+    String projectId,
+    String outletId,
+  ) async {
+    final draft = await this.draft(userId, outletId);
+    if (draft == null) return null;
+    final settings = await this.settings();
+    final currency = await _currency(projectId);
+    final rows = await lines(userId, outletId);
+    final items = await _items({
+      for (final l in rows) l.productId,
+    }, warehouseId: draft.warehouseId);
+    final paired = [for (final l in rows) (l, items[l.productId])];
+    final totals = draftTotals(paired, draft, settings, currency ?? '');
+    return DraftView(
+      draft: draft,
+      lines: [
+        for (final (i, (line, item)) in paired.indexed)
+          DraftLine(line, item, totals?.lines[i]),
+      ],
+      totals: totals,
+      currency: currency,
+    );
+  }
+
+  /// Stores [changes] of the lines at once (spec §9.6 «При сохранении»): quantity 0 removes a line,
+  /// more creates or replaces it; a new line goes last. The prices of the lines become those the
+  /// worker has seen (ADR-0138 p. 6).
+  Future<void> saveLines(
+    String userId,
+    String outletId,
+    List<LineChange> changes,
+  ) => _db.transaction(() async {
+    final existing = {
+      for (final l in await lines(userId, outletId)) l.productId: l,
+    };
+    var next =
+        existing.values.fold(-1, (m, l) => l.position > m ? l.position : m) + 1;
+    for (final c in changes) {
+      final line = existing[c.productId];
+      if (c.quantity <= 0) {
+        if (line != null) await _deleteLine(userId, outletId, c.productId);
+        continue;
+      }
+      await _db
+          .into(_db.orderDraftLines)
+          .insertOnConflictUpdate(
+            OrderDraftLinesCompanion.insert(
+              userId: userId,
+              outletId: outletId,
+              productId: c.productId,
+              quantity: c.quantity,
+              priceListId: c.priceListId,
+              discount: Value(c.discount),
+              position: line?.position ?? next++,
+            ),
+          );
+    }
+    await _seen(userId, outletId);
+  });
+
+  /// Removes the line of [productId] (spec §10); [restoreLine] puts it back.
+  Future<void> removeLine(String userId, String outletId, String productId) =>
+      _db.transaction(() async {
+        await _deleteLine(userId, outletId, productId);
+        await _seen(userId, outletId);
+      });
+
+  /// Puts a removed [line] back where it was («Undo»).
+  Future<void> restoreLine(OrderDraftLineRow line) => _db.transaction(() async {
+    await _db.into(_db.orderDraftLines).insertOnConflictUpdate(line);
+    await _seen(line.userId, line.outletId);
+  });
+
+  Future<void> _deleteLine(String userId, String outletId, String productId) =>
+      (_db.delete(_db.orderDraftLines)..where(
+            (l) =>
+                l.userId.equals(userId) &
+                l.outletId.equals(outletId) &
+                l.productId.equals(productId),
+          ))
+          .go();
+
+  /// Stores the prices of the lines as seen now.
+  Future<void> _seen(String userId, String outletId) async {
+    final rows = await lines(userId, outletId);
+    final items = await _items({for (final l in rows) l.productId});
+    await _update(
+      userId,
+      outletId,
+      OrderDraftsCompanion(pricesSeen: Value(linePrices(rows, items))),
+    );
+  }
+
+  /// The catalog changed the prices of the lines of the draft since the worker last saw them (spec
+  /// R-DATA-3): true once, and the new prices count as seen. A draft without lines, or one whose
+  /// lines were never saved with a price check, only takes the current prices.
+  Future<bool> takePriceChange(String userId, String outletId) =>
+      _db.transaction(() async {
+        final draft = await this.draft(userId, outletId);
+        if (draft == null) return false;
+        final rows = await lines(userId, outletId);
+        final items = await _items({for (final l in rows) l.productId});
+        final now = linePrices(rows, items);
+        final seen = draft.pricesSeen;
+        if (seen == now) return false;
+        await (_db.update(_db.orderDrafts)..where(
+              (d) => d.userId.equals(userId) & d.outletId.equals(outletId),
+            ))
+            .write(OrderDraftsCompanion(pricesSeen: Value(now)));
+        return seen != null && rows.isNotEmpty;
+      });
 
   /// The order button of [outletId] for [userId]: null — none, the user may not order or the
   /// outlet has no active contract and no draft (spec §3.1, §6.4; scenario O-1).
@@ -502,6 +892,7 @@ class OrderData {
       _db.outletOrderData,
       _db.orderDrafts,
       _db.orderDraftLines,
+      _db.priceLists,
       _db.prices,
       _db.products,
     ],
@@ -537,6 +928,7 @@ class OrderData {
           _db.orderDrafts,
           _db.orderDraftLines,
           _db.outlets,
+          _db.priceLists,
           _db.prices,
           _db.products,
         ],

@@ -121,10 +121,9 @@ void main() {
     expect(find.byKey(const Key('order.entry')), findsNothing);
   });
 
-  testScreens('«Create order» opens «Details» with the draft; back in the card '
-      'it is «Order draft» with its items and sum, and the tab lists it', (
-    tester,
-  ) async {
+  testScreens('«Create order» opens the draft with «Details» on top; back in '
+      'the card it is «Order draft» with its items and sum, and the tab lists '
+      'it', (tester) async {
     await seedOrders(db, outlets: withContract);
     await show(tester);
     await openOutletCard(tester);
@@ -133,6 +132,10 @@ void main() {
     expect(find.text('Contract 1'), findsOneWidget);
     expect(find.text('Corner Shop LLC'), findsOneWidget);
 
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('order.draft')), findsOneWidget);
+    expect(find.text('No products in the draft.'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Order draft'), findsOneWidget);
@@ -144,6 +147,7 @@ void main() {
     expect(find.text('Drafts · 1'), findsOneWidget);
     expect(find.byKey(Key('orders.draft.$outletA')), findsOneWidget);
     await tapKey(tester, 'orders.draft.$outletA');
+    // Still incomplete: «Details» again on top of the draft.
     expect(find.text('Order details'), findsOneWidget);
     expect(await db.select(db.orderDrafts).get(), hasLength(1));
   });
@@ -176,6 +180,8 @@ void main() {
       await tapKey(tester, 'order.entry');
       expect(find.text('Order details'), findsOneWidget);
       expect((await db.select(db.orderDrafts).getSingle()).visitId, 'visit-1');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tester.pageBack();
       await tester.pumpAndSettle();
 
@@ -393,7 +399,7 @@ void main() {
     expect(find.text(gone), findsNothing);
   });
 
-  testScreens('Russian: the texts of «Details» come from the catalogue', (
+  testScreens('Russian: the texts of the draft come from the catalogue', (
     tester,
   ) async {
     await seedOrders(db, outlets: withContract, catalogReady: false);
@@ -421,7 +427,9 @@ void main() {
     );
     await tester.tap(find.byType(TextButton));
     await tester.pumpAndSettle();
-    expect(find.text('Реквизиты заказа'), findsOneWidget);
+    // R-DATA-2: the draft screen says so instead of its content.
+    expect(find.byKey(const Key('order.catalog_unavailable')), findsOneWidget);
     expect(find.text('Данные заказов сейчас недоступны'), findsOneWidget);
+    expect(find.byKey(const Key('order.add_products')), findsNothing);
   });
 }

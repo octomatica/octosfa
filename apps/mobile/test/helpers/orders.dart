@@ -39,6 +39,7 @@ Map<String, Object?> contractJson(
   bool active = true,
   String priceList = listBase,
   String? warehouse = warehouseW1,
+  List<Map<String, Object?>> rules = const [],
 }) => {
   'id': id,
   'name': name ?? 'Contract ${id.substring(id.length - 1)}',
@@ -47,7 +48,7 @@ Map<String, Object?> contractJson(
   'counterparty_name': 'Corner Shop LLC',
   'price_list_id': priceList,
   'warehouse_id': warehouse,
-  'price_rules': <Object?>[],
+  'price_rules': rules,
 };
 
 Map<String, Object?> outletOrderDataJson(
@@ -243,3 +244,154 @@ class FailingOrders extends OrderData {
       ? Future.error(const FileSystemException('disk full'))
       : super.updateDraft(userId, outletId, changes);
 }
+
+// The catalog of O.13 tests (spec §9): SKU, prices, stock and groups as the order streams leave
+// them, and a draft with complete details.
+
+const groupDrinks = 'f1000000-0000-4000-8000-000000000001';
+const groupWater = 'f1000000-0000-4000-8000-000000000002';
+const groupJuice = 'f1000000-0000-4000-8000-000000000003';
+const groupStill = 'f1000000-0000-4000-8000-000000000004';
+const groupSnacks = 'f1000000-0000-4000-8000-000000000005';
+
+/// SKU id number [n].
+String sku(int n) => 'e1000000-0000-4000-8000-${'$n'.padLeft(12, '0')}';
+
+Future<void> putProduct(
+  AppDatabase db,
+  String id,
+  String name, {
+  String? code,
+  String? vatRate,
+  String weightKg = '0.5',
+  bool active = true,
+}) => db
+    .into(db.products)
+    .insertOnConflictUpdate(
+      ProductsCompanion.insert(
+        id: id,
+        externalCode: code ?? 'C-${id.substring(id.length - 3)}',
+        name: name,
+        attributes: '{}',
+        active: active,
+        weightKg: Value(weightKg),
+        vatRate: Value(vatRate),
+      ),
+    );
+
+Future<void> putPrice(
+  AppDatabase db,
+  String product,
+  String priceList,
+  String price,
+) => db
+    .into(db.prices)
+    .insertOnConflictUpdate(
+      PricesCompanion.insert(
+        id: '$product/$priceList',
+        priceListId: priceList,
+        productId: product,
+        price: price,
+      ),
+    );
+
+Future<void> deletePrice(AppDatabase db, String product, String priceList) =>
+    (db.delete(
+      db.prices,
+    )..where((p) => p.id.equals('$product/$priceList'))).go();
+
+Future<void> putStock(
+  AppDatabase db,
+  String product,
+  int quantity, {
+  String warehouse = warehouseW1,
+}) => db
+    .into(db.stock)
+    .insertOnConflictUpdate(
+      StockCompanion.insert(
+        id: '$warehouse/$product',
+        warehouseId: warehouse,
+        productId: product,
+        quantity: quantity,
+        updatedAt: DateTime.utc(2026, 11, 11),
+      ),
+    );
+
+Future<void> putGroup(
+  AppDatabase db,
+  String id,
+  String name, {
+  String? parent,
+  int? sortIndex,
+  List<String> products = const [],
+}) => db
+    .into(db.productGroups)
+    .insertOnConflictUpdate(
+      ProductGroupsCompanion.insert(
+        id: id,
+        name: name,
+        parentId: Value(parent),
+        sortIndex: Value(sortIndex),
+        productIds: jsonEncode(products),
+      ),
+    );
+
+/// A draft of [outletId] with complete details: contract [contract], warehouse, price list and a
+/// delivery date the day after the tests' «today», 11 November 2026.
+Future<void> putDraft(
+  AppDatabase db, {
+  required String outletId,
+  String userId = '11111111-1111-4111-8111-111111111111',
+  String projectId = '22222222-2222-4222-8222-222222222222',
+  String contract = contractC1,
+  String warehouse = warehouseW1,
+  String priceList = listBase,
+  String deliveryDate = '2026-11-13',
+  String? discount,
+}) => db
+    .into(db.orderDrafts)
+    .insertOnConflictUpdate(
+      OrderDraftsCompanion.insert(
+        userId: userId,
+        outletId: outletId,
+        id: 'draft-$outletId',
+        projectId: projectId,
+        contractId: Value(contract),
+        warehouseId: Value(warehouse),
+        priceListId: Value(priceList),
+        deliveryDate: Value(deliveryDate),
+        discount: Value(discount),
+        createdAt: DateTime.utc(2026, 11, 11),
+        updatedAt: DateTime.utc(2026, 11, 11),
+      ),
+    );
+
+Future<void> putLine(
+  AppDatabase db, {
+  required String outletId,
+  required String product,
+  required int quantity,
+  String userId = '11111111-1111-4111-8111-111111111111',
+  String priceList = listBase,
+  String? discount,
+  int position = 0,
+}) => db
+    .into(db.orderDraftLines)
+    .insertOnConflictUpdate(
+      OrderDraftLinesCompanion.insert(
+        userId: userId,
+        outletId: outletId,
+        productId: product,
+        quantity: quantity,
+        priceListId: priceList,
+        discount: Value(discount),
+        position: position,
+      ),
+    );
+
+/// A contract with individual prices `price_rules` (spec §8).
+Map<String, Object?> ruleJson({
+  String? product,
+  String? group,
+  required String priceList,
+}) => {'product_id': product, 'group_id': group, 'price_list_id': priceList};

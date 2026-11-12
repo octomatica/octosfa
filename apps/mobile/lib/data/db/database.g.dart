@@ -14589,6 +14589,17 @@ class $OrderDraftsTable extends OrderDrafts
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _pricesSeenMeta = const VerificationMeta(
+    'pricesSeen',
+  );
+  @override
+  late final GeneratedColumn<String> pricesSeen = GeneratedColumn<String>(
+    'prices_seen',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -14629,6 +14640,7 @@ class $OrderDraftsTable extends OrderDrafts
     comment,
     status,
     rejection,
+    pricesSeen,
     createdAt,
     updatedAt,
   ];
@@ -14754,6 +14766,12 @@ class $OrderDraftsTable extends OrderDrafts
         rejection.isAcceptableOrUnknown(data['rejection']!, _rejectionMeta),
       );
     }
+    if (data.containsKey('prices_seen')) {
+      context.handle(
+        _pricesSeenMeta,
+        pricesSeen.isAcceptableOrUnknown(data['prices_seen']!, _pricesSeenMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -14845,6 +14863,10 @@ class $OrderDraftsTable extends OrderDrafts
         DriftSqlType.string,
         data['${effectivePrefix}rejection'],
       ),
+      pricesSeen: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}prices_seen'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -14902,6 +14924,12 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
 
   /// `code` of the last refusal (task O.14).
   final String? rejection;
+
+  /// The prices of the lines as the worker last saw them (`linePrices` of `orders.dart`, schema
+  /// 12, ADR-0138 p. 6): another value now means the catalog changed under the lines, and the
+  /// draft screen says «Product prices have been updated» (spec R-DATA-3). Null — no lines saved
+  /// yet.
+  final String? pricesSeen;
   final DateTime createdAt;
   final DateTime updatedAt;
   const OrderDraftRow({
@@ -14921,6 +14949,7 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
     this.comment,
     required this.status,
     this.rejection,
+    this.pricesSeen,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -14967,6 +14996,9 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
     if (!nullToAbsent || rejection != null) {
       map['rejection'] = Variable<String>(rejection);
     }
+    if (!nullToAbsent || pricesSeen != null) {
+      map['prices_seen'] = Variable<String>(pricesSeen);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -15010,6 +15042,9 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
       rejection: rejection == null && nullToAbsent
           ? const Value.absent()
           : Value(rejection),
+      pricesSeen: pricesSeen == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pricesSeen),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -15039,6 +15074,7 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
         serializer.fromJson<String>(json['status']),
       ),
       rejection: serializer.fromJson<String?>(json['rejection']),
+      pricesSeen: serializer.fromJson<String?>(json['pricesSeen']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -15065,6 +15101,7 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
         $OrderDraftsTable.$converterstatus.toJson(status),
       ),
       'rejection': serializer.toJson<String?>(rejection),
+      'pricesSeen': serializer.toJson<String?>(pricesSeen),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -15087,6 +15124,7 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
     Value<String?> comment = const Value.absent(),
     OrderDraftStatus? status,
     Value<String?> rejection = const Value.absent(),
+    Value<String?> pricesSeen = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => OrderDraftRow(
@@ -15108,6 +15146,7 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
     comment: comment.present ? comment.value : this.comment,
     status: status ?? this.status,
     rejection: rejection.present ? rejection.value : this.rejection,
+    pricesSeen: pricesSeen.present ? pricesSeen.value : this.pricesSeen,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -15141,6 +15180,9 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
       comment: data.comment.present ? data.comment.value : this.comment,
       status: data.status.present ? data.status.value : this.status,
       rejection: data.rejection.present ? data.rejection.value : this.rejection,
+      pricesSeen: data.pricesSeen.present
+          ? data.pricesSeen.value
+          : this.pricesSeen,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -15165,6 +15207,7 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
           ..write('comment: $comment, ')
           ..write('status: $status, ')
           ..write('rejection: $rejection, ')
+          ..write('pricesSeen: $pricesSeen, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -15189,6 +15232,7 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
     comment,
     status,
     rejection,
+    pricesSeen,
     createdAt,
     updatedAt,
   );
@@ -15212,6 +15256,7 @@ class OrderDraftRow extends DataClass implements Insertable<OrderDraftRow> {
           other.comment == this.comment &&
           other.status == this.status &&
           other.rejection == this.rejection &&
+          other.pricesSeen == this.pricesSeen &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -15233,6 +15278,7 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
   final Value<String?> comment;
   final Value<OrderDraftStatus> status;
   final Value<String?> rejection;
+  final Value<String?> pricesSeen;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -15253,6 +15299,7 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
     this.comment = const Value.absent(),
     this.status = const Value.absent(),
     this.rejection = const Value.absent(),
+    this.pricesSeen = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -15274,6 +15321,7 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
     this.comment = const Value.absent(),
     this.status = const Value.absent(),
     this.rejection = const Value.absent(),
+    this.pricesSeen = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -15300,6 +15348,7 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
     Expression<String>? comment,
     Expression<String>? status,
     Expression<String>? rejection,
+    Expression<String>? pricesSeen,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -15321,6 +15370,7 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
       if (comment != null) 'comment': comment,
       if (status != null) 'status': status,
       if (rejection != null) 'rejection': rejection,
+      if (pricesSeen != null) 'prices_seen': pricesSeen,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -15344,6 +15394,7 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
     Value<String?>? comment,
     Value<OrderDraftStatus>? status,
     Value<String?>? rejection,
+    Value<String?>? pricesSeen,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -15365,6 +15416,7 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
       comment: comment ?? this.comment,
       status: status ?? this.status,
       rejection: rejection ?? this.rejection,
+      pricesSeen: pricesSeen ?? this.pricesSeen,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -15424,6 +15476,9 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
     if (rejection.present) {
       map['rejection'] = Variable<String>(rejection.value);
     }
+    if (pricesSeen.present) {
+      map['prices_seen'] = Variable<String>(pricesSeen.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -15455,6 +15510,7 @@ class OrderDraftsCompanion extends UpdateCompanion<OrderDraftRow> {
           ..write('comment: $comment, ')
           ..write('status: $status, ')
           ..write('rejection: $rejection, ')
+          ..write('pricesSeen: $pricesSeen, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -24253,6 +24309,7 @@ typedef $$OrderDraftsTableCreateCompanionBuilder =
       Value<String?> comment,
       Value<OrderDraftStatus> status,
       Value<String?> rejection,
+      Value<String?> pricesSeen,
       required DateTime createdAt,
       required DateTime updatedAt,
       Value<int> rowid,
@@ -24275,6 +24332,7 @@ typedef $$OrderDraftsTableUpdateCompanionBuilder =
       Value<String?> comment,
       Value<OrderDraftStatus> status,
       Value<String?> rejection,
+      Value<String?> pricesSeen,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<int> rowid,
@@ -24367,6 +24425,11 @@ class $$OrderDraftsTableFilterComposer
 
   ColumnFilters<String> get rejection => $composableBuilder(
     column: $table.rejection,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get pricesSeen => $composableBuilder(
+    column: $table.pricesSeen,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -24470,6 +24533,11 @@ class $$OrderDraftsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get pricesSeen => $composableBuilder(
+    column: $table.pricesSeen,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -24550,6 +24618,11 @@ class $$OrderDraftsTableAnnotationComposer
   GeneratedColumn<String> get rejection =>
       $composableBuilder(column: $table.rejection, builder: (column) => column);
 
+  GeneratedColumn<String> get pricesSeen => $composableBuilder(
+    column: $table.pricesSeen,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -24604,6 +24677,7 @@ class $$OrderDraftsTableTableManager
                 Value<String?> comment = const Value.absent(),
                 Value<OrderDraftStatus> status = const Value.absent(),
                 Value<String?> rejection = const Value.absent(),
+                Value<String?> pricesSeen = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -24624,6 +24698,7 @@ class $$OrderDraftsTableTableManager
                 comment: comment,
                 status: status,
                 rejection: rejection,
+                pricesSeen: pricesSeen,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -24646,6 +24721,7 @@ class $$OrderDraftsTableTableManager
                 Value<String?> comment = const Value.absent(),
                 Value<OrderDraftStatus> status = const Value.absent(),
                 Value<String?> rejection = const Value.absent(),
+                Value<String?> pricesSeen = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -24666,6 +24742,7 @@ class $$OrderDraftsTableTableManager
                 comment: comment,
                 status: status,
                 rejection: rejection,
+                pricesSeen: pricesSeen,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
