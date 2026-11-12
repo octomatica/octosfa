@@ -14,6 +14,7 @@ import 'package:sfa/data/db/database.dart';
 import 'package:sfa/data/field_data.dart';
 import 'package:sfa/data/orders.dart';
 import 'package:sfa/device/pdf_view.dart';
+import 'package:sfa/device/share.dart' show replaceSharedFile;
 import 'package:sfa/features/orders/order_document.dart';
 import 'package:sfa/features/orders/order_entry.dart';
 import 'package:sfa/features/orders/order_pdf.dart';
@@ -281,12 +282,20 @@ void main() {
       expect(head['Contract'], 'Contract 1');
       expect(head['Counterparty'], 'Corner Shop LLC');
       expect(head['Responsible'], 'Field Worker');
-      expect(head['Delivery'], '13 Nov 2026, Shipment');
+      // Spec §14: each field of its own.
+      expect(head['Delivery date'], '13 Nov 2026');
+      expect(head['Delivery method'], 'Shipment');
       expect(head['Warehouse'], 'Main');
       expect(head['Price type'], 'Base');
       expect(head['Promotion'], 'No');
       expect(head['Order discount'], '10%');
-      expect(head['Outlet'], endsWith('Corner Shop'));
+      expect(head['Outlet code'], 'EXT-3333');
+      expect(head['Outlet'], 'Corner Shop');
+      expect([for (final (k, _) in d.head) k].take(3), [
+        'Outlet code',
+        'Outlet',
+        'Address',
+      ]);
       expect(head.containsKey('Created'), isFalse);
       expect(
         [for (final c in d.columns) c.label],
@@ -361,7 +370,10 @@ void main() {
       expect(d.title, 'Заказ (черновик)');
       final head = Map.fromEntries(d.head.map((e) => MapEntry(e.$1, e.$2)));
       expect(head['Ответственный'], 'Field Worker');
-      expect(head['Доставка'], '13.11.2026, Отгрузка');
+      expect(head['Код точки'], 'EXT-3333');
+      expect(head['Точка'], 'Corner Shop');
+      expect(head['Дата доставки'], '13.11.2026');
+      expect(head['Способ доставки'], 'Отгрузка');
       expect(head['Акция'], 'Нет');
       expect(head['Скидка на заказ'], '10 %');
       expect(d.columns[3].label, 'Цена по прайсу');
@@ -398,7 +410,8 @@ void main() {
       );
       final d = await draftIn(tester, const Locale('en'));
       final head = Map.fromEntries(d.head.map((e) => MapEntry(e.$1, e.$2)));
-      expect(head['Delivery'], '13 Nov 2026');
+      expect(head['Delivery date'], '13 Nov 2026');
+      expect(head.containsKey('Delivery method'), isFalse);
       expect(head['Promotion'], 'Autumn −10%');
       expect(head.containsKey('Order discount'), isFalse);
       expect([for (final c in d.columns) c.label], isNot(contains('Disc.')));
@@ -440,7 +453,8 @@ void main() {
         head['Created'],
         '11 Nov 2026 ${_hm(DateTime.utc(2026, 11, 11, 9))}',
       );
-      expect(head['Delivery'], '13 Nov 2026, Pickup');
+      expect(head['Delivery date'], '13 Nov 2026');
+      expect(head['Delivery method'], 'Pickup');
       expect(head['Order discount'], '5%');
       expect(d.columns[3].label, 'Discounted price');
       expect(d.rows, [
@@ -633,7 +647,8 @@ void main() {
         OrderPdfScreen(
           share: share,
           view: const FakePdfView(),
-          document: (_) => throw StateError('no data'),
+          responsible: () async => 'Field Worker',
+          document: (_, _) => throw StateError('no data'),
         ),
       );
       expect(find.text('Failed to generate the document'), findsOneWidget);
@@ -644,7 +659,8 @@ void main() {
         OrderPdfScreen(
           share: share,
           view: const FakePdfView(),
-          document: (_) => const OrderDocument(
+          responsible: () async => 'Field Worker',
+          document: (_, _) => const OrderDocument(
             title: 't',
             generated: 'g',
             head: [],
@@ -659,6 +675,68 @@ void main() {
         locale: const Locale('ru'),
       );
       expect(find.text('Не удалось сформировать документ'), findsOneWidget);
+      expect(share.shared, isEmpty);
+    });
+
+    testScreens('a rejected order has its PDF too (RFC-7 «Состояния»: '
+        '«Отклонён» — всё)', (tester) async {
+      await seedDraft();
+      await (db.update(
+        db.orderDrafts,
+      )..where((d) => d.outletId.equals(outletA))).write(
+        OrderDraftsCompanion(
+          status: const Value(OrderDraftStatus.rejected),
+          rejection: Value(jsonEncode({'code': 'no_price', 'causes': []})),
+        ),
+      );
+      await showDraft(tester);
+      expect(find.byKey(const Key('order.rejected_banner')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('order.pdf')));
+      await tester.pump();
+      await rendered(tester);
+      expect(find.byKey(const Key('pdf.view')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('order.pdf_share')));
+      await tester.pumpAndSettle();
+      expect(share.shared.single.name, 'Order_Corner_Shop_13-11.pdf');
+    });
+
+    testScreens('the name of «Responsible» that cannot be read says «Failed '
+        'to generate the document» (spec K23), for a draft and a sent order', (
+      tester,
+    ) async {
+      await seedDraft();
+      await putSent(
+        'o-1',
+        lines: [preLine(aqua, quantity: 3, price: '85.5000', sum: '256.5000')],
+      );
+      work = FieldWork(
+        data: work.data,
+        visits: work.visits,
+        location: work.location,
+        camera: work.camera,
+        photosDirectory: work.photosDirectory,
+        orders: _BrokenOrders(db, FieldData(db), sent: true),
+        pdfView: const FakePdfView(),
+        fileShare: share,
+        clock: () => now,
+      );
+      await showDraft(tester);
+      await tester.tap(find.byKey(const Key('order.pdf')));
+      await tester.pump();
+      await rendered(tester);
+      expect(find.text('Failed to generate the document'), findsOneWidget);
+      expect(find.byKey(const Key('order.pdf_share')), findsNothing);
+
+      // A fresh app: the routes of the draft go.
+      await unmount(tester);
+      await pump(
+        tester,
+        SentOrderScreen(session: session, work: work, orderId: 'o-1'),
+      );
+      await tester.tap(find.byKey(const Key('sent.pdf')));
+      await tester.pump();
+      await rendered(tester);
+      expect(find.text('Failed to generate the document'), findsOneWidget);
       expect(share.shared, isEmpty);
     });
 
@@ -705,6 +783,24 @@ void main() {
     expect(p.build(PdfPageFormat.a4), [1, 2, 3]);
   });
 
+  test(
+    'a shared file replaces the one an earlier share left: one document '
+    'with personal data at most stays in the cache (ADR-0141 p. 8)',
+    () async {
+      final root = Directory.systemTemp.createTempSync('sfa_shared_test');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final folder = Directory('${root.path}/shared');
+      await replaceSharedFile(folder, Uint8List.fromList([1]), 'Order_1.pdf');
+      final second = await replaceSharedFile(
+        folder,
+        Uint8List.fromList([2, 3]),
+        'Order_2.pdf',
+      );
+      expect(folder.listSync().map((f) => f.path), [second.path]);
+      expect(second.readAsBytesSync(), [2, 3]);
+    },
+  );
+
   test('SyncOrder fixtures parse (the helper of these tests)', () {
     expect(SyncOrder.fromJson(orderJson('x', outletId: outletB)).number, 17);
   });
@@ -719,9 +815,17 @@ String _hm(DateTime at) {
 
 /// Orders whose sent order cannot be read (a damaged database).
 class _BrokenOrders extends OrderData {
-  _BrokenOrders(super.db, super.field);
+  _BrokenOrders(super.db, super.field, {this.sent = false});
+
+  /// The sent order reads; only the user's name fails.
+  final bool sent;
 
   @override
-  Future<SentOrder?> sentOrder(String id) =>
+  Future<SentOrder?> sentOrder(String id) => sent
+      ? super.sentOrder(id)
+      : Future.error(const FileSystemException('damaged'));
+
+  @override
+  Future<String?> userName(String userId) =>
       Future.error(const FileSystemException('damaged'));
 }

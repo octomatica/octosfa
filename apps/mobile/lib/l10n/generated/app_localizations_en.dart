@@ -2487,4 +2487,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get orderPdfFile => 'Order';
+
+  @override
+  String get orderPdfOutletCode => 'Outlet code';
 }

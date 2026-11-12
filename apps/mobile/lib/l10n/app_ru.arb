@@ -656,5 +656,6 @@
   "orderPdfWeight": "Вес, кг",
   "orderPdfDraftNote": "Суммы предварительные; окончательные цены назначает сервер при приёме заказа. Валюта: {currency}.",
   "orderPdfSentNote": "Цены назначил сервер при приёме; скидки уже в цене. Валюта: {currency}.",
-  "orderPdfFile": "Заказ"
+  "orderPdfFile": "Заказ",
+  "orderPdfOutletCode": "Код точки"
 }

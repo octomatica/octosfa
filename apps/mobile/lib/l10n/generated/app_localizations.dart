@@ -4041,6 +4041,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Order'**
   String get orderPdfFile;
+
+  /// No description provided for @orderPdfOutletCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Outlet code'**
+  String get orderPdfOutletCode;
 }
 
 class _AppLocalizationsDelegate

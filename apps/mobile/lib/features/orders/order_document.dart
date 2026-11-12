@@ -122,8 +122,15 @@ bool _positive(String? discount) =>
 
 const _empty = '—';
 
-String _outlet(OutletRow? outlet) =>
-    [?outlet?.externalCode, ?outlet?.name].where((s) => s.isNotEmpty).join(' ');
+/// Outlet code, outlet name and address — always, «—» without the outlet (spec §14).
+List<(String, String)> _outlet(AppLocalizations l10n, OutletRow? outlet) {
+  String or(String? v) => v == null || v.trim().isEmpty ? _empty : v;
+  return [
+    (l10n.orderPdfOutletCode, or(outlet?.externalCode)),
+    (l10n.orderOutlet, or(outlet?.name)),
+    (l10n.orderPdfAddress, or(outlet?.address)),
+  ];
+}
 
 /// A file name the share sheet and the receiving app accept: no path separators or spaces.
 String _fileName(List<String> parts) =>
@@ -178,21 +185,18 @@ OrderDocument draftDocument(
     title: l10n.orderPdfDraftTitle,
     generated: f.generated(now),
     head: [
-      (l10n.orderOutlet, _outlet(outlet).isEmpty ? _empty : _outlet(outlet)),
-      (l10n.orderPdfAddress, outlet?.address ?? _empty),
+      ..._outlet(l10n, outlet),
       (l10n.orderContract, contract?.name ?? _empty),
       (l10n.orderCounterparty, contract?.counterpartyName ?? _empty),
       (l10n.orderResponsible, responsible.isEmpty ? _empty : responsible),
-      (
-        l10n.orderDelivery,
-        [
-          if (draft.deliveryDate case final d?) f.day(d),
-          if (settings.deliveryTypeEnabled && method != null)
-            method == DeliveryMethod.pickup
-                ? l10n.orderPickup
-                : l10n.orderShipment,
-        ].join(', '),
-      ),
+      (l10n.orderDeliveryDate, f.day(draft.deliveryDate ?? _empty)),
+      if (settings.deliveryTypeEnabled && method != null)
+        (
+          l10n.orderDeliveryMethod,
+          method == DeliveryMethod.pickup
+              ? l10n.orderPickup
+              : l10n.orderShipment,
+        ),
       (l10n.orderWarehouse, snapshot.warehouse?.name ?? _empty),
       (
         l10n.orderPriceList,
@@ -283,26 +287,19 @@ OrderDocument sentDocument(
     generated: f.generated(now),
     head: [
       (l10n.orderPdfCreated, '${f.date(created)} ${f.time(created)}'),
-      (
-        l10n.orderOutlet,
-        _outlet(sent.outlet).isEmpty ? _empty : _outlet(sent.outlet),
-      ),
-      (l10n.orderPdfAddress, sent.outlet?.address ?? _empty),
+      ..._outlet(l10n, sent.outlet),
       (l10n.orderContract, contract?.name ?? _empty),
       (l10n.orderCounterparty, contract?.counterpartyName ?? _empty),
       (l10n.orderResponsible, responsible.isEmpty ? _empty : responsible),
-      (
-        l10n.orderDelivery,
-        [
-          f.day(order.deliveryDate),
-          if (settings.deliveryTypeEnabled)
-            ?switch (order.deliveryMethod) {
+      (l10n.orderDeliveryDate, f.day(order.deliveryDate)),
+      if (settings.deliveryTypeEnabled)
+        if (switch (order.deliveryMethod) {
               SyncOrderDeliveryMethod.shipment => l10n.orderShipment,
               SyncOrderDeliveryMethod.pickup => l10n.orderPickup,
               _ => null,
-            },
-        ].join(', '),
-      ),
+            }
+            case final method?)
+          (l10n.orderDeliveryMethod, method),
       (l10n.orderWarehouse, names[id(order.warehouseId)] ?? _empty),
       (l10n.orderPriceList, names[id(order.priceListId)] ?? _empty),
       (

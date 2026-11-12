@@ -1732,5 +1732,6 @@
       }
     }
   },
-  "orderPdfFile": "Order"
+  "orderPdfFile": "Order",
+  "orderPdfOutletCode": "Outlet code"
 }

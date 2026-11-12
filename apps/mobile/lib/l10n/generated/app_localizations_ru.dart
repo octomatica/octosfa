@@ -2527,4 +2527,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get orderPdfFile => 'Заказ';
+
+  @override
+  String get orderPdfOutletCode => 'Код точки';
 }

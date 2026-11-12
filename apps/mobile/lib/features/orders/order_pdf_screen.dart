@@ -25,14 +25,20 @@ Future<OrderPdf> _render(OrderDocument document) async =>
 class OrderPdfScreen extends StatefulWidget {
   const OrderPdfScreen({
     super.key,
+    required this.responsible,
     required this.document,
     required this.share,
     required this.view,
     this.render = _render,
   });
 
-  /// The content in the language of the interface, made once when the screen opens.
-  final OrderDocument Function(BuildContext context) document;
+  /// «Responsible» of the document: the signed-in worker (spec §14, ADR-0141 p. 4).
+  final Future<String?> Function() responsible;
+
+  /// The content in the language of the interface with [responsible], made once when the screen
+  /// opens.
+  final OrderDocument Function(BuildContext context, String responsible)
+  document;
   final FileShare share;
   final PdfView view;
   final OrderPdfRenderer render;
@@ -49,13 +55,16 @@ class _OrderPdfScreenState extends State<OrderPdfScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_pdf != null) return;
-    try {
-      final document = _document = widget.document(context);
-      _pdf = widget.render(document);
-    } on Object catch (e, stack) {
-      _pdf = Future.error(e, stack);
-    }
+    _pdf ??= _build();
+  }
+
+  /// Any failure — reading the name, the content, the layout — ends in «Failed to generate the
+  /// document» (spec K23).
+  Future<OrderPdf> _build() async {
+    final responsible = await widget.responsible() ?? '';
+    if (!mounted) throw StateError('The PDF screen is closed');
+    final document = _document = widget.document(context, responsible);
+    return widget.render(document);
   }
 
   Future<void> _share(OrderPdf pdf) async {

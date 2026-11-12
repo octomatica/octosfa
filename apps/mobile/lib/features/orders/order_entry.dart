@@ -95,15 +95,14 @@ Future<void> openOrder(
         child: OrderDraftScreen(
           onDetails: openDetails,
           onCatalog: () => unawaited(navigator.push(catalog())),
-          onPdf: (snapshot) async {
-            // «Responsible» is the signed-in worker (spec §14).
-            final responsible = await orders.userName(userId) ?? '';
-            await navigator.push(
+          onPdf: (snapshot) => unawaited(
+            navigator.push(
               MaterialPageRoute<void>(
                 builder: (_) => OrderPdfScreen(
                   share: work.fileShare,
                   view: work.pdfView,
-                  document: (context) => draftDocument(
+                  responsible: () => orders.userName(userId),
+                  document: (context, responsible) => draftDocument(
                     context,
                     snapshot,
                     responsible: responsible,
@@ -111,8 +110,8 @@ Future<void> openOrder(
                   ),
                 ),
               ),
-            );
-          },
+            ),
+          ),
         ),
       ),
     ),

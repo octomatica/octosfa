@@ -135,13 +135,16 @@ class _SentOrderScreenState extends State<SentOrderScreen> {
         builder: (_) => OrderPdfScreen(
           share: widget.work.fileShare,
           view: widget.work.pdfView,
-          document: (context) => sentDocument(
+          // The same source as the draft's (ADR-0141 p. 4).
+          responsible: () =>
+              widget.work.orders!.userName(widget.session.user.id),
+          document: (context, responsible) => sentDocument(
             context,
             view.sent,
             names: view.names,
             data: view.data,
             settings: view.settings,
-            responsible: widget.session.user.name,
+            responsible: responsible,
             now: widget.work.clock(),
           ),
         ),
