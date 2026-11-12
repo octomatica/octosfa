@@ -102,6 +102,7 @@ export interface ReportsDeps {
     | "setReportParams"
     | "hideStaffNames"
     | "setHideStaffNames"
+    | "orders"
   >;
   sync: SyncState;
   now: () => Date;
@@ -239,6 +240,9 @@ interface RunContext {
 }
 
 let templates: Map<string, ReportTemplate> | undefined;
+
+/** Key of the standard report «Orders» (task O.16): listed only while orders are on. */
+export const ORDERS_TEMPLATE = "orders";
 
 /** The standard templates by key. */
 const TEMPLATES = () => {
@@ -518,7 +522,12 @@ export class ReportsService {
           .from(report)
           .where(eq(report.projectId, projectId))
           .orderBy(report.createdAt, report.id);
-        const all = rows.flatMap((r) => this.entry(r));
+        // «Orders» is listed while orders are on, as the menu item «Orders» (ADR-0140 п. 7); by a
+        // link it runs either way: orders accepted earlier stay in the marts.
+        const orders = (await this.deps.settings.orders(tx, projectId))?.enabled === true;
+        const all = rows
+          .flatMap((r) => this.entry(r))
+          .filter((e) => orders || e.templateKey !== ORDERS_TEMPLATE);
         const hidden = await this.hiddenFor(tx, scope.value);
         if (hidden === undefined) return all;
         // The observer: reports for the client, their views as the observer runs them (п. 3).

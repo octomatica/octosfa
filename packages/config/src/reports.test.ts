@@ -75,11 +75,12 @@ describe("definition fixtures (contracts/fixtures/reports)", () => {
 describe("standard report templates (contracts/report-templates)", () => {
   const all = templates.map(([f, d]) => [f, d] as const);
 
-  test("are the 7 reports of RFC-5 and «Answers» (ADR-0078), in order", () => {
+  test("are the 7 reports of RFC-5, «Answers» (ADR-0078) and «Orders» (ADR-0140), in order", () => {
     const parsed = all.map(([f]) => template(`report-templates/${f}`));
     expect(parsed.map((t) => t.key).sort()).toEqual([
       "answers",
       "availability",
+      "orders",
       "photos",
       "plan_completion",
       "prices",
@@ -87,7 +88,7 @@ describe("standard report templates (contracts/report-templates)", () => {
       "tasks",
       "team_activity",
     ]);
-    expect(parsed.map((t) => t.order).sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(parsed.map((t) => t.order).sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
   test.each(all)("%s passes the template schema and names its file by key", (file, doc) => {
@@ -132,6 +133,7 @@ describe("standardReportTemplates", () => {
       "photos",
       "tasks",
       "answers",
+      "orders",
     ]);
     expect(list).toEqual(
       templates.map(([f]) => template(`report-templates/${f}`)).sort((a, b) => a.order - b.order),

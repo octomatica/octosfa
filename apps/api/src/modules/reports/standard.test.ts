@@ -354,7 +354,8 @@ describe("a new project", () => {
       answers: [],
     });
     expect((await reportRows(project)).every((r) => r.n === "1")).toBe(true);
-    expect(await reportRows(project)).toHaveLength(8);
+    // «Orders» has its row too, out of the list while orders are off (ADR-0140 п. 7).
+    expect(await reportRows(project)).toHaveLength(9);
 
     const plan = byKey(entries ?? [], "plan_completion");
     const run = await call(

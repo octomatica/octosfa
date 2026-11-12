@@ -1463,6 +1463,7 @@ components:
             - visit_status
             - cancel_reason
             - question
+            - order
             - integer
             - percent
             - seconds
@@ -1554,6 +1555,7 @@ components:
             - visit_status
             - cancel_reason
             - question
+            - order
             - integer
             - percent
             - seconds
@@ -5825,6 +5827,21 @@ components:
         - comment
         - photos
       additionalProperties: false
+    VisitOrderRef:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        number:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      required:
+        - id
+        - number
+      additionalProperties: false
     VisitDetail:
       type: object
       properties:
@@ -5946,6 +5963,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AdminVisitTaskResult"
+        orders:
+          type: array
+          items:
+            $ref: "#/components/schemas/VisitOrderRef"
       required:
         - id
         - local_date
@@ -5977,6 +5998,7 @@ components:
         - answers
         - photos
         - task_results
+        - orders
       additionalProperties: false
     VisitRejectionOutlet:
       type: object

@@ -33,7 +33,8 @@ import { LoadState, PageTitle } from "./app-layout";
  * plan, status with the cancellation reason, start and end with coordinates, duration and distance
  * with their flags, revision and correction, the device clock; answers of all types by the blocks
  * of the visit's template, per_product blocks as a table «SKU × question», photos uploaded or
- * waiting for upload, gallery ones marked with their date of shooting.
+ * waiting for upload, gallery ones marked with their date of shooting; «order placed» with links
+ * to the orders of the visit (O.16).
  */
 export function VisitPage() {
   const { projectId, visitId } = useParams({ from: "/app/projects/$projectId/visits/$visitId" });
@@ -143,6 +144,7 @@ function VisitCard({ visit }: { visit: VisitDetail }) {
                 <dd className={warn ? "text-warning" : undefined}>{value}</dd>
               </div>
             ))}
+            {visit.orders.length > 0 && <VisitOrders visit={visit} />}
           </dl>
         </CardContent>
       </Card>
@@ -323,6 +325,34 @@ function Photo({ photo, name, timeZone }: { photo: VisitPhoto; name: string; tim
         )}
       </figcaption>
     </figure>
+  );
+}
+
+/**
+ * «Order placed» (task O.16, RFC-7 O-7, ADR-0140 п. 6): the orders accepted with this visit's id,
+ * each a link to its card. Who opens a visit opens its orders too (`canViewOrders`).
+ */
+function VisitOrders({ visit }: { visit: VisitDetail }) {
+  const { projectId } = useParams({ from: "/app/projects/$projectId/visits/$visitId" });
+  const v = useT().visits;
+  return (
+    <div className="contents">
+      <dt className="text-muted-foreground">{v.order}</dt>
+      <dd className="flex flex-wrap gap-x-2">
+        <span>{v.orderPlaced}:</span>
+        {visit.orders.map((o) => (
+          <Link
+            key={o.id}
+            to="/projects/$projectId/orders/$orderId"
+            params={{ projectId, orderId: o.id }}
+            className="underline"
+            aria-label={v.openOrder(o.number)}
+          >
+            {v.orderNumber(o.number)}
+          </Link>
+        ))}
+      </dd>
+    </div>
   );
 }
 

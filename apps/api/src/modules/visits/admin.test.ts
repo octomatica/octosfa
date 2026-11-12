@@ -402,6 +402,50 @@ describe("S1-A1: card", () => {
     expect(body.answers).toHaveLength(2);
   });
 
+  test("O-7: «order placed» — the orders made in the visit, by number; none — empty", async () => {
+    expect((await card(tokens.pa)).json().orders).toEqual([]);
+    const id = (n: number) => `0a3f0000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    const owner = (text: string, params: unknown[] = []) => query(h.db.ownerUrl, text, params);
+    const [T, P] = [IDS.tenant, IDS.project];
+    await owner(
+      `INSERT INTO price_list (id, tenant_id, project_id, external_code, name) VALUES ($1, $2, $3, 'PL', 'Base')`,
+      [id(1), T, P],
+    );
+    await owner(
+      `INSERT INTO warehouse (id, tenant_id, project_id, external_code, name) VALUES ($1, $2, $3, 'W', 'Main')`,
+      [id(2), T, P],
+    );
+    await owner(
+      `INSERT INTO counterparty (id, tenant_id, project_id, external_code, name) VALUES ($1, $2, $3, 'K', 'Shop Ltd')`,
+      [id(3), T, P],
+    );
+    await owner(
+      `INSERT INTO contract (id, tenant_id, project_id, external_code, name, outlet_id, counterparty_id, price_list_id, warehouse_id)
+       VALUES ($1, $2, $3, 'C', 'Contract', $4, $5, $6, $7)`,
+      [id(4), T, P, OUTLET.a, id(3), id(1), id(2)],
+    );
+    // Two orders of the visit, accepted in any order relative to it (O-7), and one without a visit.
+    for (const [n, visit] of [
+      [12, VISIT.worker],
+      [5, VISIT.worker],
+      [6, null],
+    ] as const) {
+      await owner(
+        `INSERT INTO sales_order (id, tenant_id, project_id, number, user_id, outlet_id, visit_id,
+           contract_id, warehouse_id, price_list_id, delivery_date, currency, line_count,
+           total_quantity, total_sum, total_vat, total_weight_kg, content_hash, created_on_device_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, '2026-10-20', 'PLN', 1, 1, 10, 1, 0, 'h', now())`,
+        [id(100 + n), T, P, n, USERS.fieldWorker.id, OUTLET.a, visit, id(4), id(2), id(1)],
+      );
+    }
+    expect((await card(tokens.pa, VISIT.worker)).json().orders).toEqual([
+      { id: id(105), number: 5 },
+      { id: id(112), number: 12 },
+    ]);
+    expect((await card(tokens.observer, VISIT.worker)).json().orders).toHaveLength(2);
+    expect((await card(tokens.pa)).json().orders).toEqual([]);
+  });
+
   test("an unknown visit, a visit of another project, a malformed id: 404, 404, 400", async () => {
     expect((await card(tokens.pa, "0e000000-0000-4000-8000-0000000000ff")).statusCode).toBe(404);
     expect((await card(tokens.pa, VISIT.b)).statusCode).toBe(404);

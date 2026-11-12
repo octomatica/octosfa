@@ -10068,7 +10068,7 @@ export interface components {
             id: string;
             label: string;
             /** @enum {string} */
-            type: "boolean" | "number" | "money" | "text" | "select" | "multiselect" | "photo" | "date" | "daterange" | "user" | "outlet" | "product" | "visit_status" | "cancel_reason" | "question" | "integer" | "percent" | "seconds" | "datetime";
+            type: "boolean" | "number" | "money" | "text" | "select" | "multiselect" | "photo" | "date" | "daterange" | "user" | "outlet" | "product" | "visit_status" | "cancel_reason" | "question" | "order" | "integer" | "percent" | "seconds" | "datetime";
             dimension: boolean;
             metric: boolean;
             aggs: string[];
@@ -10093,7 +10093,7 @@ export interface components {
             kind: "dimension" | "metric";
             label: string;
             /** @enum {string} */
-            type: "boolean" | "number" | "money" | "text" | "select" | "multiselect" | "photo" | "date" | "daterange" | "user" | "outlet" | "product" | "visit_status" | "cancel_reason" | "question" | "integer" | "percent" | "seconds" | "datetime" | "answer";
+            type: "boolean" | "number" | "money" | "text" | "select" | "multiselect" | "photo" | "date" | "daterange" | "user" | "outlet" | "product" | "visit_status" | "cancel_reason" | "question" | "order" | "integer" | "percent" | "seconds" | "datetime" | "answer";
             /** @enum {string|null} */
             grain: "day" | "week" | "month" | null;
             agg: string | null;
@@ -11451,6 +11451,11 @@ export interface components {
             comment: string | null;
             photos: components["schemas"]["TaskResultPhoto"][];
         };
+        VisitOrderRef: {
+            /** Format: uuid */
+            id: string;
+            number: number;
+        };
         VisitDetail: {
             /** Format: uuid */
             id: string;
@@ -11492,6 +11497,7 @@ export interface components {
             answers: components["schemas"]["VisitAnswer"][];
             photos: components["schemas"]["VisitPhoto"][];
             task_results: components["schemas"]["AdminVisitTaskResult"][];
+            orders: components["schemas"]["VisitOrderRef"][];
         };
         VisitRejectionOutlet: {
             /** Format: uuid */

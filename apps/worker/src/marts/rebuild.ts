@@ -5,7 +5,9 @@
 import { type AppDatabase, LAST_PRICE_DAYS, sql, type Transaction } from "@sfa/db";
 import { type ProjectContext, projectLock } from "./outbox.ts";
 import {
+  ordersWithoutFacts,
   refreshLastPrices,
+  refreshOrders,
   refreshOutlets,
   refreshPlans,
   refreshProducts,
@@ -39,8 +41,8 @@ const nextDay = (day: string) => {
 };
 
 /**
- * Rebuilds every mart of the project. Facts of visits and plans day by day from `from` (or the
- * first day of any visit, plan or fact) to the last; tasks; the dimensions last: an interrupted
+ * Rebuilds every mart of the project. Facts of visits, plans and orders day by day from `from` (or
+ * the first day of any visit, plan, order or fact) to the last; tasks; the dimensions last: an interrupted
  * first filling leaves `dim_user` empty, which `needsFirstFill` takes for «not filled yet».
  */
 export async function rebuildProject(
@@ -55,10 +57,16 @@ export async function rebuildProject(
     const rows = await tx.execute<{ first: string | null; last: string | null }>(sql`
       SELECT least((SELECT min(local_date) FROM visit), (SELECT min(plan_date) FROM visit_plan),
                    (SELECT min(visit_date) FROM rpt.fact_visit),
-                   (SELECT min(plan_date) FROM rpt.fact_plan))::text AS first,
+                   (SELECT min(plan_date) FROM rpt.fact_plan),
+                   (SELECT min((so.accepted_at AT TIME ZONE p.timezone)::date)
+                      FROM sales_order so JOIN project p ON p.id = so.project_id),
+                   (SELECT min(order_date) FROM rpt.fact_order))::text AS first,
              greatest((SELECT max(local_date) FROM visit), (SELECT max(plan_date) FROM visit_plan),
                       (SELECT max(visit_date) FROM rpt.fact_visit),
-                      (SELECT max(plan_date) FROM rpt.fact_plan))::text AS last`);
+                      (SELECT max(plan_date) FROM rpt.fact_plan),
+                      (SELECT max((so.accepted_at AT TIME ZONE p.timezone)::date)
+                         FROM sales_order so JOIN project p ON p.id = so.project_id),
+                      (SELECT max(order_date) FROM rpt.fact_order))::text AS last`);
     return rows.rows[0];
   });
   let days = 0;
@@ -69,6 +77,7 @@ export async function rebuildProject(
       await locked(db, project, async (tx) => {
         await refreshVisits(tx, { date });
         await refreshPlans(tx, { dates: [date] });
+        await refreshOrders(tx, { date });
       });
       days++;
       options.onProgress?.();
@@ -125,4 +134,25 @@ export async function fillLastPrices(db: AppDatabase, project: ProjectContext): 
     await refreshLastPrices(tx, null);
     return true;
   });
+}
+
+/** Orders filled per transaction by {@link fillOrders}. */
+export const FILL_ORDERS_BATCH = 500;
+
+/**
+ * Orders accepted without their mart rows (ADR-0140 п. 4): those accepted before `order_accepted`
+ * existed (task O.16), or whose event was lost to an older worker. Filled in batches, each in its
+ * own transaction under the project's lock. Returns how many orders were filled.
+ */
+export async function fillOrders(db: AppDatabase, project: ProjectContext): Promise<number> {
+  let filled = 0;
+  for (;;) {
+    const ids = await locked(db, project, async (tx) => {
+      const missing = await ordersWithoutFacts(tx, FILL_ORDERS_BATCH);
+      if (missing.length > 0) await refreshOrders(tx, { orderIds: missing });
+      return missing;
+    });
+    filled += ids.length;
+    if (ids.length < FILL_ORDERS_BATCH) return filled;
+  }
 }

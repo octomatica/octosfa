@@ -203,6 +203,16 @@ async function owner<T = Record<string, unknown>>(text: string, params: unknown[
   return (await query(h.db.ownerUrl, text, params)) as T[];
 }
 
+/** Events `order_accepted` of the report marts written for `orderId` (task O.16, ADR-0140 п. 1). */
+const martEvents = async (orderId: string) =>
+  (
+    await owner<{ n: number }>(
+      `SELECT count(*)::int AS n FROM rpt_outbox
+        WHERE kind = 'order_accepted' AND payload = jsonb_build_object('order_id', $1::text)`,
+      [orderId],
+    )
+  )[0]?.n;
+
 const lastNumber = async () =>
   (await owner<{ n: number }>("SELECT order_last_number AS n FROM project WHERE id = $1", [P]))[0]
     ?.n;
@@ -259,6 +269,8 @@ describe("acceptance and repeats (O-4, spec §20 №19)", () => {
     );
     expect(row).toMatchObject({ user_id: USERS.fieldWorker.id, transfer_status: null });
     expect(await lastNumber()).toBe(1);
+    // The marts of the order are asked for in the same transaction (ADR-0140 п. 1).
+    expect(await martEvents(ORDER(1))).toBe(1);
     expect(h.sink.lines.some((l) => l.msg === "orders.accepted" && l.order_id === ORDER(1))).toBe(
       true,
     );
@@ -273,6 +285,8 @@ describe("acceptance and repeats (O-4, spec §20 №19)", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ id: ORDER(1), number: 1 });
     expect(await lastNumber()).toBe(1);
+    // A repeat is not a new order: no second event.
+    expect(await martEvents(ORDER(1))).toBe(1);
     const [count] = await owner<{ n: number }>(
       "SELECT count(*)::int AS n FROM sales_order WHERE id = $1",
       [ORDER(1)],
@@ -310,6 +324,9 @@ describe("acceptance and repeats (O-4, spec §20 №19)", () => {
     const res = await put(ORDER(3), body());
     expect(res.statusCode).toBe(201);
     expect(res.json().number).toBe(2);
+    // A rejected order asks the marts for nothing.
+    expect(await martEvents(ORDER(2))).toBe(0);
+    expect(await martEvents(ORDER(3))).toBe(1);
   });
 });
 

@@ -1547,6 +1547,10 @@ export const en = {
     deviceClock: "Device clock",
     checkTimes: (skew: string) => `${skew}, check the times`,
     attributesAtStart: "Outlet attributes at start",
+    order: "Order",
+    orderPlaced: "Order placed",
+    orderNumber: (n: number) => `No. ${n}`,
+    openOrder: (n: number) => `Open order No. ${n}`,
     cardTitle: (code: string, name: string) => `Visit: ${code} · ${name}`,
     details: "Visit details",
     cancelledNoAnswers:

@@ -39,7 +39,12 @@ import {
 import { type Chat, createChat, type RealtimeOptions } from "../src/modules/chat/index.ts";
 import { configDocuments, createConfig } from "../src/modules/config/index.ts";
 import { createLocation } from "../src/modules/location/index.ts";
-import { type ConnectorLimits, createOrders, syncOrders } from "../src/modules/orders/index.ts";
+import {
+  type ConnectorLimits,
+  createOrders,
+  syncOrders,
+  visitOrders,
+} from "../src/modules/orders/index.ts";
 import {
   createPlans,
   type Plans,
@@ -286,6 +291,7 @@ export async function harness(
     plans: visitPlans,
     products: visitProducts,
     tasks: visitTasks,
+    orders: visitOrders,
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     people: lookup,
     org: orgStructure,

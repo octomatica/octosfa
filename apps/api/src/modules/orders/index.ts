@@ -5,7 +5,8 @@
 // (ADR-0132). Task O.8: the connector of orders, its webhook secret and «Повторить передачу»
 // (ADR-0134); the hand-over itself is the worker's. Task O.9: «Заказы» of the project settings,
 // `…/order-settings` (ADR-0135). Task O.10: the orders in the admin — the list, the card and the
-// plan of their export to Excel, queued by `reports` (ADR-0136).
+// plan of their export to Excel, queued by `reports` (ADR-0136). Task O.16: the event of the
+// report marts on acceptance and the orders of a visit for its card (`visitOrders`, ADR-0140).
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase, ConnectorSecretKeys } from "@sfa/db";
@@ -51,6 +52,7 @@ export {
   type SyncStockRow,
   syncOrders,
 } from "./sync.ts";
+export { type VisitOrder, type VisitOrders, visitOrders } from "./visit-orders.ts";
 
 export interface OrdersOptions {
   /** sfa_app pool: everything runs with the tenant and project of the request. */

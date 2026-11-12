@@ -25,6 +25,8 @@ import {
   dimProduct,
   dimUser,
   factAnswer,
+  factOrder,
+  factOrderLine,
   factPhoto,
   factPlan,
   factTask,
@@ -122,7 +124,7 @@ export const DEFAULT_LIMIT = 1000;
 /** Photos of the feed per request; pages are the photo report API (task 5.6). */
 export const PHOTOS_LIMIT = 60;
 
-type SourceKind = "visit" | "answer" | "photo" | "plan" | "task" | "user";
+type SourceKind = "visit" | "answer" | "photo" | "plan" | "task" | "user" | "order" | "order_line";
 
 const V = alias(factVisit, "v");
 /** An alias of `fact_answer`: the answer source and joined answers of the same visit. */
@@ -133,6 +135,9 @@ const P = alias(factPhoto, "p");
 const PL = alias(factPlan, "pl");
 const T = alias(factTask, "t");
 const U = alias(dimUser, "u");
+/** Orders and their lines (task O.16, ADR-0140 п. 5). */
+const SO = alias(factOrder, "so");
+const SL = alias(factOrderLine, "sl");
 const O = alias(dimOutlet, "o");
 const D = alias(dimProduct, "d");
 
@@ -143,6 +148,8 @@ const BASE: Record<SourceKind, { table: SQL; name: string }> = {
   plan: { table: sql`${factPlan}`, name: "pl" },
   task: { table: sql`${factTask}`, name: "t" },
   user: { table: sql`${dimUser}`, name: "u" },
+  order: { table: sql`${factOrder}`, name: "so" },
+  order_line: { table: sql`${factOrderLine}`, name: "sl" },
 };
 
 const MOBILE_ROLES = ["field_worker", "supervisor"] as const;
@@ -167,6 +174,11 @@ const SYSTEM_METRIC_SOURCE: Record<string, SourceKind> = {
   "sys.tasks_cancelled": "task",
   "sys.task_completion": "task",
   "sys.last_sync_at": "user",
+  "sys.orders": "order",
+  "sys.order_sum": "order",
+  "sys.order_lines": "order",
+  "sys.order_quantity": "order_line",
+  "sys.order_line_sum": "order_line",
 };
 
 interface MetricSpec {
@@ -205,6 +217,8 @@ function dimCast(type: FieldType): SQL {
       return sql`uuid`;
     case "boolean":
       return sql`boolean`;
+    case "order":
+      return sql`integer`;
     default:
       return sql`text`;
   }
@@ -258,6 +272,10 @@ class Source {
         return sql`${PL.planDate}`;
       case "task":
         return sql`${T.createdDate}`;
+      case "order":
+        return sql`${SO.orderDate}`;
+      case "order_line":
+        return sql`${SL.orderDate}`;
       case "user":
         return this.unresolvable("sys.date", path);
     }
@@ -277,6 +295,10 @@ class Source {
         return sql`${T.assigneeId}`;
       case "user":
         return sql`${U.userId}`;
+      case "order":
+        return sql`${SO.userId}`;
+      case "order_line":
+        return sql`${SL.userId}`;
     }
   }
 
@@ -294,6 +316,10 @@ class Source {
         return sql`${T.projectId}`;
       case "user":
         return sql`${U.projectId}`;
+      case "order":
+        return sql`${SO.projectId}`;
+      case "order_line":
+        return sql`${SL.projectId}`;
     }
   }
 
@@ -309,6 +335,10 @@ class Source {
         return sql`${PL.outletId}`;
       case "task":
         return sql`${T.outletId}`;
+      case "order":
+        return sql`${SO.outletId}`;
+      case "order_line":
+        return sql`${SL.outletId}`;
       case "user":
         return this.unresolvable("sys.outlet", path);
     }
@@ -317,6 +347,7 @@ class Source {
   product(field: string, path: string): SQL {
     if (this.kind === "answer") return sql`${A.productId}`;
     if (this.kind === "photo") return sql`${P.productId}`;
+    if (this.kind === "order_line") return sql`${SL.productId}`;
     return this.unresolvable(field, path);
   }
 
@@ -399,7 +430,15 @@ class Source {
       if (this.kind === "visit" || this.kind === "answer" || this.kind === "photo") {
         return sql`${this.visitRow(id, path).supervisorId}`;
       }
+      // An order keeps the supervisor of its staff member, as a visit does (Г6).
+      if (this.kind === "order") return sql`${SO.supervisorId}`;
+      if (this.kind === "order_line") return sql`${SL.supervisorId}`;
       return sql`${this.memberRow().supervisorId}`;
+    }
+    if (id === "sys.order") {
+      if (this.kind === "order") return sql`${SO.number}`;
+      if (this.kind === "order_line") return sql`${SL.number}`;
+      return this.unresolvable(id, path);
     }
     if (id === "sys.outlet") return this.outlet(path);
     if (id === "sys.product") return this.product(id, path);
@@ -479,6 +518,8 @@ class Source {
         return textCondition(value, c, path, (v) => uuidValue(v, `${path}.value`), sql`uuid`);
       case "boolean":
         return booleanCondition(value, c, path);
+      case "order":
+        return numberCondition(value, c, path);
       case "visit_status":
         return textCondition(
           sql`(${value})::text`,
@@ -561,6 +602,16 @@ class Source {
         );
       case "sys.last_sync_at":
         return sql`max(${this.ctx.lastPullAt(sql`${U.userId}`)})`;
+      case "sys.orders":
+        return sql`count(*)`;
+      case "sys.order_sum":
+        return sql`sum(${SO.totalSum})`;
+      case "sys.order_lines":
+        return sql`sum(${SO.lineCount})`;
+      case "sys.order_quantity":
+        return sql`sum(${SL.quantity})`;
+      case "sys.order_line_sum":
+        return sql`sum(${SL.lineSum})`;
       default:
         throw new Error(`no expression for ${id}`);
     }
@@ -935,6 +986,10 @@ function describe(spec: SourceSpec): string {
       return "task metrics";
     case "user":
       return "staff metrics";
+    case "order":
+      return "order metrics";
+    case "order_line":
+      return "order line metrics";
   }
 }
 
@@ -1231,7 +1286,7 @@ export function compileReport(def: ReportDefinition, ctx: CompileContext): Compi
     const shown =
       d.field.type === "date"
         ? sql`to_char(${value}, 'YYYY-MM-DD')`
-        : d.field.type === "boolean"
+        : d.field.type === "boolean" || d.field.type === "order"
           ? value
           : sql`${value}::text`;
     out.push(sql`${shown} AS ${ident(`c${i}`)}`);
