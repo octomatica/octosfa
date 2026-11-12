@@ -9,7 +9,7 @@ The section of a version is the release note testers get with the build. CI warn
 
 ## [Unreleased]
 
-## [1.6.0] - 2026-11-12
+## [1.7.0] - 2026-11-12
 
 ### Added
 
