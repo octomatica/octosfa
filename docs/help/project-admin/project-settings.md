@@ -114,8 +114,9 @@ select **Save**; phones get the change with their next sync.
 
 - **Orders on** — off by default. Field workers with **Can create orders** on their
   [card](users.md) then see the **Orders** tab and **Create order** at outlets with a contract;
-  supervisors do not create orders. Turned off, the tab and the buttons disappear at the next sync;
-  accepted orders stay.
+  supervisors do not create orders. The switch also shows or hides [Orders](orders.md) in the side
+  menu of the admin. Turned off, the tab and the buttons disappear at the next sync; accepted orders
+  stay.
 - **VAT rate**, % — required to turn orders on. Prices in the
   [order directories](order-directories.md) include VAT; a VAT rate set on a SKU wins over this one.
 - **Order form on the phone**: **Price list can be changed**, **Warehouse can be changed** (on by

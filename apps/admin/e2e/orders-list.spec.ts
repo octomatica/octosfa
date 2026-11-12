@@ -4,8 +4,8 @@
 // no team and a client observer. The directories and two accepted orders are written straight into
 // the tables (as O.7 leaves them, prices of the phone and the server apart for one); the project
 // has orders on and hides staff names for the observer. Turned off, «Orders» leaves the menu but
-// the list still opens by a link (ADR-0136 п. 7). Excel is prepared by the worker of the stand. Touches no project
-// of «Acme».
+// the list and the card still open by a link (ADR-0136 п. 7). Excel is prepared by the worker of
+// the stand. Touches no project of «Acme».
 // Fixed emails: like the other specs, it expects a fresh stack (global-setup.ts, `retries: 0`).
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -261,4 +261,9 @@ test("O-10, O-11: the order list, the card and Excel by role", async ({ page }) 
   await expect(projectMenu(page).getByRole("link", { name: "Orders" })).toHaveCount(0);
   await page.goto(`/projects/${olist.project}/orders`);
   await expect(grid(page).getByText("Team Seller")).toBeVisible();
+  await page.goto(`/projects/${olist.project}/orders/${olist.orders.team}`);
+  await expect(
+    page.getByRole("heading", { name: "Order No. 1 · OL-1 · Olist shop" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Order details").getByText("OL-K · Shop contract")).toBeVisible();
 });

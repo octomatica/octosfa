@@ -265,7 +265,7 @@ describe("the order list", () => {
     }
   });
 
-  test("orders off: no «Orders» in the menu of any role, the list still opens by a link (ADR-0136 п. 7)", async () => {
+  test("orders off: no «Orders» in the menu of any role, the list and the card still open by a link (ADR-0136 п. 7)", async () => {
     const off = () =>
       server().on(`GET ${P}`, () => json(200, { ...PROJECT, orders_enabled: false }));
     for (const who of [projectAdmin(), member("supervisor"), member("observer")]) {
@@ -280,6 +280,14 @@ describe("the order list", () => {
     expect(await screen.findByRole("heading", { name: "Orders: Demo Merch" })).toBeTruthy();
     expect(await screen.findByText("Bob Field")).toBeTruthy();
     expect((await projectMenu()).queryByRole("link", { name: "Orders" })).toBeNull();
+    cleanup();
+    await open(off(), `/projects/${IDS.project}/orders/${summary(1).id}`);
+    expect(
+      await screen.findByRole("heading", { name: "Order No. 1 · SHOP-1 · Shop one" }),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByLabelText("Order details")).getByText("C-1 · Main contract"),
+    ).toBeTruthy();
   });
 
   test("in Russian", async () => {
