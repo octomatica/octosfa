@@ -7,12 +7,15 @@
 // app does, after the price has gone up on the server (O-6): the server takes its own price, the
 // card shows «Prices changed», and within a minute the report «Orders», built by the mart worker of
 // the stand, counts the orders and sums by staff; the supervisor sees only the team (O-12).
-// Touches no project of «Acme».
+// Touches no project of «Acme». The second test builds on the first (the client, the warehouse),
+// so the file runs serially.
 // Fixed emails: like the other specs, it expects a fresh stack (global-setup.ts, `retries: 0`).
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import { ADMIN_API, adminLogin, call, goToSection, MOBILE_API, signIn, signOut } from "./api";
 import { PASSWORD, USERS } from "./env";
+
+test.describe.configure({ mode: "serial" });
 
 /** RFC-5 «Обновление витрин»: an order is in the reports within a minute of its arrival. */
 const FRESHNESS_MS = 60_000;

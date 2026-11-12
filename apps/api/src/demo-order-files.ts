@@ -38,7 +38,7 @@ export const DEMO_ORDER_FILES = [
 
 export type DemoOrderFile = (typeof DEMO_ORDER_FILES)[number][0];
 
-/** The settings «Заказы» of the demo project: everything on, VAT of Poland (ADR-0142 п. 3). */
+/** The settings «Заказы» of the demo project: everything on, VAT of Poland (ADR-0142 п. 4). */
 export const DEMO_ORDER_SETTINGS = {
   enabled: true,
   vat_rate: "23",
@@ -129,7 +129,12 @@ export function demoOrderFiles(
       groups.push([`${parent}-${slug(brand)}`, brand, parent, String(b + 1)]);
     });
   });
-  for (const p of skus) members.push([brandGroupOf(p), p.external_code]);
+  // A contract rule matches only the groups a SKU is linked to directly (spec §8, not the
+  // ancestors), so the SKU of a category with a rule are members of the category itself too.
+  for (const p of skus) {
+    members.push([brandGroupOf(p), p.external_code]);
+    if (PROMO_GROUPS.includes(groupOf(p))) members.push([groupOf(p), p.external_code]);
+  }
 
   // Price lists: the base one for independent shops, key accounts for the chains (5 % less), promo
   // prices for the groups contracts take them for.

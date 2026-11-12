@@ -6,6 +6,7 @@
 // made of them by the prices of the files (O-1, O-2, O-6 on the demo set).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { resolvePriceList } from "@sfa/config";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, PASSWORD, USERS } from "../test/auth-fixture.ts";
 import { query } from "../test/db.ts";
@@ -135,7 +136,52 @@ describe("demo order files", () => {
     // The groups are a tree of categories and brands; every SKU is in exactly one brand group.
     const codes = files["product-groups.csv"].slice(1).map((r) => r[0]);
     expect(new Set(codes).size).toBe(codes.length);
-    expect(files["product-group-members.csv"].slice(1)).toHaveLength(PRODUCTS.length);
+    const members = files["product-group-members.csv"].slice(1);
+    const brandGroups = new Set(
+      codes.filter((c) => files["product-groups.csv"].some((g) => g[0] === c && g[2] !== "")),
+    );
+    expect(members.filter((m) => brandGroups.has(m[0]))).toHaveLength(PRODUCTS.length);
+    // A contract rule matches only direct groups (spec §8): every group of a rule has direct SKU.
+    const direct = new Set(members.map((m) => m[0]));
+    const ruled = new Set(files["contract-price-rules.csv"].slice(1).map((r) => r[1]));
+    expect(ruled.size).toBeGreaterThan(0);
+    for (const group of ruled) expect(direct.has(group), group).toBe(true);
+  });
+
+  test("the rules of the contracts resolve on the phone: coffee and Fizzo by the promo list", () => {
+    const files = demoOrderFiles(OUTLETS, PRODUCTS);
+    const groupsOf = (sku: string) =>
+      files["product-group-members.csv"].filter((m) => m[1] === sku).map((m) => m[0] ?? "");
+    const rulesOf = (contract: string) =>
+      files["contract-price-rules.csv"]
+        .filter((r) => r[0] === contract)
+        .map((r) => ({ group: r[1] ?? "", priceList: r[2] ?? "" }));
+    const pricedIn = (sku: string) =>
+      files["prices.csv"].filter((r) => r[1] === sku).map((r) => r[0] ?? "");
+    const resolve = (contract: string, sku: string, base: string) =>
+      resolvePriceList({
+        product: sku,
+        groups: groupsOf(sku),
+        base,
+        rules: rulesOf(contract),
+        pricedIn: pricedIn(sku),
+      });
+    // DEMO-0195: Grand Basket in Rumia — both rules; milk stays on the key accounts' list.
+    expect(resolve("K-DEMO-0195", "SKU-0113", "PL-KEY")).toBe("PL-PROMO");
+    expect(resolve("K-DEMO-0195", "SKU-0001", "PL-KEY")).toBe("PL-PROMO");
+    expect(resolve("K-DEMO-0195", "SKU-0062", "PL-KEY")).toBe("PL-KEY");
+    // Every coffee and tea SKU of every Grand Basket supply contract.
+    const coffee = PRODUCTS.filter((p) => p.category === "Coffee & Tea");
+    const contracts = new Set(
+      files["contract-price-rules.csv"]
+        .slice(1)
+        .filter((r) => r[1] === "G-COFFEE-TEA")
+        .map((r) => r[0] ?? ""),
+    );
+    expect(contracts.size).toBeGreaterThan(0);
+    for (const contract of contracts) {
+      for (const p of coffee) expect(resolve(contract, p.external_code, "PL-KEY")).toBe("PL-PROMO");
+    }
   });
 
   test("the weight comes from the size; an unknown size weighs nothing", () => {
@@ -154,6 +200,66 @@ describe("demo order files", () => {
       { ...PRODUCTS[0], rrp: null } as DemoProduct,
     ]);
     expect(files["prices.csv"][1]).toEqual(["PL-BASE", "SKU-0001", "5.00"]);
+  });
+});
+
+/** An API that answers the calls of the command from [answers] by path; records the calls. */
+function fakeApp(answers: (method: string, path: string) => unknown) {
+  const calls: string[] = [];
+  const app = {
+    async inject(req: { method: string; url: string }) {
+      const path = req.url.replace(`${ADMIN}/projects/${P}`, "");
+      calls.push(`${req.method} ${path}`);
+      const body = answers(req.method, path);
+      return { statusCode: 200, json: () => body };
+    },
+  } as unknown as DemoOrderDeps["app"];
+  return { app, calls };
+}
+
+const FAKE_WORKER = {
+  id: USERS.fieldWorker.id,
+  email: USERS.fieldWorker.email,
+  role: "field_worker",
+  can_order: false,
+  deactivated_at: null,
+};
+
+describe("seed-demo-orders refusals", () => {
+  test("a project without outlets or SKU: load the demo files first, nothing is written", async () => {
+    const { app, calls } = fakeApp((_, path) => {
+      if (path.startsWith("/users")) return [FAKE_WORKER];
+      if (path.startsWith("/outlets")) return { total: 0, outlets: [] };
+      if (path.startsWith("/products")) return { total: 0, products: [] };
+      return {};
+    });
+    await expect(
+      seedDemoOrders({ app, token: async () => "t", log: () => {} }, OPTIONS),
+    ).rejects.toThrow("load demo/outlets.csv and demo/products.csv first");
+    expect(calls.filter((c) => !c.startsWith("GET"))).toEqual([]);
+  });
+
+  test("a refused row stops the command with its row; orders stay off", async () => {
+    const { app, calls } = fakeApp((method, path) => {
+      if (path.startsWith("/users")) return [FAKE_WORKER];
+      if (path.startsWith("/outlets")) return { total: 1, outlets: OUTLETS.slice(0, 1) };
+      if (method === "GET" && path.startsWith("/products")) {
+        return { total: 1, products: [{ ...PRODUCTS[0], attributes: {} }] };
+      }
+      if (method === "POST" && path === "/order-directories/prices/import") {
+        return {
+          created: 0,
+          updated: 0,
+          errors: [{ row: 3, column: "price", code: "invalid_number", message: "x" }],
+        };
+      }
+      return { created: 1, updated: 0, unchanged: 0, deactivated: 0, errors: [] };
+    });
+    const run = seedDemoOrders({ app, token: async () => "t", log: () => {} }, OPTIONS);
+    await expect(run).rejects.toBeInstanceOf(DemoOrderError);
+    await expect(run).rejects.toThrow("prices.csv: 1 rows refused (row 3 price invalid_number)");
+    expect(calls).not.toContain("PATCH /order-settings");
+    expect(calls.some((c) => c.startsWith("PATCH /users"))).toBe(false);
   });
 });
 
@@ -258,7 +364,10 @@ describe("seed-demo-orders", () => {
     // Fizzo by the promo list of the contract's rule; milk (VAT 5 %) by the key accounts' list.
     const price = (list: string, sku: string) =>
       Number(rowsOf("orders/prices.csv").find((r) => r[0] === list && r[1] === sku)?.[2]);
-    const total = 10 * price("PL-PROMO", "SKU-0001") + 6 * price("PL-KEY", "SKU-0062");
+    const total =
+      10 * price("PL-PROMO", "SKU-0001") +
+      6 * price("PL-KEY", "SKU-0062") +
+      3 * price("PL-PROMO", "SKU-0113");
     const res = await h.app.inject({
       method: "PUT",
       url: `${MOBILE}/projects/${P}/orders/0d170000-0000-4000-8000-000000000001`,
@@ -276,6 +385,8 @@ describe("seed-demo-orders", () => {
         lines: [
           { product_id: ids["SKU-0001"], quantity: 10, price_list_id: ids["PL-PROMO"] },
           { product_id: ids["SKU-0062"], quantity: 6, price_list_id: ids["PL-KEY"] },
+          // Coffee by the rule «Coffee & Tea → PL-PROMO» of the hypermarket's contract.
+          { product_id: ids["SKU-0113"], quantity: 3, price_list_id: ids["PL-PROMO"] },
         ],
       },
     });
@@ -284,7 +395,13 @@ describe("seed-demo-orders", () => {
     expect(res.json().lines.map((l: { vat_rate: string }) => l.vat_rate)).toEqual([
       "23.00",
       "5.00",
+      "23.00",
     ]);
+    // The server took the price lists of the rules: the promo price of the file for coffee.
+    expect(res.json().lines[2]).toMatchObject({
+      price_list_id: ids["PL-PROMO"],
+      unit_price: `${price("PL-PROMO", "SKU-0113").toFixed(2)}00`,
+    });
     expect(Number(res.json().total_sum)).toBeCloseTo(total, 2);
   });
 });
