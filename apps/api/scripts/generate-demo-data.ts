@@ -1,10 +1,12 @@
 // Writes the demo set (MVP plan «Допущения о пилотном клиенте»): the outlets of task 1.12
 // (demo/outlets.csv and demo/outlets.xlsx with the same rows) and the SKU, the static list and the
 // matrix of task 2.15 (demo/products.csv, demo/focus-sku.csv, demo/main-matrix.csv) with the
-// recommended price `rrp` of task 5.15. The rows come from fixed seeds, so a rerun gives the same
-// files. Chains, brands, names and addresses are made up; no real people.
-import { readFile, writeFile } from "node:fs/promises";
+// recommended price `rrp` of task 5.15, and the directories of orders of task O.17 (demo/orders/).
+// The rows come from fixed seeds, so a rerun gives the same files. Chains, brands, names and
+// addresses are made up; no real people.
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import ExcelJS from "exceljs";
+import { csvText, DEMO_ORDER_FILES, demoOrderFiles } from "../src/demo-order-files.ts";
 
 const dir = new URL("../../../demo/", import.meta.url);
 
@@ -358,4 +360,33 @@ await writeCsv("focus-sku.csv", [["product_code"], ...focus.map((c) => [c])]);
 await writeCsv("main-matrix.csv", [MATRIX_HEADER, ...matrix]);
 console.log(
   `wrote ${products.length} SKU, ${focus.length} focus SKU and ${matrix.length} matrix rules`,
+);
+
+// Directories of orders (task O.17, ADR-0142) over the same outlets and SKU, in the files of the
+// import (ADR-0130): `demoOrderFiles` builds them, the command `seed-demo-orders` builds the same
+// from a project.
+const orderFiles = demoOrderFiles(
+  rows.map(([external_code = "", name = "", , city = "", , chain = ""]) => ({
+    external_code,
+    name,
+    city,
+    chain,
+  })),
+  products.map(
+    ([external_code = "", name = "", brand = "", category = "", volume = "", rrp = ""]) => ({
+      external_code,
+      name,
+      brand,
+      category,
+      volume,
+      rrp,
+    }),
+  ),
+);
+await mkdir(new URL("orders/", dir), { recursive: true });
+for (const [file] of DEMO_ORDER_FILES) {
+  await writeFile(new URL(`orders/${file}`, dir), csvText(orderFiles[file]));
+}
+console.log(
+  `wrote the order directories: ${orderFiles["contracts.csv"].length - 1} contracts, ${orderFiles["prices.csv"].length - 1} prices`,
 );

@@ -1,0 +1,151 @@
+﻿external_code,name,weight_kg,vat_rate
+SKU-0001,Fizzo Cola 0.33 l,0.347,
+SKU-0002,Fizzo Cola 0.5 l,0.525,
+SKU-0003,Fizzo Cola 1.5 l,1.575,
+SKU-0004,Fizzo Cola Zero 0.33 l,0.347,
+SKU-0005,Fizzo Cola Zero 0.5 l,0.525,
+SKU-0006,Fizzo Cola Zero 1.5 l,1.575,
+SKU-0007,Fizzo Orange 0.33 l,0.347,
+SKU-0008,Fizzo Orange 0.5 l,0.525,
+SKU-0009,Fizzo Orange 1.5 l,1.575,
+SKU-0010,Fizzo Lemon-Lime 0.33 l,0.347,
+SKU-0011,Fizzo Lemon-Lime 0.5 l,0.525,
+SKU-0012,Fizzo Lemon-Lime 1.5 l,1.575,
+SKU-0013,Fizzo Cherry Cola 0.33 l,0.347,
+SKU-0014,Fizzo Cherry Cola 0.5 l,0.525,
+SKU-0015,Fizzo Cherry Cola 1.5 l,1.575,
+SKU-0016,Bubbla Tonic 0.5 l,0.525,
+SKU-0017,Bubbla Tonic 1.5 l,1.575,
+SKU-0018,Bubbla Ginger Ale 0.5 l,0.525,
+SKU-0019,Bubbla Ginger Ale 1.5 l,1.575,
+SKU-0020,Bubbla Iced Tea Peach 0.5 l,0.525,
+SKU-0021,Bubbla Iced Tea Peach 1.5 l,1.575,
+SKU-0022,Bubbla Iced Tea Lemon 0.5 l,0.525,
+SKU-0023,Bubbla Iced Tea Lemon 1.5 l,1.575,
+SKU-0024,Aqua Mora Still 0.5 l,0.525,
+SKU-0025,Aqua Mora Still 1.5 l,1.575,
+SKU-0026,Aqua Mora Still 5 l,5.250,
+SKU-0027,Aqua Mora Sparkling 0.5 l,0.525,
+SKU-0028,Aqua Mora Sparkling 1.5 l,1.575,
+SKU-0029,Aqua Mora Sparkling 5 l,5.250,
+SKU-0030,Aqua Mora Lightly Sparkling 0.5 l,0.525,
+SKU-0031,Aqua Mora Lightly Sparkling 1.5 l,1.575,
+SKU-0032,Aqua Mora Lightly Sparkling 5 l,5.250,
+SKU-0033,Krystal Still 0.5 l,0.525,
+SKU-0034,Krystal Still 1.5 l,1.575,
+SKU-0035,Krystal Sparkling 0.5 l,0.525,
+SKU-0036,Krystal Sparkling 1.5 l,1.575,
+SKU-0037,Krystal Lemon Flavoured 0.5 l,0.525,
+SKU-0038,Krystal Lemon Flavoured 1.5 l,1.575,
+SKU-0039,Orchard Lane Apple 0.3 l,0.315,5
+SKU-0040,Orchard Lane Apple 1 l,1.050,5
+SKU-0041,Orchard Lane Orange 0.3 l,0.315,5
+SKU-0042,Orchard Lane Orange 1 l,1.050,5
+SKU-0043,Orchard Lane Multifruit 0.3 l,0.315,5
+SKU-0044,Orchard Lane Multifruit 1 l,1.050,5
+SKU-0045,Orchard Lane Tomato 0.3 l,0.315,5
+SKU-0046,Orchard Lane Tomato 1 l,1.050,5
+SKU-0047,Orchard Lane Apple-Mint 0.3 l,0.315,5
+SKU-0048,Orchard Lane Apple-Mint 1 l,1.050,5
+SKU-0049,Sunny Hill Orange 0.2 l,0.210,5
+SKU-0050,Sunny Hill Orange 1 l,1.050,5
+SKU-0051,Sunny Hill Grapefruit 0.2 l,0.210,5
+SKU-0052,Sunny Hill Grapefruit 1 l,1.050,5
+SKU-0053,Sunny Hill Carrot-Apple 0.2 l,0.210,5
+SKU-0054,Sunny Hill Carrot-Apple 1 l,1.050,5
+SKU-0055,Sunny Hill Blackcurrant 0.2 l,0.210,5
+SKU-0056,Sunny Hill Blackcurrant 1 l,1.050,5
+SKU-0057,Sunny Hill Mango 0.2 l,0.210,5
+SKU-0058,Sunny Hill Mango 1 l,1.050,5
+SKU-0059,Sunny Hill Pineapple 0.2 l,0.210,5
+SKU-0060,Sunny Hill Pineapple 1 l,1.050,5
+SKU-0061,Meadow Farm Milk 2% 0.5 l,0.525,5
+SKU-0062,Meadow Farm Milk 2% 1 l,1.050,5
+SKU-0063,Meadow Farm Milk 3.2% 0.5 l,0.525,5
+SKU-0064,Meadow Farm Milk 3.2% 1 l,1.050,5
+SKU-0065,Meadow Farm Kefir 0.5 l,0.525,5
+SKU-0066,Meadow Farm Kefir 1 l,1.050,5
+SKU-0067,Meadow Farm Buttermilk 0.5 l,0.525,5
+SKU-0068,Meadow Farm Buttermilk 1 l,1.050,5
+SKU-0069,Meadow Farm Natural Yogurt 150 g,0.165,5
+SKU-0070,Meadow Farm Natural Yogurt 400 g,0.440,5
+SKU-0071,Meadow Farm Strawberry Yogurt 150 g,0.165,5
+SKU-0072,Meadow Farm Strawberry Yogurt 400 g,0.440,5
+SKU-0073,Meadow Farm Vanilla Yogurt 150 g,0.165,5
+SKU-0074,Meadow Farm Vanilla Yogurt 400 g,0.440,5
+SKU-0075,Meadow Farm Greek Yogurt 150 g,0.165,5
+SKU-0076,Meadow Farm Greek Yogurt 400 g,0.440,5
+SKU-0077,Crunchy Bay Salted Chips 70 g,0.077,
+SKU-0078,Crunchy Bay Salted Chips 140 g,0.154,
+SKU-0079,Crunchy Bay Paprika Chips 70 g,0.077,
+SKU-0080,Crunchy Bay Paprika Chips 140 g,0.154,
+SKU-0081,Crunchy Bay Onion Chips 70 g,0.077,
+SKU-0082,Crunchy Bay Onion Chips 140 g,0.154,
+SKU-0083,Crunchy Bay Cheese Puffs 70 g,0.077,
+SKU-0084,Crunchy Bay Cheese Puffs 140 g,0.154,
+SKU-0085,Crunchy Bay Pretzels 70 g,0.077,
+SKU-0086,Crunchy Bay Pretzels 140 g,0.154,
+SKU-0087,Nutty Salted Peanuts 100 g,0.110,
+SKU-0088,Nutty Salted Peanuts 200 g,0.220,
+SKU-0089,Nutty Mixed Nuts 100 g,0.110,
+SKU-0090,Nutty Mixed Nuts 200 g,0.220,
+SKU-0091,Nutty Roasted Almonds 100 g,0.110,
+SKU-0092,Nutty Roasted Almonds 200 g,0.220,
+SKU-0093,Nutty Cashews 100 g,0.110,
+SKU-0094,Nutty Cashews 200 g,0.220,
+SKU-0095,Choco Duna Milk Chocolate 40 g,0.044,
+SKU-0096,Choco Duna Milk Chocolate 100 g,0.110,
+SKU-0097,Choco Duna Dark Chocolate 40 g,0.044,
+SKU-0098,Choco Duna Dark Chocolate 100 g,0.110,
+SKU-0099,Choco Duna Hazelnut Chocolate 40 g,0.044,
+SKU-0100,Choco Duna Hazelnut Chocolate 100 g,0.110,
+SKU-0101,Choco Duna Caramel Bar 40 g,0.044,
+SKU-0102,Choco Duna Caramel Bar 100 g,0.110,
+SKU-0103,Choco Duna Wafer 40 g,0.044,
+SKU-0104,Choco Duna Wafer 100 g,0.110,
+SKU-0105,Gummi Gang Bears 90 g,0.099,
+SKU-0106,Gummi Gang Bears 200 g,0.220,
+SKU-0107,Gummi Gang Sour Worms 90 g,0.099,
+SKU-0108,Gummi Gang Sour Worms 200 g,0.220,
+SKU-0109,Gummi Gang Fruit Rings 90 g,0.099,
+SKU-0110,Gummi Gang Fruit Rings 200 g,0.220,
+SKU-0111,Gummi Gang Cola Bottles 90 g,0.099,
+SKU-0112,Gummi Gang Cola Bottles 200 g,0.220,
+SKU-0113,Kawa Port Ground Classic 100 g,0.110,
+SKU-0114,Kawa Port Ground Classic 250 g,0.275,
+SKU-0115,Kawa Port Ground Intense 100 g,0.110,
+SKU-0116,Kawa Port Ground Intense 250 g,0.275,
+SKU-0117,Kawa Port Instant Gold 100 g,0.110,
+SKU-0118,Kawa Port Instant Gold 250 g,0.275,
+SKU-0119,Kawa Port Beans Espresso 100 g,0.110,
+SKU-0120,Kawa Port Beans Espresso 250 g,0.275,
+SKU-0121,Leafwell Black Tea 20 bags,0.050,
+SKU-0122,Leafwell Black Tea 50 bags,0.125,
+SKU-0123,Leafwell Green Tea 20 bags,0.050,
+SKU-0124,Leafwell Green Tea 50 bags,0.125,
+SKU-0125,Leafwell Fruit Tea 20 bags,0.050,
+SKU-0126,Leafwell Fruit Tea 50 bags,0.125,
+SKU-0127,Leafwell Mint Tea 20 bags,0.050,
+SKU-0128,Leafwell Mint Tea 50 bags,0.125,
+SKU-0129,Volt Original 0.25 l,0.263,
+SKU-0130,Volt Original 0.5 l,0.525,
+SKU-0131,Volt Sugar Free 0.25 l,0.263,
+SKU-0132,Volt Sugar Free 0.5 l,0.525,
+SKU-0133,Volt Mango 0.25 l,0.263,
+SKU-0134,Volt Mango 0.5 l,0.525,
+SKU-0135,Morning Oat Oat Flakes 250 g,0.275,5
+SKU-0136,Morning Oat Oat Flakes 500 g,0.550,5
+SKU-0137,Morning Oat Corn Flakes 250 g,0.275,5
+SKU-0138,Morning Oat Corn Flakes 500 g,0.550,5
+SKU-0139,Morning Oat Honey Granola 250 g,0.275,5
+SKU-0140,Morning Oat Honey Granola 500 g,0.550,5
+SKU-0141,Morning Oat Choco Balls 250 g,0.275,5
+SKU-0142,Morning Oat Choco Balls 500 g,0.550,5
+SKU-0143,Biscotto Butter Cookies 150 g,0.165,
+SKU-0144,Biscotto Butter Cookies 300 g,0.330,
+SKU-0145,Biscotto Chocolate Chip Cookies 150 g,0.165,
+SKU-0146,Biscotto Chocolate Chip Cookies 300 g,0.330,
+SKU-0147,Biscotto Oat Cookies 150 g,0.165,
+SKU-0148,Biscotto Oat Cookies 300 g,0.330,
+SKU-0149,Biscotto Cream Sandwich 150 g,0.165,
+SKU-0150,Biscotto Cream Sandwich 300 g,0.330,

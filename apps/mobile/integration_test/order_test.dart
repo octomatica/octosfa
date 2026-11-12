@@ -3,7 +3,9 @@
 // is taken back, changed and sent again as exactly one order (O-4); after a lost answer it is
 // never a second order (spec §20 No. 19); it waits over a sign-out for the same worker (O-9); an
 // order the server refuses comes back «Rejected» with the reason and the field (O-5; RFC-7,
-// ADR-0139). The directories of
+// ADR-0139). Task O.17: orders come and go with the switch and the flag (O-1), a full stock
+// import takes a SKU out of the catalog but not out of the draft (O-2), the server's price wins
+// (O-6). The directories of
 // orders are imported by the test itself under the project admin, and orders are turned off again
 // at the end: the other tests of the stand run without them.
 //
@@ -270,5 +272,74 @@ void main() {
     expect(refusal.fieldCauses.map((c) => c.field), contains('delivery_date'));
     expect(await server!.order(project, id), isNull);
     expect((await stack.sync.watchStatus().first).pendingOrders, 0);
+  });
+
+  testWidgets('O-1: orders come to the phone with «Can create orders» and go '
+      'at the next sync without it or with orders off; accepted orders stay '
+      'on the server', (tester) async {
+    await stack.sync.sync();
+    expect((await orders.settings()).enabled, isTrue);
+    expect(await orders.catalogReady(), isTrue);
+    final id = await sendDraft();
+    await stack.sync.sync(manual: true);
+    expect(await server!.order(project, id), isNotNull);
+
+    await server!.setCanOrder(project, user, false);
+    await stack.sync.sync(manual: true);
+    expect((await orders.settings()).enabled, isFalse);
+
+    await server!.setCanOrder(project, user, true);
+    await server!.setOrders(project, false);
+    await stack.sync.sync(manual: true);
+    expect((await orders.settings()).enabled, isFalse);
+    expect(await server!.order(project, id), isNotNull);
+
+    await server!.setOrders(project, true);
+    await stack.sync.sync(manual: true);
+    expect((await orders.settings()).enabled, isTrue);
+  });
+
+  testWidgets('O-2: a full stock import without a SKU takes it out of the '
+      'catalog of the warehouse at the next sync; the draft keeps its lines '
+      '(spec R-DATA-4, R-DATA-5)', (tester) async {
+    await stack.sync.sync();
+    await fillDraft();
+    final warehouse = (await orders.draft(user, outletId))!.warehouseId!;
+    final before = await orders.catalogItems(warehouse);
+    expect(before, hasLength(2));
+    final gone = before.last.id;
+    final kept = before.first.product.externalCode;
+
+    await server!.importOrderDirectory(
+      project,
+      'stock',
+      'warehouse_code,product_code,quantity\nIT-WH,$kept,100\n',
+    );
+    await stack.sync.sync(manual: true);
+    final after = await orders.catalogItems(warehouse);
+    expect([for (final i in after) i.product.externalCode], [kept]);
+    expect(after.map((i) => i.id), isNot(contains(gone)));
+    expect(await orders.lines(user, outletId), hasLength(2));
+  });
+
+  testWidgets('O-6: the price went up on the server before the order went: '
+      '«Sent» shows the sum of the server and the phone total stays apart', (
+    tester,
+  ) async {
+    await stack.sync.sync();
+    // The phone prices two of each SKU at 2.50 and 3.00: 11.00.
+    final id = await sendDraft();
+    await server!.importOrderDirectory(
+      project,
+      'prices',
+      'price_list_code,product_code,price\n'
+          'IT-PL,IT-SKU-1,2.75\nIT-PL,IT-SKU-2,3.00\n',
+    );
+    await stack.sync.sync(manual: true);
+    expect(await status(), isNull);
+    final sent = (await orders.sentOrder(id))!.order;
+    expect(num.parse(sent.totalSum), 11.5);
+    expect(num.parse(sent.deviceTotalSum!), 11);
+    expect(sent.pricesChanged, isTrue);
   });
 }
