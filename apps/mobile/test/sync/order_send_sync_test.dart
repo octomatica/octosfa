@@ -303,6 +303,112 @@ void main() {
     expect(await draftOf(outletId), isNull);
   });
 
+  test('an attempt of unclear outcome marks the draft, a connection that '
+      'never opened does not (ADR-0139 p. 3)', () async {
+    await queued(outletId, orderA);
+    await queued(outletB, orderB);
+    h.api.routes[orderPath(orderA)] = (_, _) => const FakeReply.offline();
+    await h.sync.sync(upOnly: true);
+    expect((await draftOf(outletId))!.sendAttempted, isFalse);
+    expect(h.paths, isNot(contains(orderPath(orderB))));
+
+    h.api.routes[orderPath(orderA)] = (_, _) => const FakeReply.lost();
+    await h.sync.sync(upOnly: true, manual: true);
+    expect((await draftOf(outletId))!.sendAttempted, isTrue);
+
+    h.api.routes[orderPath(orderA)] = (_, _) => accepted(orderA, outletId);
+    h.api.routes[orderPath(orderB)] = (_, _) => const FakeReply(502);
+    await h.sync.sync(upOnly: true, manual: true);
+    expect((await draftOf(outletB))!.sendAttempted, isTrue);
+    expect((await draftOf(outletB))!.status, OrderDraftStatus.queued);
+  });
+
+  test('spec §20 No. 19: the server took it, the answer was lost, the worker '
+      'took it back and sent it unchanged: the frozen body goes again, the '
+      'server answers 200, one order', () async {
+    await queued(outletId, orderA);
+    final bodies = <Map<String, Object?>>[];
+    var lost = true;
+    h.api.routes[orderPath(orderA)] = (_, body) {
+      bodies.add(body);
+      if (lost) return const FakeReply.lost();
+      return FakeReply(200, orderJson(orderA, outletId: outletId));
+    };
+    await h.sync.sync(upOnly: true);
+
+    expect(await orders.unqueue(userId, outletId), isTrue);
+    final draft = (await draftOf(outletId))!;
+    expect((draft.id, draft.sendAttempted), (orderA, true));
+    expect(
+      await orders.queue(
+        seen: draft,
+        seenLines: await orders.lines(userId, outletId),
+        body: {
+          ...frozenBody(outletId),
+          'created_on_device_at': '2026-10-16T12:00:00.000Z',
+        },
+        newId: () => orderB,
+      ),
+      isTrue,
+    );
+    lost = false;
+    await h.sync.sync(upOnly: true, manual: true);
+
+    expect(bodies, hasLength(2));
+    expect(bodies.last, bodies.first);
+    expect(bodies.last['created_on_device_at'], '2026-10-16T08:00:00.000Z');
+    expect(await draftOf(outletId), isNull);
+    expect((await orders.watchSent().first).single.order.id, orderA);
+  });
+
+  test('the mark of the send goes only once the answer is written: «Back to '
+      'draft» never finds the accepted order still queued (ADR-0139 p. 3)', () async {
+    await queued(outletId, orderA);
+    h.api.routes[orderPath(orderA)] = (_, _) => accepted(orderA, outletId);
+    final seen = <(String?, int)>[];
+    final watch = h.db
+        .customSelect(
+          "SELECT (SELECT value FROM sync_state WHERE key = 'orders.sending') "
+          'AS mark, (SELECT count(*) FROM order_drafts) AS drafts',
+          readsFrom: {h.db.syncState, h.db.orderDrafts},
+        )
+        .watch()
+        .listen(
+          (rows) => seen.add((
+            rows.single.read<String?>('mark'),
+            rows.single.read<int>('drafts'),
+          )),
+        );
+    addTearDown(watch.cancel);
+
+    await h.sync.sync(upOnly: true);
+    await pumpEventQueue();
+
+    final marked = seen.indexWhere((s) => s.$1 == orderA);
+    expect(marked, isNonNegative);
+    final after = seen.skip(marked).firstWhere((s) => s.$1 == null);
+    expect(after, (null, 0));
+  });
+
+  test('O-9: «Sync now» of the sign-out dialog (a manual session) sends a '
+      'queued order not due yet', () async {
+    await queued(outletId, orderA);
+    await (h.db.update(h.db.outbox)).write(
+      OutboxCompanion(
+        attempts: const Value(2),
+        nextAttemptAt: Value(h.clock.now.add(const Duration(hours: 1))),
+      ),
+    );
+    h.api.routes[orderPath(orderA)] = (_, _) => accepted(orderA, outletId);
+
+    await h.sync.sync(upOnly: true);
+    expect(h.paths, isNot(contains(orderPath(orderA))));
+
+    await h.sync.sync(manual: true);
+    expect(await draftOf(outletId), isNull);
+    expect(await orders.acceptedNumber(orderA), 41);
+  });
+
   group('with the pull', () {
     late PullServer server;
 
@@ -312,6 +418,58 @@ void main() {
       h.api.routes[pullPath] = (_, body) => server(body);
       h.api.routes[configPath(1)] = (_, _) =>
           FakeReply(200, jsonDecode(skuConfig()) as Map<String, Object?>);
+    });
+
+    test('409 of an order taken back after a lost answer: the server has it; '
+        'no «Rejected», no new UUID, the stream brings it and closes the '
+        'draft, also in a session only up (ADR-0139 p. 3)', () async {
+      await h.sync.sync();
+      await queued(outletId, orderA);
+      await orders.updateDraft(
+        userId,
+        outletId,
+        const OrderDraftsCompanion(sendAttempted: Value(true)),
+      );
+      h.api.routes[orderPath(orderA)] = (_, _) {
+        server.pages[ordersStream] = [
+          [orderJson(orderA, outletId: outletId, number: 52)],
+        ];
+        return const FakeReply(409, {
+          'statusCode': 409,
+          'error': 'Conflict',
+          'message': 'The order differs',
+          'code': 'conflict',
+        });
+      };
+
+      await h.sync.sync(upOnly: true);
+
+      expect(await draftOf(outletId), isNull);
+      expect(await entries(), isEmpty);
+      expect(await orders.acceptedNumber(orderA), 52);
+    });
+
+    test('409 after an unclear attempt while the stream does not bring the '
+        'order yet: it stays queued and is asked again later', () async {
+      await h.sync.sync();
+      await queued(outletId, orderA);
+      await orders.updateDraft(
+        userId,
+        outletId,
+        const OrderDraftsCompanion(sendAttempted: Value(true)),
+      );
+      h.api.routes[orderPath(orderA)] = (_, _) => const FakeReply(409, {
+        'statusCode': 409,
+        'error': 'Conflict',
+        'message': 'The order differs',
+        'code': 'conflict',
+      });
+
+      await h.sync.sync(upOnly: true);
+
+      final draft = (await draftOf(outletId))!;
+      expect((draft.status, draft.rejection), (OrderDraftStatus.queued, null));
+      expect((await entries()).single.lastError, 'on_server');
     });
 
     test('an order the stream brings under the UUID of a queued draft leaves '

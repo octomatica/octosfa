@@ -1157,7 +1157,9 @@ class OrderData {
   /// made from what the worker saw — and queues the order in the outbox. False, and nothing
   /// changes, when the draft is already queued or no longer is what the worker saw ([seen] and
   /// [seenLines], an edit of another screen meanwhile). A «Rejected» draft is sent as a new order:
-  /// its UUID is [newId] (spec §12.1).
+  /// its UUID is [newId] (spec §12.1). A draft taken back from the queue and sent unchanged goes
+  /// with its earlier frozen body, `created_on_device_at` too: the server may have that order
+  /// already, and the same body is a repeat (200), not a second order (ADR-0139 p. 3).
   Future<bool> queue({
     required OrderDraftRow seen,
     required List<OrderDraftLineRow> seenLines,
@@ -1175,13 +1177,17 @@ class OrderData {
       }
       final again = draft.status == OrderDraftStatus.rejected;
       final id = again ? newId() : draft.id;
+      final frozen = switch (draft.body) {
+        final earlier? when !again && _sameOrder(earlier, body) => earlier,
+        _ => jsonEncode(body),
+      };
       await _update(
         draft.userId,
         draft.outletId,
         OrderDraftsCompanion(
           id: Value(id),
           status: const Value(OrderDraftStatus.queued),
-          body: Value(jsonEncode(body)),
+          body: Value(frozen),
           rejection: const Value(null),
           sendAttempted: again ? const Value(false) : const Value.absent(),
         ),
@@ -1202,6 +1208,20 @@ class OrderData {
     return queued;
   }
 
+  /// [earlier] (a frozen body) says the same order as [body] but for the moment of «Send».
+  static bool _sameOrder(String earlier, Map<String, Object?> body) {
+    final Object? old;
+    try {
+      old = jsonDecode(earlier);
+    } on FormatException {
+      return false;
+    }
+    if (old is! Map<String, Object?>) return false;
+    String without(Map<String, Object?> m) =>
+        jsonEncode({...m}..remove('created_on_device_at'));
+    return without(old) == without(body);
+  }
+
   /// The same lines in any order: the screen shows them grouped by stock.
   static bool _sameLines(List<OrderDraftLineRow> a, List<OrderDraftLineRow> b) {
     final byId = {for (final l in b) l.productId: l};
@@ -1219,8 +1239,9 @@ class OrderData {
 
   /// «Back to draft» (RFC-7 «Состояния»): takes the queued order of [outletId] out of the outbox,
   /// the draft is editable again. False while its send is in flight: the button waits for the
-  /// outcome. After a failed attempt the server may have the order: the draft remembers it and
-  /// keeps its UUID (spec §12.1, ADR-0139 p. 3).
+  /// outcome. The UUID and the frozen body stay: sent again unchanged, it is the same order. After
+  /// an attempt of unclear outcome (`send_attempted`, set by the sync) the server may have it
+  /// (ADR-0139 p. 3).
   Future<bool> unqueue(String userId, String outletId) =>
       _db.transaction(() async {
         final draft = await this.draft(userId, outletId);
@@ -1228,13 +1249,6 @@ class OrderData {
           return false;
         }
         if (await sendingOrder() == draft.id) return false;
-        final entry =
-            await (_db.select(_db.outbox)..where(
-                  (o) =>
-                      o.kind.equalsValue(OutboxKind.order) &
-                      o.entityId.equals(draft.id),
-                ))
-                .getSingleOrNull();
         await (_db.delete(_db.outbox)..where(
               (o) =>
                   o.kind.equalsValue(OutboxKind.order) &
@@ -1244,13 +1258,7 @@ class OrderData {
         await _update(
           userId,
           outletId,
-          OrderDraftsCompanion(
-            status: const Value(OrderDraftStatus.draft),
-            body: const Value(null),
-            sendAttempted: Value(
-              draft.sendAttempted || (entry?.attempts ?? 0) > 0,
-            ),
-          ),
+          OrderDraftsCompanion(status: const Value(OrderDraftStatus.draft)),
         );
         return true;
       });

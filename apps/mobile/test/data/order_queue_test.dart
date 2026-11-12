@@ -130,28 +130,105 @@ void main() {
     expect((await entries()).single.entityId, 'second-uuid');
   });
 
-  test('«Back to draft» takes the order out of the queue; after a failed '
-      'attempt the draft may already be received (spec §12.1)', () async {
+  test('«Back to draft» takes the order out of the queue, keeps its UUID and '
+      'the frozen body; an attempt the sync marked unclear stays marked '
+      '(ADR-0139 p. 3)', () async {
     await putDraft(db, outletId: outletA);
     await putLine(db, outletId: outletA, product: product, quantity: 2);
     await send();
+    final frozen = (await draft()).body;
 
+    // Attempts without the network say nothing about the server.
+    await (db.update(db.outbox))
+        .write(const OutboxCompanion(attempts: Value(3)));
     expect(await orders.unqueue(userId, outletA), isTrue);
     var d = await draft();
     expect(
-      (d.status, d.body, d.sendAttempted),
-      (OrderDraftStatus.draft, null, false),
+      (d.status, d.id, d.body, d.sendAttempted),
+      (OrderDraftStatus.draft, 'draft-$outletA', frozen, false),
     );
     expect(await entries(), isEmpty);
     expect(await orders.unqueue(userId, outletA), isFalse);
 
     await send();
-    await (db.update(db.outbox))
-        .write(const OutboxCompanion(attempts: Value(1)));
+    await orders.updateDraft(
+      userId,
+      outletA,
+      const OrderDraftsCompanion(sendAttempted: Value(true)),
+    );
     expect(await orders.unqueue(userId, outletA), isTrue);
     d = await draft();
     // Same UUID: should the server have it, the next pull takes the draft away.
     expect((d.id, d.sendAttempted), ('draft-$outletA', true));
+  });
+
+  test(
+    'sent again unchanged, the order goes with its earlier body, the '
+    'moment of «Send» too; changed, with a new one (ADR-0139 p. 3)',
+    () async {
+      await putDraft(db, outletId: outletA);
+      await putLine(db, outletId: outletA, product: product, quantity: 2);
+      Future<bool> sendAt(String at, int quantity) async => orders.queue(
+        seen: await draft(),
+        seenLines: await orders.lines(userId, outletA),
+        body: {
+          'outlet_id': outletA,
+          'created_on_device_at': at,
+          'lines': [
+            {'product_id': product, 'quantity': quantity},
+          ],
+        },
+        newId: () => 'new-id',
+      );
+      expect(await sendAt('2026-11-11T10:00:00Z', 2), isTrue);
+      final first = (await draft()).body;
+      await orders.unqueue(userId, outletA);
+
+      expect(await sendAt('2026-11-11T12:00:00Z', 2), isTrue);
+      expect((await draft()).body, first);
+      await orders.unqueue(userId, outletA);
+
+      expect(await sendAt('2026-11-11T13:00:00Z', 5), isTrue);
+      final changed = jsonDecode((await draft()).body!) as Map;
+      expect(changed['created_on_device_at'], '2026-11-11T13:00:00Z');
+      expect((await draft()).id, 'draft-$outletA');
+
+      // Rejected: a new order, a new body.
+      await orders.updateDraft(
+        userId,
+        outletA,
+        const OrderDraftsCompanion(status: Value(OrderDraftStatus.rejected)),
+      );
+      expect(await sendAt('2026-11-11T14:00:00Z', 5), isTrue);
+      final again = await draft();
+      expect(again.id, 'new-id');
+      expect(
+        jsonDecode(again.body!)['created_on_device_at'],
+        '2026-11-11T14:00:00Z',
+      );
+    },
+  );
+
+  test('a stored body that is not JSON is not reused', () async {
+    await putDraft(db, outletId: outletA);
+    await orders.updateDraft(
+      userId,
+      outletA,
+      const OrderDraftsCompanion(body: Value('not json')),
+    );
+    expect(await send(), isTrue);
+    expect(
+      jsonDecode((await draft()).body!),
+      containsPair('outlet_id', outletA),
+    );
+    await orders.unqueue(userId, outletA);
+    await orders.updateDraft(
+      userId,
+      outletA,
+      const OrderDraftsCompanion(body: Value('[1]')),
+    );
+    expect(await send(), isTrue);
+    expect(jsonDecode((await draft()).body!), isA<Map>());
   });
 
   test('«Back to draft» waits while the send of the order is in flight '

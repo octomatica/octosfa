@@ -1,12 +1,15 @@
 // Integration test of task O.14 on a device or emulator against the API in containers
-// (integration_test/stack.sh): an order sent without network waits in the outbox and reaches the
-// server once the network is back, once even after a lost answer; an order the server refuses
-// comes back «Rejected» with the reason and the field (RFC-7, ADR-0139). The directories of
+// (integration_test/stack.sh): an order sent without network waits in the outbox over a restart,
+// is taken back, changed and sent again as exactly one order (O-4); after a lost answer it is
+// never a second order (spec §20 No. 19); it waits over a sign-out for the same worker (O-9); an
+// order the server refuses comes back «Rejected» with the reason and the field (O-5; RFC-7,
+// ADR-0139). The directories of
 // orders are imported by the test itself under the project admin, and orders are turned off again
 // at the end: the other tests of the stand run without them.
 //
 //   integration_test/stack.sh up
 //   fvm flutter test integration_test/order_test.dart --dart-define-from-file=integration_test/stack.json
+import 'package:dio/dio.dart' show RequestOptions;
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -74,9 +77,23 @@ void main() {
     await stack.dispose();
   });
 
+  /// Every SKU of the stand in the draft with [quantity].
+  Future<void> setQuantity(int quantity) async {
+    final draft = (await orders.draft(user, outletId))!;
+    final products = await stack.db.select(stack.db.products).get();
+    await orders.saveLines(user, outletId, [
+      for (final p in products)
+        LineChange(
+          productId: p.id,
+          quantity: quantity,
+          priceListId: draft.priceListId!,
+        ),
+    ]);
+  }
+
   /// A complete draft of two lines at the outlet of the stand, as «Details» and the catalog leave
-  /// it, then «Send» as the draft screen does it.
-  Future<String> sendDraft() async {
+  /// it.
+  Future<void> fillDraft() async {
     expect(await orders.catalogReady(), isTrue);
     final contract = (await orders.outletData(outletId)).activeContracts.single;
     await orders.openDraft(
@@ -95,15 +112,11 @@ void main() {
         deliveryDate: Value(delivery),
       ),
     );
-    final products = await stack.db.select(stack.db.products).get();
-    await orders.saveLines(user, outletId, [
-      for (final p in products)
-        LineChange(
-          productId: p.id,
-          quantity: 2,
-          priceListId: contract.priceListId.toLowerCase(),
-        ),
-    ]);
+    await setQuantity(2);
+  }
+
+  /// «Send» as the draft screen does it; the UUID of the order.
+  Future<String> send() async {
     final snapshot = await OrderSnapshot.load(
       orders,
       FieldData(stack.db).outlet,
@@ -121,46 +134,118 @@ void main() {
       newId: const Uuid().v4,
     );
     expect(queued, isTrue);
-    return view.draft.id;
+    return (await orders.draft(user, outletId))!.id;
   }
 
-  testWidgets('O-4: sent without network, the order waits in the queue and '
-      'reaches the server once, also after a lost answer', (tester) async {
+  Future<String> sendDraft() async {
+    await fillDraft();
+    return send();
+  }
+
+  Future<OrderDraftStatus?> status() async =>
+      (await orders.draft(user, outletId))?.status;
+
+  /// Quantities of the lines of [id] on the server.
+  Future<List<int>> quantitiesOnServer(String id) async => [
+    for (final l in (await server!.order(project, id))!['lines'] as List)
+      (l as Map)['quantity'] as int,
+  ];
+
+  /// PUT of an order gets through, its answer does not.
+  Break? loseOrderAnswer(RequestOptions r) =>
+      r.method == 'PUT' && r.path.contains('/orders/') ? Break.answer : null;
+
+  testWidgets('O-4: sent without network, restarted, taken back, changed and '
+      'sent again: the server has exactly one order, the changed one', (
+    tester,
+  ) async {
     await stack.sync.sync();
+    final before = await server!.orderIds(project, user);
     final id = await sendDraft();
 
-    // A day without network: the order stays queued.
+    // A day without network: the order stays queued, also over a restart.
     stack.api.rule = (_) => Break.request;
     await stack.sync.sync();
-    expect(
-      (await orders.draft(user, outletId))!.status,
-      OrderDraftStatus.queued,
-    );
-    expect(await stack.outboxSize(), 1);
+    expect(await status(), OrderDraftStatus.queued);
+    expect((await stack.sync.watchStatus().first).pendingOrders, 1);
     expect(await server!.order(project, id), isNull);
-    var status = await stack.sync.watchStatus().first;
-    expect(status.pendingOrders, 1);
+    stack = await stack.restart();
+    orders = OrderData(stack.db, FieldData(stack.db));
+    expect(await status(), OrderDraftStatus.queued);
+    expect(await stack.outboxSize(), 1);
 
-    // The network is back, the answer of the first PUT is lost: the server took the order.
-    stack.api.rule = (r) =>
-        r.method == 'PUT' && r.path.contains('/orders/') ? Break.answer : null;
-    await stack.sync.sync(manual: true);
-    expect(await server!.order(project, id), isNotNull);
-    expect(
-      (await orders.draft(user, outletId))!.status,
-      OrderDraftStatus.queued,
-    );
+    // «Back to draft», a change, «Send» again: nothing reached the server, no warning.
+    stack.api.rule = (_) => Break.request;
+    expect(await orders.unqueue(user, outletId), isTrue);
+    expect((await orders.draft(user, outletId))!.sendAttempted, isFalse);
+    await setQuantity(3);
+    expect(await send(), id);
 
-    // The repeat with the same body is the same order: one number, the draft gone, «Sent».
     stack.api.rule = null;
     await stack.sync.sync(manual: true);
     expect(await orders.draft(user, outletId), isNull);
     expect(await stack.outboxSize(), 0);
-    final sent = (await orders.sentOrder(id))!;
-    final onServer = (await server!.order(project, id))!;
-    expect(onServer['number'], sent.order.number);
-    status = await stack.sync.watchStatus().first;
-    expect(status.pendingOrders, 0);
+    expect(await server!.orderIds(project, user), {...before, id});
+    expect(await quantitiesOnServer(id), everyElement(3));
+    expect((await orders.sentOrder(id))!.order.number, isPositive);
+    expect((await stack.sync.watchStatus().first).pendingOrders, 0);
+  });
+
+  testWidgets('spec §20 No. 19: the answer is lost, the order is taken back '
+      'and sent again: unchanged it is the same order (200), changed the '
+      'server keeps the first and the stream closes the draft', (tester) async {
+    await stack.sync.sync();
+    final before = await server!.orderIds(project, user);
+
+    // Unchanged: the frozen body goes again, the server answers 200.
+    final first = await sendDraft();
+    stack.api.rule = loseOrderAnswer;
+    await stack.sync.sync(upOnly: true);
+    expect(await server!.order(project, first), isNotNull);
+    stack.api.rule = (_) => Break.request;
+    expect(await orders.unqueue(user, outletId), isTrue);
+    expect((await orders.draft(user, outletId))!.sendAttempted, isTrue);
+    expect(await send(), first);
+    stack.api.rule = null;
+    await stack.sync.sync(upOnly: true, manual: true);
+    expect(await status(), isNull);
+    expect(await server!.orderIds(project, user), {...before, first});
+
+    // Changed: the server has the UUID with the first body (409); no second order.
+    final second = await sendDraft();
+    stack.api.rule = loseOrderAnswer;
+    await stack.sync.sync(upOnly: true);
+    stack.api.rule = (_) => Break.request;
+    expect(await orders.unqueue(user, outletId), isTrue);
+    await setQuantity(5);
+    expect(await send(), second);
+    stack.api.rule = null;
+    await stack.sync.sync(upOnly: true, manual: true);
+    expect(await status(), isNull);
+    expect(await stack.outboxSize(), 0);
+    expect(await server!.orderIds(project, user), {...before, first, second});
+    expect(await quantitiesOnServer(second), everyElement(2));
+    expect((await orders.sentOrder(second))!.order.id.toLowerCase(), second);
+  });
+
+  testWidgets('O-9: a queued order stays over sign-out and goes once the same '
+      'worker signs in again', (tester) async {
+    await stack.sync.sync();
+    final id = await sendDraft();
+    stack.api.rule = (_) => Break.request;
+    await stack.sync.sync();
+    expect(await status(), OrderDraftStatus.queued);
+
+    stack.api.rule = null;
+    await stack.auth.logout();
+    await stack.sync.sync();
+    expect(await server!.order(project, id), isNull);
+    expect(await stack.outboxSize(), 1);
+
+    await stack.auth.login(fieldWorker, password);
+    await stack.sync.sync();
+    expect(await server!.order(project, id), isNotNull);
+    expect(await status(), isNull);
   });
 
   testWidgets('O-5: the server refuses the order: «Rejected» with the reason '

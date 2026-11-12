@@ -20,11 +20,16 @@ class FakeReply {
 
   const FakeReply.offline() : status = 0, body = const {}, headers = const {};
 
+  /// The request reached the server, the answer did not come back (a receive timeout).
+  const FakeReply.lost() : status = -1, body = const {}, headers = const {};
+
   final int status;
   final Map<String, Object?> body;
   final Map<String, String> headers;
 
   bool get isOffline => status == 0;
+
+  bool get isLost => status == -1;
 }
 
 typedef FakeHandler = FutureOr<FakeReply> Function(
@@ -64,6 +69,12 @@ class FakeApi implements HttpClientAdapter {
         requestOptions: options,
         reason: 'offline',
         error: const SocketException('offline'),
+      );
+    }
+    if (reply.isLost) {
+      throw DioException.receiveTimeout(
+        requestOptions: options,
+        timeout: const Duration(seconds: 30),
       );
     }
     return _json(reply.status, reply.body, reply.headers);

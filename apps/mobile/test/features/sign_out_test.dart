@@ -125,6 +125,20 @@ void main() {
     expect(signOuts, 0);
   });
 
+  testScreens('O-9: a queued order is named in the warning and «Sync now» '
+      'sends it before signing out', (tester) async {
+    await show(tester, const SyncStatus(pendingOrders: 1, orderDrafts: 1));
+    await openSignOut(tester);
+
+    expect(find.text('Not everything is sent'), findsOneWidget);
+    expect(find.textContaining('1 order is not sent yet.'), findsOneWidget);
+    expect(find.textContaining('You have 1 order draft.'), findsOneWidget);
+    await tapKey(tester, 'signOut.sync');
+
+    expect(syncs, 1);
+    expect(signOuts, 0);
+  });
+
   testScreens('«Sign out anyway» signs out with unsent data', (tester) async {
     await show(tester, const SyncStatus(pendingVisits: 1));
     await openSignOut(tester);

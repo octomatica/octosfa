@@ -126,6 +126,9 @@ class SyncService {
   final _running = StreamController<bool>.broadcast();
   bool _isRunning = false;
 
+  /// An order of this session answered 409 after an attempt of unclear outcome: a pull follows.
+  bool _ordersOnServer = false;
+
   /// Runs a session, or queues one after the session in progress. Completes when the session that
   /// covers this call ends. Never throws.
   ///
@@ -194,6 +197,12 @@ class SyncService {
       // Also with an upload-only token: queued orders go before the data is gone (ADR-0132 p. 7,
       // ADR-0139 p. 2).
       ok = await _sendOrders(user, project, request.manual) && ok;
+      // A 409 of an order taken back after an unclear attempt: the server has it, the stream
+      // `orders` brings it and the draft goes (ADR-0139 p. 3). Also in a session «only up».
+      if (_ordersOnServer && !await _uploadOnly()) {
+        _ordersOnServer = false;
+        await _pullOrSend(project);
+      }
       // After the visits, before the photos; its failure does not hold the photos (ADR-0124 p. 6).
       ok = await _sendLocationPoints(user, project, request.manual) && ok;
       ok = await _sendPhotos(user, project, request.manual) && ok;
@@ -1964,34 +1973,64 @@ SELECT
       return row;
     });
     if (draft == null) return _Outcome.done;
-    final SyncOrder order;
+    // The mark goes once the outcome is written, not before: «Back to draft» must not slip in
+    // between the answer and its record (ADR-0139 p. 3).
     try {
-      final response = await _apiDio.put<Map<String, dynamic>>(
-        '/api/mobile/v1/projects/$project/orders/${draft.id}',
-        data: jsonDecode(draft.body!),
-      );
-      order = SyncOrder.fromJson(response.data!);
-    } on DioException catch (e) {
-      final status = _orderFailureOf(e);
-      if (status == null) {
-        await _retryLater(entry, 'offline');
-        return _Outcome.offline;
+      final SyncOrder order;
+      try {
+        final response = await _apiDio.put<Map<String, dynamic>>(
+          '/api/mobile/v1/projects/$project/orders/${draft.id}',
+          data: jsonDecode(draft.body!),
+        );
+        order = SyncOrder.fromJson(response.data!);
+      } on DioException catch (e) {
+        if (_unclear(e)) await _markAttempted(draft);
+        final status = _orderFailureOf(e);
+        if (status == null) {
+          await _retryLater(entry, 'offline');
+          return _Outcome.offline;
+        }
+        if (status == 409 && (draft.sendAttempted || _unclear(e))) {
+          // The UUID is taken: by the order of the attempt whose answer was lost, sent again
+          // after a change. It is on the server; the stream brings it, no second order.
+          _ordersOnServer = true;
+          await _retryLater(entry, 'on_server');
+          return _Outcome.done;
+        }
+        if (status == 400 || status == 403 || status == 409 || status == 422) {
+          await _rejectOrder(draft, _refusalOf(e, status, draft));
+          return _Outcome.done;
+        }
+        await _retryLater(entry, '$status');
+        return _Outcome.failed;
       }
-      if (status == 400 || status == 403 || status == 409 || status == 422) {
-        await _rejectOrder(draft, _refusalOf(e, status, draft));
-        return _Outcome.done;
-      }
-      await _retryLater(entry, '$status');
-      return _Outcome.failed;
+      await _db.transaction(() async {
+        await _storeOrders([order]);
+        await _deleteEntry(OutboxKind.order, draft.id);
+        await _setState(SyncState.orderSending, null);
+      });
+      return _Outcome.done;
     } finally {
       await _setState(SyncState.orderSending, null);
     }
-    await _db.transaction(() async {
-      await _storeOrders([order]);
-      await _deleteEntry(OutboxKind.order, draft.id);
-    });
-    return _Outcome.done;
   }
+
+  /// The request may have reached the server: the answer timed out or broke off, or the server
+  /// (or a proxy in front of it) failed. Not a connection that never opened (ADR-0139 p. 3).
+  static bool _unclear(DioException e) => switch (e.type) {
+    DioExceptionType.sendTimeout ||
+    DioExceptionType.receiveTimeout ||
+    DioExceptionType.unknown => true,
+    DioExceptionType.badResponse => (e.response?.statusCode ?? 0) >= 500,
+    _ => false,
+  };
+
+  /// The draft remembers an attempt whose outcome is unknown: taken back, it says the server may
+  /// have the order (spec §12.1, ADR-0139 p. 9).
+  Future<void> _markAttempted(OrderDraftRow draft) =>
+      (_db.update(_db.orderDrafts)..where((d) => d.id.equals(draft.id))).write(
+        const OrderDraftsCompanion(sendAttempted: Value(true)),
+      );
 
   /// Accepted orders into «Sent»; a draft sent under the same UUID goes with its lines and outbox
   /// entry (RFC-7 «Отправлен»: the draft is deleted, the order comes in the stream `orders`). So

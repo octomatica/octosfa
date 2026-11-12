@@ -89,7 +89,11 @@ class FlakyNetwork implements HttpClientAdapter {
     if (fault == Break.answer) {
       await response.stream.drain<void>();
       if (killing) return _stop();
-      throw _dropped(options);
+      // The server took it, the answer never came: a receive timeout to the app.
+      throw DioException.receiveTimeout(
+        requestOptions: options,
+        timeout: const Duration(seconds: 30),
+      );
     }
     return response;
   }
@@ -663,6 +667,18 @@ class Server {
       data: {'format': 'csv', 'content_base64': base64Encode(utf8.encode(csv))},
     );
     expect(result.data!['errors'], isEmpty, reason: directory);
+  }
+
+  /// Ids of the orders of [userId] the server has (admin API, ADR-0136).
+  Future<Set<String>> orderIds(String projectId, String userId) async {
+    final page = (await _get('/api/admin/v1/projects/$projectId/orders', {
+      'user_id': userId,
+      'limit': 200,
+    })).data!;
+    return {
+      for (final o in page['orders'] as List)
+        ((o as Map)['id'] as String).toLowerCase(),
+    };
   }
 
   /// The order [orderId] as the admin shows it; null when the server has none.
