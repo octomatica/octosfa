@@ -519,4 +519,45 @@ void main() {
     expect(bloc.state.stage, CatalogStage.unavailable);
     await bloc.close();
   });
+
+  test('No. 8 with allow_price_list_edit on: NONE by spec §8 refuses the SKU '
+      'even with a price under another type; no price type in common refuses '
+      'the batch', () async {
+    final only = sku(7);
+    await seedCatalog(
+      settings: orderSettingsJson(allowPriceListEdit: true),
+      rules: [ruleJson(product: sku(8), priceList: listWholesale)],
+    );
+    await putProduct(db, only, 'Wholesale only');
+    await putPrice(db, only, listWholesale, '1.00');
+    await putStock(db, only, 10);
+    await putProduct(db, sku(8), 'Ruled');
+    await putPrice(db, sku(8), listWholesale, '2.00');
+    await putStock(db, sku(8), 10);
+    final s = await snapshot();
+    // NONE: the price type of the draft (Base) has no price, no rule applies.
+    final none = s.form([s.pick(await item(only))]);
+    expect(none.items.single.resolved, isNull);
+    expect([for (final p in none.options) p.id], [listWholesale]);
+    expect(none.unresolvable, isTrue);
+    // Each resolved, but no price list in common: Wholesale (rule) and Base.
+    final apart = s.form([
+      s.pick(await item(sku(8))),
+      s.pick(await item(aqua15)),
+    ]);
+    expect(
+      [for (final i in apart.items) i.resolved],
+      [listWholesale, listBase],
+    );
+    expect(apart.options, isEmpty);
+    expect(apart.unresolvable, isTrue);
+    // Resolved apart but with a list in common: the order's one first.
+    final common = s.form([
+      s.pick(await item(sku(8))),
+      s.pick(await item(aqua05)),
+    ]);
+    expect(common.unresolvable, isFalse);
+    expect(common.initialPriceList, isNull);
+    expect([for (final p in common.options) p.id], [listWholesale]);
+  });
 }

@@ -72,6 +72,13 @@ class _OrderCatalogScreenState extends State<OrderCatalogScreen> {
         return KeyboardScope(
           child: Scaffold(
             appBar: AppBar(
+              // «Back to draft» of the mock-up: the catalog always opens over its draft.
+              leading: IconButton(
+                key: const Key('order.catalog.back'),
+                tooltip: l10n.orderBackToDraft,
+                icon: const BackButtonIcon(),
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
               title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -174,12 +181,13 @@ class _List extends StatelessWidget {
                     selected: state.hideOutOfStock,
                     onSelected: (_) => bloc.add(const HideOutOfStockToggled()),
                   ),
-                  if (state.filtersActive)
-                    TextButton(
-                      key: const Key('order.reset_filters'),
-                      onPressed: () => bloc.add(const FiltersReset()),
-                      child: Text(l10n.orderResetFilters),
-                    ),
+                  TextButton(
+                    key: const Key('order.reset_filters'),
+                    onPressed: state.filtersActive
+                        ? () => bloc.add(const FiltersReset())
+                        : null,
+                    child: Text(l10n.orderResetFilters),
+                  ),
                 ],
               ),
               Row(

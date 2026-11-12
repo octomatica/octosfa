@@ -3265,7 +3265,7 @@ abstract class AppLocalizations {
   /// No description provided for @orderGroupPartial.
   ///
   /// In en, this message translates to:
-  /// **'Partially available'**
+  /// **'Partly available'**
   String get orderGroupPartial;
 
   /// No description provided for @orderGroupOut.
@@ -3547,7 +3547,7 @@ abstract class AppLocalizations {
   /// No description provided for @orderLineDiscountLabel.
   ///
   /// In en, this message translates to:
-  /// **'Product discount, %'**
+  /// **'Product discount'**
   String get orderLineDiscountLabel;
 
   /// No description provided for @orderKeepAsIs.
@@ -3561,6 +3561,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Selected total, after discounts'**
   String get orderPreview;
+
+  /// No description provided for @orderByContract.
+  ///
+  /// In en, this message translates to:
+  /// **'by contract'**
+  String get orderByContract;
+
+  /// No description provided for @orderBackToDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to draft'**
+  String get orderBackToDraft;
+
+  /// No description provided for @orderDiscountOff.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% off'**
+  String orderDiscountOff(String percent);
+
+  /// No description provided for @orderTotalsVatRate.
+  ///
+  /// In en, this message translates to:
+  /// **'VAT {rate}%'**
+  String orderTotalsVatRate(String rate);
+
+  /// No description provided for @orderQuantityStockHint.
+  ///
+  /// In en, this message translates to:
+  /// **'At most {max}: the stock of {name}. 0 removes them from the order.'**
+  String orderQuantityStockHint(int max, String name);
 }
 
 class _AppLocalizationsDelegate

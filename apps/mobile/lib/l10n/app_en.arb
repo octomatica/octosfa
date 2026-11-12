@@ -1277,7 +1277,7 @@
     "description": "A discount on a line or the order: «10%», «7.5%» (spec §11.3)."
   },
   "orderGroupAdded": "Added products",
-  "orderGroupPartial": "Partially available",
+  "orderGroupPartial": "Partly available",
   "orderGroupOut": "Out of stock",
   "orderGroupTitle": "{title} · {count}",
   "@orderGroupTitle": {
@@ -1471,7 +1471,36 @@
       }
     }
   },
-  "orderLineDiscountLabel": "Product discount, %",
+  "orderLineDiscountLabel": "Product discount",
   "orderKeepAsIs": "Keep as is",
-  "orderPreview": "Selected total, after discounts"
+  "orderPreview": "Selected total, after discounts",
+  "orderByContract": "by contract",
+  "orderBackToDraft": "Back to draft",
+  "orderDiscountOff": "{percent}% off",
+  "@orderDiscountOff": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "orderTotalsVatRate": "VAT {rate}%",
+  "@orderTotalsVatRate": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "orderQuantityStockHint": "At most {max}: the stock of {name}. 0 removes them from the order.",
+  "@orderQuantityStockHint": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

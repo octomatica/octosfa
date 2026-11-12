@@ -2186,11 +2186,32 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get orderLineDiscountLabel => 'Скидка на товары, %';
+  String get orderLineDiscountLabel => 'Скидка на товары';
 
   @override
   String get orderKeepAsIs => 'Не менять';
 
   @override
   String get orderPreview => 'Сумма по выбранным, со скидкой';
+
+  @override
+  String get orderByContract => 'по договору';
+
+  @override
+  String get orderBackToDraft => 'К черновику';
+
+  @override
+  String orderDiscountOff(String percent) {
+    return 'скидка $percent %';
+  }
+
+  @override
+  String orderTotalsVatRate(String rate) {
+    return 'НДС $rate %';
+  }
+
+  @override
+  String orderQuantityStockHint(int max, String name) {
+    return 'Не больше $max: столько «$name» на складе. 0 — убрать из заказа.';
+  }
 }

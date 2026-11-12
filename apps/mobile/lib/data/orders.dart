@@ -269,7 +269,6 @@ class CatalogItem {
   const CatalogItem({
     required this.product,
     required this.stock,
-    required this.stocked,
     this.groups = const [],
     this.prices = const {},
   });
@@ -278,9 +277,6 @@ class CatalogItem {
 
   /// Units on the warehouse of the draft; 0 also without a stock record (spec R-DATA-7).
   final int stock;
-
-  /// The warehouse has a stock record of the SKU: only such SKU are in its catalog (spec §9.3).
-  final bool stocked;
 
   /// Groups the SKU is linked to directly (spec §8: ancestors do not count).
   final List<String> groups;
@@ -327,8 +323,9 @@ class DraftLine {
   /// Unit price, without discount, under the price list of the line; null — none.
   String? get price => item?.prices[line.priceListId];
 
-  /// The SKU is gone or has no price under the price list of the line (spec R-DATA-7).
-  bool get unavailable => price == null;
+  /// The SKU is gone, has no price under the price list of the line (spec R-DATA-7), or its record
+  /// does not parse (R-DATA-6): no sums, not in the totals, the draft cannot be sent.
+  bool get unavailable => price == null || totals == null;
 
   StockGroup get group => StockGroup.of(line.quantity, stock);
 }
@@ -375,29 +372,45 @@ class LineChange {
 
 /// The totals of [lines] by the current catalog with `orderTotals` of `sfa_config` (spec §11):
 /// an unavailable line is not in them (R-DATA-7); discounts count only while [settings] has
-/// `discount_edit` on. Null — a record that does not parse (spec R-DATA-6).
+/// `discount_edit` on. A line whose record does not parse is unavailable alone (spec R-DATA-6);
+/// null — the settings or the order discount do not parse, every line is unavailable.
 OrderTotals? draftTotals(
   List<(OrderDraftLineRow, CatalogItem?)> lines,
   OrderDraftRow draft,
   OrderSettings settings,
   String currency,
 ) {
-  try {
-    return orderTotals(
-      currency: currency,
-      vatRate: settings.vatRate ?? '0',
-      orderDiscount: settings.discountEdit ? draft.discount : null,
-      lines: [
-        for (final (line, item) in lines)
-          TotalsLine(
-            quantity: line.quantity,
-            price: item?.prices[line.priceListId],
-            discount: settings.discountEdit ? line.discount : null,
-            vatRate: item?.product.vatRate,
-            weightKg: item?.product.weightKg ?? '0',
-          ),
-      ],
+  OrderTotals totals(List<TotalsLine> input) => orderTotals(
+    currency: currency,
+    vatRate: settings.vatRate ?? '0',
+    orderDiscount: settings.discountEdit ? draft.discount : null,
+    lines: input,
+  );
+  final input = <TotalsLine>[];
+  for (final (line, item) in lines) {
+    final full = TotalsLine(
+      quantity: line.quantity,
+      price: item?.prices[line.priceListId],
+      discount: settings.discountEdit ? line.discount : null,
+      vatRate: item?.product.vatRate,
+      weightKg: item?.product.weightKg ?? '0',
     );
+    try {
+      totals([full]);
+      input.add(full);
+    } on RangeError {
+      // A record that does not parse makes only its line unavailable (spec R-DATA-6).
+      input.add(
+        TotalsLine(
+          quantity: line.quantity > 0 ? line.quantity : 1,
+          price: null,
+          weightKg: '0',
+        ),
+      );
+    }
+  }
+  try {
+    return totals(input);
   } on RangeError {
     return null;
   }
@@ -444,9 +457,18 @@ String linePrices(
     ..sort((a, b) => a.productId.compareTo(b.productId));
   return jsonEncode([
     for (final l in sorted)
-      [l.productId, l.priceListId, items[l.productId]?.prices[l.priceListId]],
+      [
+        l.productId,
+        l.priceListId,
+        _number(items[l.productId]?.prices[l.priceListId]),
+      ],
   ]);
 }
+
+/// [price] without trailing zeros after the point: `2.50` and `2.5` are one price.
+String? _number(String? price) => price == null || !price.contains('.')
+    ? price
+    : price.replaceFirst(RegExp(r'\.?0+$'), '');
 
 /// Orders on the phone (RFC-7 «Черновик и отправка на телефоне», ADR-0137): the settings, the
 /// catalog and outlet data of the order streams, drafts. Streams follow every write, the sync's
@@ -700,7 +722,6 @@ class OrderData {
         p.id: CatalogItem(
           product: p,
           stock: stock[p.id] ?? 0,
-          stocked: stock.containsKey(p.id),
           groups: groups[p.id] ?? const [],
           prices: prices[p.id] ?? const {},
         ),

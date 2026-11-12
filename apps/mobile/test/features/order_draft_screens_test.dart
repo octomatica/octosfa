@@ -175,7 +175,7 @@ void main() {
     await show(tester);
     expect(find.byKey(const Key('order.draft')), findsOneWidget);
     expect(find.text('Added products · 1'), findsOneWidget);
-    expect(find.text('Partially available · 1'), findsOneWidget);
+    expect(find.text('Partly available · 1'), findsOneWidget);
     expect(find.text('Out of stock · 1'), findsOneWidget);
     expect(find.text('48 of 240 in stock'), findsOneWidget);
     expect(find.text('3, only 2 in stock'), findsOneWidget);
@@ -183,7 +183,8 @@ void main() {
     // 3 × 100.00 = 300.00, VAT 23% extracted: 56.10.
     expect(find.byKey(Key('order.line_sum.$apple')), findsOneWidget);
     expect(find.text('300.00 EUR'), findsOneWidget);
-    expect(find.text('VAT 56.10 EUR'), findsOneWidget);
+    expect(find.text('VAT 56.10'), findsOneWidget);
+    expect(find.text('VAT 23%'), findsOneWidget);
     await scrollTo(tester, find.byKey(const Key('order.totals')));
     // 48 × 2.50 + 300.00 + 24 × 4.00 = 516.00.
     expect(
@@ -284,6 +285,12 @@ void main() {
     await tester.tap(find.byKey(const Key('order.line_restore')));
     await tester.pumpAndSettle();
     expect(find.byKey(Key('order.line.$aqua')), findsOneWidget);
+    expect(
+      BlocProvider.of<OrderDraftBloc>(
+        tester.element(find.byKey(const Key('order.draft'))),
+      ).state.removed,
+      isNull,
+    );
     final stored = await io(tester, () => orders.lines(userId, outletA));
     expect(
       [for (final l in stored) (l.productId, l.position)],
@@ -341,6 +348,9 @@ void main() {
           .onPressed,
       isNull,
     );
+    await tester.enterText(field, '99999999999999999999');
+    await tester.pumpAndSettle();
+    expect(find.text('Value must be at most 10'), findsOneWidget);
     await tester.enterText(field, '8');
     await tester.pumpAndSettle();
     expect(find.text('Value must be at most 10'), findsNothing);
@@ -409,7 +419,8 @@ void main() {
     await tapKey(tester, 'order.to_products');
     expect(find.byKey(const Key('order.catalog')), findsOneWidget);
     expect(find.text('Corner Shop · Main · Base'), findsOneWidget);
-    await tester.pageBack();
+    expect(find.byTooltip('Back to draft'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('order.catalog.back')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('order.draft')), findsOneWidget);
     await tapKey(tester, 'order.add_products');
@@ -595,8 +606,8 @@ void main() {
     await tester.pumpAndSettle();
     await tapKey(tester, 'order.set_quantity');
     expect(find.byKey(const Key('order.quantity.discount')), findsNothing);
-    expect(find.text('Base'), findsOneWidget);
-    expect(find.text('from contract'), findsOneWidget);
+    expect(find.text('by contract'), findsOneWidget);
+    expect(find.text('Base · 100.00 EUR'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const Key('order.quantity')),
@@ -630,5 +641,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Добавленные товары · 1'), findsOneWidget);
     expect(find.text('3 из 240 на складе'), findsOneWidget);
+  });
+
+  testScreens(
+    'No. 8 with allow_price_list_edit on: a SKU whose resolved type '
+    'has no price cannot be added, though it has a price under another type',
+    (tester) async {
+      await openCatalog(
+        tester,
+        settings: orderSettingsJson(allowPriceListEdit: true),
+      );
+      await io(tester, () => deletePrice(db, apple, listBase));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('order.pick.$apple')));
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'order.set_quantity');
+      expect(
+        find.byKey(const Key('order.price_type_unresolved')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('order.quantity')), findsNothing);
+    },
+  );
+
+  testScreens('the details card as on the mock-up: delivery «Fri, 13 Nov», the '
+      'order discount «5% off»; the quantity hint names the stock', (
+    tester,
+  ) async {
+    await seedCatalog(settings: orderSettingsJson(discountEdit: true));
+    await putDraft(db, outletId: outletA, discount: '5');
+    await show(tester);
+    expect(find.text('Delivery Fri, 13 Nov · Base · 5% off'), findsOneWidget);
+    await tapKey(tester, 'order.add_products');
+    await tester.tap(find.byKey(Key('order.pick.$cola')));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'order.set_quantity');
+    expect(
+      find.text(
+        'At most 3: the stock of Cola 1 l. 0 removes them from the order.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testScreens('spec R-DATA-6: a SKU record that does not parse makes only its '
+      'line unavailable; screen and «can be sent» agree', (tester) async {
+    await seedCatalog();
+    await putDraft(db, outletId: outletA);
+    await lines(tester, [(aqua, 2, listBase), (cola, 1, listBase)]);
+    await putProduct(db, cola, 'Cola 1 l', weightKg: 'heavy');
+    await show(tester);
+    expect(find.byKey(Key('order.unavailable.$cola')), findsOneWidget);
+    expect(find.byKey(Key('order.unavailable.$aqua')), findsNothing);
+    expect(find.byKey(Key('order.line_sum.$aqua')), findsOneWidget);
+    final bloc = BlocProvider.of<OrderDraftBloc>(
+      tester.element(find.byKey(const Key('order.draft'))),
+    );
+    expect(bloc.state.view!.unavailableLines, 1);
+    expect(bloc.state.snapshot.sendable, isFalse);
+    await scrollTo(tester, find.byKey(const Key('order.totals')));
+    expect(
+      tester.widget<Text>(find.byKey(const Key('order.totals.sum'))).data,
+      '5.00 EUR',
+    );
   });
 }

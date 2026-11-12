@@ -83,13 +83,26 @@ class _QuantitySheetState extends State<QuantitySheet> {
     setState(() => _quantity.text = '$next');
   }
 
+  /// The price types and unit prices the products take, as on the mock-up: «Base · 3.99 / 6.99 EUR».
+  String _readOnlyPrices(BuildContext context, Map<String, String> names) {
+    final lists = {for (final i in form.items) names[i.resolved] ?? ''};
+    final prices = {for (final i in form.items) ?i.item.prices[i.resolved]};
+    final amounts = prices.isEmpty
+        ? null
+        : formatOrderMoney(context, prices.join(' / '), form.currency);
+    return [lists.join(', '), ?amounts].join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final text = Theme.of(context).textTheme;
     final colors = SfaColors.of(context);
     final quantity = _typed;
-    final tooHigh = quantity != null && form.tooHigh(quantity);
+    // Too many digits for a number is too high as well.
+    final tooHigh =
+        _quantity.text.isNotEmpty &&
+        (quantity == null || form.tooHigh(quantity));
     final discount = parseDiscount(_discount.text);
     final settings = form.settings;
     final needsPriceList =
@@ -99,7 +112,7 @@ class _QuantitySheetState extends State<QuantitySheet> {
         !tooHigh &&
         (!settings.discountEdit || discount.valid) &&
         (!needsPriceList || _priceList != null);
-    final preview = quantity != null && !tooHigh && discount.valid
+    final preview = !tooHigh && quantity != null && discount.valid
         ? form.preview(
             quantity: quantity,
             discount: discount.value,
@@ -172,7 +185,12 @@ class _QuantitySheetState extends State<QuantitySheet> {
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         labelText: l10n.orderQuantity,
-                        helperText: l10n.orderQuantityHint(form.max),
+                        helperText: form.limitedByStock
+                            ? l10n.orderQuantityStockHint(
+                                form.max,
+                                form.limiting.item.product.name,
+                              )
+                            : l10n.orderQuantityHint(form.max),
                         errorText: tooHigh
                             ? l10n.orderQuantityMax(form.max)
                             : null,
@@ -203,6 +221,7 @@ class _QuantitySheetState extends State<QuantitySheet> {
                   }),
                   decoration: InputDecoration(
                     labelText: l10n.orderLineDiscountLabel,
+                    suffixText: '%',
                     hintText: form.single ? null : l10n.orderKeepAsIs,
                     errorText: discount.valid
                         ? null
@@ -232,14 +251,13 @@ class _QuantitySheetState extends State<QuantitySheet> {
                   children: [
                     Expanded(
                       child: Text(
-                        {for (final i in form.items) names[i.resolved] ?? ''}
-                            .join(', '),
+                        _readOnlyPrices(context, names),
                         style: text.bodyLarge,
                       ),
                     ),
                     const Icon(Icons.lock_outline, size: SfaSize.iconSmall),
                     const SizedBox(width: SfaSpacing.xs),
-                    Text(l10n.orderFromContract, style: text.bodySmall),
+                    Text(l10n.orderByContract, style: text.bodySmall),
                   ],
                 ),
               const SizedBox(height: SfaSpacing.m),

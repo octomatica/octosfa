@@ -574,7 +574,12 @@
   "orderQuantity": "Количество, шт",
   "orderQuantityHint": "Не больше {max}. 0 — убрать из заказа.",
   "orderQuantityMax": "Значение должно быть не больше {max}",
-  "orderLineDiscountLabel": "Скидка на товары, %",
+  "orderLineDiscountLabel": "Скидка на товары",
   "orderKeepAsIs": "Не менять",
-  "orderPreview": "Сумма по выбранным, со скидкой"
+  "orderPreview": "Сумма по выбранным, со скидкой",
+  "orderByContract": "по договору",
+  "orderBackToDraft": "К черновику",
+  "orderDiscountOff": "скидка {percent} %",
+  "orderTotalsVatRate": "НДС {rate} %",
+  "orderQuantityStockHint": "Не больше {max}: столько «{name}» на складе. 0 — убрать из заказа."
 }

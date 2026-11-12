@@ -250,6 +250,11 @@ void main() {
       await deletePrice(db, a, listBase);
       expect(await orders.takePriceChange(userId, outletA), isTrue);
       expect(await orders.takePriceChange(userId, 'no-such-outlet'), isFalse);
+      // The same price written another way is no change: 12.00 and 12.
+      await putPrice(db, a, listBase, '12.00');
+      expect(await orders.takePriceChange(userId, outletA), isTrue);
+      await putPrice(db, a, listBase, '12');
+      expect(await orders.takePriceChange(userId, outletA), isFalse);
     });
 
     test('removeLine and restoreLine put the same line back', () async {

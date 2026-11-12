@@ -74,10 +74,25 @@ class QuantityForm {
   }
 
   /// No price type can be found for the products (spec §8 «NONE»): the batch is refused with «Could
-  /// not determine the price type…».
-  bool get unresolvable => settings.allowPriceListEdit
-      ? options.isEmpty
-      : items.any((i) => i.resolved == null);
+  /// not determine the price type…». A product with NONE cannot be added even while the project
+  /// lets change price types (ADR-0138 p. 4); with that right the products also need a price list
+  /// in common.
+  bool get unresolvable =>
+      items.any((i) => i.resolved == null) ||
+      (settings.allowPriceListEdit && options.isEmpty);
+
+  /// The product that sets [max], for the hint: the first with the smallest limit.
+  PickItem get limiting => items.reduce(
+    (a, b) =>
+        math.max(b.item.stock, b.line?.quantity ?? 0) <
+            math.max(a.item.stock, a.line?.quantity ?? 0)
+        ? b
+        : a,
+  );
+
+  /// The limit is the stock of [limiting], not a quantity already above it.
+  bool get limitedByStock =>
+      limiting.item.stock >= (limiting.line?.quantity ?? 0);
 
   /// The price list of [item] when saved with [chosen] (the pick, while it may be changed).
   String? priceListFor(PickItem item, String? chosen) =>

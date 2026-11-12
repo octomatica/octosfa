@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:sfa_config/sfa_config.dart' show DeliveryDateIssue;
 
 import '../../data/orders.dart';
 import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/bottom_action_bar.dart';
+import '../../ui/widgets/number_field.dart' show decimalSeparator;
 import '../../ui/widgets/status_message.dart';
 import '../../ui/widgets/test_id.dart';
 import 'order_draft_bloc.dart';
@@ -208,7 +210,7 @@ class _Body extends StatelessWidget {
           for (final group in StockGroup.values)
             if (state.linesOf(group) case final lines when lines.isNotEmpty)
               ..._group(context, group, lines),
-          _TotalsCard(view: view),
+          _TotalsCard(view: view, projectRate: snapshot.settings.vatRate),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: SfaSpacing.xs),
             child: Text(
@@ -289,14 +291,12 @@ class _DetailsCard extends StatelessWidget {
       ?snapshot.warehouse?.name,
     ].join(' · ');
     final second = [
-      if (date != null)
-        l10n.orderDraftDelivery(
-          MaterialLocalizations.of(context)
-              .formatMediumDate(DateTime.parse(date)),
-        ),
+      if (date != null) l10n.orderDraftDelivery(_shortDate(context, date)),
       ?snapshot.priceList(draft.priceListId)?.name,
       if (snapshot.settings.discountEdit && draft.discount != null)
-        formatOrderDiscount(context, draft.discount!),
+        l10n.orderDiscountOff(
+          draft.discount!.replaceAll('.', decimalSeparator(context)),
+        ),
     ].join(' · ');
     return Card(
       key: const Key('order.details_card'),
@@ -326,6 +326,15 @@ class _DetailsCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A delivery date as on the mock-up: «Thu, 13 Nov», «чт, 13.11».
+String _shortDate(BuildContext context, String date) {
+  final locale = Localizations.localeOf(context).toLanguageTag();
+  final pattern = Localizations.localeOf(context).languageCode == 'ru'
+      ? 'EEE, dd.MM'
+      : 'EEE, d MMM';
+  return DateFormat(pattern, locale).format(DateTime.parse(date));
 }
 
 /// A line (spec §10): name and code, unit price, the line discount, «48 of 240 in stock», sum and
@@ -406,7 +415,7 @@ class _LineCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: SfaSpacing.s),
-                    if (totals == null)
+                    if (line.unavailable || totals == null)
                       Row(
                         key: Key('order.unavailable.${row.productId}'),
                         mainAxisSize: MainAxisSize.min,
@@ -447,7 +456,7 @@ class _LineCard extends StatelessWidget {
                     if (totals != null)
                       Text(
                         l10n.orderLineVat(
-                          formatOrderMoney(context, totals.vat, currency),
+                          totals.vat.replaceAll('.', decimalSeparator(context)),
                         ),
                         style: text.bodySmall?.copyWith(
                           color: colors.textSecondary,
@@ -480,9 +489,21 @@ class _LineCard extends StatelessWidget {
 /// Totals of the order (spec §10, §11.5): items, pieces, VAT and sum; unavailable lines are not in
 /// them (spec R-DATA-7).
 class _TotalsCard extends StatelessWidget {
-  const _TotalsCard({required this.view});
+  const _TotalsCard({required this.view, required this.projectRate});
 
   final DraftView view;
+
+  /// VAT rate of the project, %.
+  final String? projectRate;
+
+  /// The one rate of every line, shown with «VAT» as on the mock-up; null — rates differ.
+  String? get vatRate {
+    final rates = {
+      for (final l in view.lines)
+        if (!l.unavailable) l.item?.product.vatRate ?? projectRate,
+    };
+    return rates.length == 1 ? rates.single : null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -535,7 +556,12 @@ class _TotalsCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: cell(
-                    l10n.orderTotalsVat,
+                    switch (vatRate) {
+                      final rate? => l10n.orderTotalsVatRate(
+                        rate.replaceAll('.', decimalSeparator(context)),
+                      ),
+                      null => l10n.orderTotalsVat,
+                    },
                     money(totals?.totalVat),
                     const Key('order.totals.vat'),
                   ),

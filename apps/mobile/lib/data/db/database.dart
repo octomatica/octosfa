@@ -136,7 +136,8 @@ class AppDatabase extends _$AppDatabase {
   /// the phone (4.11, ADR-0059 p. 2). 9: last prices (5.13, ADR-0072). 10: the location log (L.5,
   /// ADR-0124 p. 5). 11: orders — the catalog, outlet data and accepted orders of the order streams,
   /// drafts with their lines, weight and VAT rate of SKU, public name of outlets (O.12, ADR-0131
-  /// p. 8, ADR-0137 p. 1). Only additions: schema 7
+  /// p. 8, ADR-0137 p. 1). 12: the prices of draft lines last seen, `order_drafts.prices_seen`
+  /// (O.13, ADR-0138 p. 6). Only additions: schema 7
   /// makes `photos.question_key` nullable, which SQLite does only by copying the table.
   @override
   int get schemaVersion => 12;

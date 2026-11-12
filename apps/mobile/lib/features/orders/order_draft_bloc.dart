@@ -96,6 +96,7 @@ class OrderDraftState {
     DraftStage? stage,
     OrderSnapshot? snapshot,
     OrderDraftLineRow? removed,
+    bool clearRemoved = false,
     Set<String>? hidden,
     int? pricesChanged,
     int? notFilled,
@@ -106,7 +107,7 @@ class OrderDraftState {
   }) => OrderDraftState(
     stage: stage ?? this.stage,
     snapshot: snapshot ?? this.snapshot,
-    removed: removed ?? this.removed,
+    removed: clearRemoved ? null : removed ?? this.removed,
     hidden: hidden ?? this.hidden,
     pricesChanged: pricesChanged ?? this.pricesChanged,
     notFilled: notFilled ?? this.notFilled,
@@ -251,7 +252,12 @@ class OrderDraftBloc extends Bloc<OrderDraftEvent, OrderDraftState> {
   Future<void> _restored(LineRestored _, Emitter<OrderDraftState> emit) async {
     final line = state.removed;
     if (line == null) return;
-    emit(state.copyWith(hidden: {...state.hidden}..remove(line.productId)));
+    emit(
+      state.copyWith(
+        clearRemoved: true,
+        hidden: {...state.hidden}..remove(line.productId),
+      ),
+    );
     try {
       await _orders.restoreLine(line);
     } on Object {

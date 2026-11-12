@@ -1959,7 +1959,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get orderGroupAdded => 'Added products';
 
   @override
-  String get orderGroupPartial => 'Partially available';
+  String get orderGroupPartial => 'Partly available';
 
   @override
   String get orderGroupOut => 'Out of stock';
@@ -2158,11 +2158,32 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get orderLineDiscountLabel => 'Product discount, %';
+  String get orderLineDiscountLabel => 'Product discount';
 
   @override
   String get orderKeepAsIs => 'Keep as is';
 
   @override
   String get orderPreview => 'Selected total, after discounts';
+
+  @override
+  String get orderByContract => 'by contract';
+
+  @override
+  String get orderBackToDraft => 'Back to draft';
+
+  @override
+  String orderDiscountOff(String percent) {
+    return '$percent% off';
+  }
+
+  @override
+  String orderTotalsVatRate(String rate) {
+    return 'VAT $rate%';
+  }
+
+  @override
+  String orderQuantityStockHint(int max, String name) {
+    return 'At most $max: the stock of $name. 0 removes them from the order.';
+  }
 }
