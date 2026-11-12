@@ -1502,5 +1502,181 @@
         "type": "String"
       }
     }
+  },
+  "countOrders": "{count, plural, =1{1 order} other{{count} orders}}",
+  "@countOrders": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "signOutDrafts": "{count, plural, =1{You have 1 order draft. If another person signs in on this phone, it will be deleted.} other{You have {count} order drafts. If another person signs in on this phone, they will be deleted.}}",
+  "@signOutDrafts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ordersSent": "Sent",
+  "ordersMore": "More: delete all drafts",
+  "ordersDeleteAll": "Delete all drafts",
+  "ordersDeleteAllConfirm": "Do you really want to delete all order drafts?",
+  "ordersHint": "One draft per outlet, saved as you go. Start a new order from an outlet card or from a visit.",
+  "ordersSentEmpty": "No orders created",
+  "ordersSentHint": "Orders sent in the last 90 days. They are stored on the phone and open offline; a sent order cannot be changed or cancelled.",
+  "orderDraftActions": "Draft actions",
+  "orderOpen": "Open",
+  "orderDelete": "Delete",
+  "orderDeleteDraft": "Delete draft",
+  "orderDeleteConfirm": "Do you really want to delete the order draft?",
+  "orderDeleted": "Order draft deleted",
+  "orderStatusQueued": "Queued",
+  "orderStatusRejected": "Rejected",
+  "orderQueuedNote": "Sends by itself when online",
+  "orderQueuedText": "The order sends by itself when the phone is online. While queued it cannot be changed; to edit it, tap “Back to draft”.",
+  "orderUnqueue": "Back to draft",
+  "orderSending": "Sending…",
+  "orderQueuedSaved": "The order is saved and will be sent automatically",
+  "orderSentNumber": "Order sent (No. {number})",
+  "@orderSentNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "orderMaybeReceived": "This order may already have been received. Changes made now may be ignored.",
+  "orderRejectedTitle": "The server rejected the order",
+  "orderSendAgain": "Send again",
+  "orderRefusedDateClosed": "Delivery date {date} is a closed day for the outlet. Pick another date in the details and send again.",
+  "@orderRefusedDateClosed": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "orderRefusedNoPrice": "Some products have no price on the server. Remove them or change their price type and send again.",
+  "orderRefusedValidation": "The server rejected the order. Check the order data and try again.",
+  "orderRefusedOther": "Failed to send the order. Please try again.",
+  "orderLineNoPrice": "No price on the server",
+  "orderLineRefused": "Rejected by the server: check the line",
+  "orderFieldCause": "{field}: {reason}",
+  "@orderFieldCause": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "orderFieldRefused": "check the value",
+  "orderSentToday": "Today, {date}",
+  "@orderSentToday": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "orderSentYesterday": "Yesterday, {date}",
+  "@orderSentYesterday": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "orderSentMeta": "Delivery {date} · {lines, plural, =1{1 item} other{{lines} items}}",
+  "@orderSentMeta": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "lines": {
+        "type": "int"
+      }
+    }
+  },
+  "orderNumber": "No. {number}",
+  "@orderNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "orderTitle": "Order No. {number}",
+  "@orderTitle": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "orderCreatedAt": "Created {date} at {time}",
+  "@orderCreatedAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "orderOutlet": "Outlet",
+  "orderResponsible": "Responsible",
+  "orderDelivery": "Delivery",
+  "orderDiscountShort": "Discount",
+  "orderSentLines": "Items · {count}",
+  "@orderSentLines": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderTotalsWeight": "Weight",
+  "orderWeight": "{kg} kg",
+  "@orderWeight": {
+    "placeholders": {
+      "kg": {
+        "type": "String"
+      }
+    }
+  },
+  "orderSentLine": "{quantity} × {price}",
+  "@orderSentLine": {
+    "placeholders": {
+      "quantity": {
+        "type": "int"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "orderSentHint": "Prices and totals were set by the server on acceptance; discounts are already in the price. A sent order cannot be changed or cancelled in the app.",
+  "orderPercent": "{percent}%",
+  "@orderPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "orderBackToSent": "Back to sent",
+  "uploadOrder": "Order · {outlet}",
+  "@uploadOrder": {
+    "placeholders": {
+      "outlet": {
+        "type": "String"
+      }
+    }
   }
 }

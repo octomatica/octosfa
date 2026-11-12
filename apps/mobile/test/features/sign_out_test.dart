@@ -125,6 +125,20 @@ void main() {
     expect(signOuts, 0);
   });
 
+  testScreens('O-9: a queued order is named in the warning and «Sync now» '
+      'sends it before signing out', (tester) async {
+    await show(tester, const SyncStatus(pendingOrders: 1, orderDrafts: 1));
+    await openSignOut(tester);
+
+    expect(find.text('Not everything is sent'), findsOneWidget);
+    expect(find.textContaining('1 order is not sent yet.'), findsOneWidget);
+    expect(find.textContaining('You have 1 order draft.'), findsOneWidget);
+    await tapKey(tester, 'signOut.sync');
+
+    expect(syncs, 1);
+    expect(signOuts, 0);
+  });
+
   testScreens('«Sign out anyway» signs out with unsent data', (tester) async {
     await show(tester, const SyncStatus(pendingVisits: 1));
     await openSignOut(tester);
@@ -174,6 +188,29 @@ void main() {
         signOutWarning(const SyncStatus(visitInProgress: true), en),
         'You have an unfinished visit. If another person signs in on this '
         'phone, it will be deleted.',
+      );
+    });
+    test('O-9: queued orders are listed with visits and photos; drafts are '
+        'deleted if another person signs in (ADR-0139 p. 7)', () {
+      expect(
+        signOutWarning(
+          const SyncStatus(
+            pendingVisits: 2,
+            pendingOrders: 1,
+            pendingPhotos: 3,
+          ),
+          en,
+        ),
+        startsWith('2 visits, 1 order and 3 photos are not sent yet.'),
+      );
+      expect(
+        signOutWarning(const SyncStatus(pendingOrders: 1), en),
+        startsWith('1 order is not sent yet.'),
+      );
+      expect(
+        signOutWarning(const SyncStatus(orderDrafts: 2), en),
+        'You have 2 order drafts. If another person signs in on this phone, '
+        'they will be deleted.',
       );
     });
   });

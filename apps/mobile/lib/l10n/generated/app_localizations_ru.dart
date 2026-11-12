@@ -2214,4 +2214,231 @@ class AppLocalizationsRu extends AppLocalizations {
   String orderQuantityStockHint(int max, String name) {
     return 'Не больше $max: столько «$name» на складе. 0 — убрать из заказа.';
   }
+
+  @override
+  String countOrders(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count заказа',
+      many: '$count заказов',
+      few: '$count заказа',
+      one: '$count заказ',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String signOutDrafts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'У вас $count черновика заказов. Если на этом телефоне войдёт другой человек, они будут удалены.',
+      many:
+          'У вас $count черновиков заказов. Если на этом телефоне войдёт другой человек, они будут удалены.',
+      few:
+          'У вас $count черновика заказов. Если на этом телефоне войдёт другой человек, они будут удалены.',
+      one:
+          'У вас $count черновик заказа. Если на этом телефоне войдёт другой человек, он будет удалён.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get ordersSent => 'Отправленные';
+
+  @override
+  String get ordersMore => 'Ещё: удалить все черновики';
+
+  @override
+  String get ordersDeleteAll => 'Удалить все черновики';
+
+  @override
+  String get ordersDeleteAllConfirm =>
+      'Вы действительно желаете удалить все черновики заказов?';
+
+  @override
+  String get ordersHint =>
+      'Черновик — один на точку, сохраняется сам. Новый заказ начинается с карточки точки или из визита.';
+
+  @override
+  String get ordersSentEmpty => 'Нет созданных заказов';
+
+  @override
+  String get ordersSentHint =>
+      'Отправленные заказы за 90 дней. Они хранятся на телефоне и открываются без связи; изменить или отменить отправленный заказ нельзя.';
+
+  @override
+  String get orderDraftActions => 'Действия с черновиком';
+
+  @override
+  String get orderOpen => 'Открыть';
+
+  @override
+  String get orderDelete => 'Удалить';
+
+  @override
+  String get orderDeleteDraft => 'Удалить черновик';
+
+  @override
+  String get orderDeleteConfirm =>
+      'Вы действительно желаете удалить черновик заказа?';
+
+  @override
+  String get orderDeleted => 'Черновик заказа удален';
+
+  @override
+  String get orderStatusQueued => 'В очереди';
+
+  @override
+  String get orderStatusRejected => 'Отклонён';
+
+  @override
+  String get orderQueuedNote => 'Уйдёт сам, когда появится связь';
+
+  @override
+  String get orderQueuedText =>
+      'Заказ уйдёт сам, когда появится связь. Пока он в очереди, менять его нельзя; чтобы поправить — «Вернуть в черновик».';
+
+  @override
+  String get orderUnqueue => 'Вернуть в черновик';
+
+  @override
+  String get orderSending => 'Отправляется…';
+
+  @override
+  String get orderQueuedSaved =>
+      'Заказ сохранён и будет отправлен автоматически';
+
+  @override
+  String orderSentNumber(int number) {
+    return 'Заказ отправлен (№ $number)';
+  }
+
+  @override
+  String get orderMaybeReceived =>
+      'Этот заказ, возможно, уже получен. Изменения, внесённые сейчас, могут быть проигнорированы.';
+
+  @override
+  String get orderRejectedTitle => 'Сервер отклонил заказ';
+
+  @override
+  String get orderSendAgain => 'Отправить снова';
+
+  @override
+  String orderRefusedDateClosed(String date) {
+    return 'Дата доставки $date — выходной точки. Выберите другую дату в реквизитах и отправьте снова.';
+  }
+
+  @override
+  String get orderRefusedNoPrice =>
+      'У некоторых товаров нет цены на сервере. Уберите их или смените тип цены и отправьте снова.';
+
+  @override
+  String get orderRefusedValidation =>
+      'Сервер отклонил заказ. Проверьте данные заказа и попробуйте снова.';
+
+  @override
+  String get orderRefusedOther =>
+      'Не удалось отправить заказ. Попробуйте ещё раз.';
+
+  @override
+  String get orderLineNoPrice => 'Нет цены на сервере';
+
+  @override
+  String get orderLineRefused => 'Сервер отклонил строку: проверьте её';
+
+  @override
+  String orderFieldCause(String field, String reason) {
+    return '$field: $reason';
+  }
+
+  @override
+  String get orderFieldRefused => 'проверьте значение';
+
+  @override
+  String orderSentToday(String date) {
+    return 'Сегодня, $date';
+  }
+
+  @override
+  String orderSentYesterday(String date) {
+    return 'Вчера, $date';
+  }
+
+  @override
+  String orderSentMeta(String date, int lines) {
+    String _temp0 = intl.Intl.pluralLogic(
+      lines,
+      locale: localeName,
+      other: '$lines позиции',
+      many: '$lines позиций',
+      few: '$lines позиции',
+      one: '$lines позиция',
+    );
+    return 'Доставка $date · $_temp0';
+  }
+
+  @override
+  String orderNumber(int number) {
+    return '№ $number';
+  }
+
+  @override
+  String orderTitle(int number) {
+    return 'Заказ № $number';
+  }
+
+  @override
+  String orderCreatedAt(String date, String time) {
+    return 'Создан $date в $time';
+  }
+
+  @override
+  String get orderOutlet => 'Точка';
+
+  @override
+  String get orderResponsible => 'Ответственный';
+
+  @override
+  String get orderDelivery => 'Доставка';
+
+  @override
+  String get orderDiscountShort => 'Скидка';
+
+  @override
+  String orderSentLines(int count) {
+    return 'Позиции · $count';
+  }
+
+  @override
+  String get orderTotalsWeight => 'Вес';
+
+  @override
+  String orderWeight(String kg) {
+    return '$kg кг';
+  }
+
+  @override
+  String orderSentLine(int quantity, String price) {
+    return '$quantity × $price';
+  }
+
+  @override
+  String get orderSentHint =>
+      'Цены и суммы посчитал сервер при приёме; скидки уже в цене. Изменить или отменить отправленный заказ из приложения нельзя.';
+
+  @override
+  String orderPercent(String percent) {
+    return '$percent %';
+  }
+
+  @override
+  String get orderBackToSent => 'К отправленным';
+
+  @override
+  String uploadOrder(String outlet) {
+    return 'Заказ · $outlet';
+  }
 }

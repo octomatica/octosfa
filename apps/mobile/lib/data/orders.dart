@@ -252,6 +252,9 @@ class DraftSummary {
 
   /// Currency of the project (see [OrderEntry.currency]).
   final String? currency;
+
+  /// The last refusal of the server, while the draft is «Rejected».
+  OrderRefusal? get refusal => OrderRefusal.of(draft);
 }
 
 /// An accepted order: its number and sum (stream `orders`).
@@ -469,6 +472,194 @@ String linePrices(
 String? _number(String? price) => price == null || !price.contains('.')
     ? price
     : price.replaceFirst(RegExp(r'\.?0+$'), '');
+
+/// One cause of a refusal (`OrderFieldError` of the API, ADR-0132 p. 4): the field, the product of
+/// the line it names (from the frozen body), and the reason.
+class RefusalCause {
+  const RefusalCause({required this.field, this.productId, required this.code});
+
+  final String field;
+
+  /// The SKU of the line the server named; null — a field of the order.
+  final String? productId;
+  final String code;
+
+  Map<String, Object?> toJson() => {
+    'field': field,
+    'product_id': productId,
+    'code': code,
+  };
+}
+
+/// The last refusal of an order as the phone keeps it (`order_drafts.rejection`, ADR-0139 p. 4):
+/// the top code — one of `OrderRejected.code`, `orders_not_allowed` (403), `conflict` (409) or
+/// `validation` for a body the schema refused (400) — and its causes by field and line.
+class OrderRefusal {
+  const OrderRefusal(this.code, [this.causes = const []]);
+
+  final String code;
+  final List<RefusalCause> causes;
+
+  /// The refusal of a «Rejected» [draft]; null — none, or a stored value that does not parse.
+  static OrderRefusal? of(OrderDraftRow draft) {
+    if (draft.status != OrderDraftStatus.rejected) return null;
+    final json = draft.rejection;
+    if (json == null) return const OrderRefusal('unknown');
+    try {
+      final value = jsonDecode(json) as Map<String, Object?>;
+      return OrderRefusal(value['code']! as String, [
+        for (final c in value['causes']! as List<Object?>)
+          if (c is Map<String, Object?>)
+            RefusalCause(
+              field: c['field']! as String,
+              productId: c['product_id'] as String?,
+              code: c['code']! as String,
+            ),
+      ]);
+    } on Object {
+      return const OrderRefusal('unknown');
+    }
+  }
+
+  /// Causes about fields of the order, not lines.
+  List<RefusalCause> get fieldCauses => [
+    for (final c in causes)
+      if (c.productId == null) c,
+  ];
+
+  /// The causes about the line of [productId].
+  List<RefusalCause> lineCauses(String productId) => [
+    for (final c in causes)
+      if (c.productId == productId) c,
+  ];
+
+  String toJson() => jsonEncode({
+    'code': code,
+    'causes': [for (final c in causes) c.toJson()],
+  });
+}
+
+/// An accepted order of the stream `orders` (or the answer to its `PUT`) with its outlet, for the
+/// «Sent» list and the order screen (spec §13.2, §13.3).
+class SentOrder {
+  const SentOrder(this.order, this.outlet);
+
+  final SyncOrder order;
+
+  /// Null if the outlet is no longer on the phone.
+  final OutletRow? outlet;
+}
+
+/// The lines a sent order shows (spec §13.3): the final lines of the accounting system when there
+/// are any, otherwise those of the pre-order; prices are with the discount, not applied again.
+class SentLine {
+  const SentLine({
+    required this.productId,
+    required this.quantity,
+    required this.unitPrice,
+    required this.sum,
+    required this.vat,
+    required this.weightKg,
+    this.discount,
+  });
+
+  final String productId;
+  final int quantity;
+
+  /// Unit price, the discount already in it.
+  final String unitPrice;
+  final String sum;
+  final String vat;
+  final String weightKg;
+
+  /// The discount of the line, %; null — none.
+  final String? discount;
+
+  static List<SentLine> of(SyncOrder order) => order.finalLines.isNotEmpty
+      ? [
+          for (final l in order.finalLines)
+            SentLine(
+              productId: l.productId.toLowerCase(),
+              quantity: l.quantity,
+              unitPrice: l.unitPrice,
+              sum: l.lineSum,
+              vat: l.vat,
+              weightKg: l.weightKg,
+              discount: l.discountPercent,
+            ),
+        ]
+      : [
+          for (final l in order.lines)
+            SentLine(
+              productId: l.productId.toLowerCase(),
+              quantity: l.quantity,
+              unitPrice: l.discountedUnitPrice,
+              sum: l.lineSum,
+              vat: l.vat,
+              weightKg: l.weightKg,
+              discount: l.discountPercent,
+            ),
+        ];
+}
+
+/// The totals of [lines] (spec §13.3): pieces, sum, VAT and weight, added up exactly as decimals.
+({int quantity, String sum, String vat, String weightKg}) sentTotals(
+  List<SentLine> lines,
+) => (
+  quantity: lines.fold(0, (n, l) => n + l.quantity),
+  sum: addDecimals([for (final l in lines) l.sum]),
+  vat: addDecimals([for (final l in lines) l.vat]),
+  weightKg: addDecimals([for (final l in lines) l.weightKg]),
+);
+
+final _decimal = RegExp(r'^(-?)([0-9]+)(?:\.([0-9]+))?$');
+
+/// The exact sum of decimal strings of the API; a value that does not parse counts as 0.
+String addDecimals(Iterable<String> values) {
+  var scale = 0;
+  final parsed = <(BigInt, int)>[];
+  for (final v in values) {
+    final m = _decimal.firstMatch(v.trim());
+    if (m == null) continue;
+    final fraction = m[3] ?? '';
+    final units = BigInt.parse('${m[2]}$fraction');
+    parsed.add((m[1] == '-' ? -units : units, fraction.length));
+    if (fraction.length > scale) scale = fraction.length;
+  }
+  var total = BigInt.zero;
+  for (final (units, s) in parsed) {
+    total += units * BigInt.from(10).pow(scale - s);
+  }
+  final negative = total.isNegative;
+  final digits = total.abs().toString().padLeft(scale + 1, '0');
+  final whole = digits.substring(0, digits.length - scale);
+  final fraction = digits.substring(digits.length - scale);
+  return '${negative ? '-' : ''}$whole${scale == 0 ? '' : '.$fraction'}';
+}
+
+/// [amount] of the API (`numeric(18,4)`, `113.7600`) with [digits] after the point, rounded half
+/// away from zero: the server already rounded money to the currency, so only zeros go.
+String decimalDigits(String amount, int digits) {
+  final m = _decimal.firstMatch(amount.trim());
+  if (m == null) return amount;
+  final fraction = m[3] ?? '';
+  var units = BigInt.parse('${m[2]}$fraction');
+  final scale = fraction.length;
+  if (scale > digits) {
+    final div = BigInt.from(10).pow(scale - digits);
+    units = (units * BigInt.two + div) ~/ (div * BigInt.two);
+  } else {
+    units *= BigInt.from(10).pow(digits - scale);
+  }
+  final text = units.toString().padLeft(digits + 1, '0');
+  final whole = text.substring(0, text.length - digits);
+  final rest = text.substring(text.length - digits);
+  return '${m[1]}$whole${digits == 0 ? '' : '.$rest'}';
+}
+
+/// [amount] without trailing zeros after the point (a weight: `62.400` → `62.4`).
+String trimDecimal(String amount) =>
+    !amount.contains('.') ? amount : amount.replaceFirst(RegExp(r'\.?0+$'), '');
 
 /// Orders on the phone (RFC-7 «Черновик и отправка на телефоне», ADR-0137): the settings, the
 /// catalog and outlet data of the order streams, drafts. Streams follow every write, the sync's
@@ -955,6 +1146,224 @@ class OrderData {
           ];
         },
       );
+
+  final _queued = StreamController<void>.broadcast();
+
+  /// Fires after «Send» put an order in the outbox: the app sends it at once, as a finished visit
+  /// (ADR-0139 p. 2).
+  Stream<void> get queuedEvents => _queued.stream;
+
+  /// «Send» (RFC-7 «Состояния»): in one transaction freezes [body] — the `PUT /orders/{uuid}` body
+  /// made from what the worker saw — and queues the order in the outbox. False, and nothing
+  /// changes, when the draft is already queued or no longer is what the worker saw ([seen] and
+  /// [seenLines], an edit of another screen meanwhile). A «Rejected» draft is sent as a new order:
+  /// its UUID is [newId] (spec §12.1). A draft taken back from the queue and sent unchanged goes
+  /// with its earlier frozen body, `created_on_device_at` too: the server may have that order
+  /// already, and the same body is a repeat (200), not a second order (ADR-0139 p. 3).
+  Future<bool> queue({
+    required OrderDraftRow seen,
+    required List<OrderDraftLineRow> seenLines,
+    required Map<String, Object?> body,
+    required String Function() newId,
+  }) async {
+    final queued = await _db.transaction(() async {
+      final draft = await this.draft(seen.userId, seen.outletId);
+      if (draft == null ||
+          draft.status == OrderDraftStatus.queued ||
+          // `prices_seen` is bookkeeping of the price check, not what the order says.
+          draft.copyWith(pricesSeen: Value(seen.pricesSeen)) != seen ||
+          !_sameLines(await lines(seen.userId, seen.outletId), seenLines)) {
+        return false;
+      }
+      final again = draft.status == OrderDraftStatus.rejected;
+      final id = again ? newId() : draft.id;
+      final frozen = switch (draft.body) {
+        final earlier? when !again && _sameOrder(earlier, body) => earlier,
+        _ => jsonEncode(body),
+      };
+      await _update(
+        draft.userId,
+        draft.outletId,
+        OrderDraftsCompanion(
+          id: Value(id),
+          status: const Value(OrderDraftStatus.queued),
+          body: Value(frozen),
+          rejection: const Value(null),
+          sendAttempted: again ? const Value(false) : const Value.absent(),
+        ),
+      );
+      await _db
+          .into(_db.outbox)
+          .insert(
+            OutboxCompanion.insert(
+              kind: OutboxKind.order,
+              entityId: id,
+              createdAt: _clock().toUtc(),
+            ),
+            mode: InsertMode.insertOrReplace,
+          );
+      return true;
+    });
+    if (queued) _queued.add(null);
+    return queued;
+  }
+
+  /// [earlier] (a frozen body) says the same order as [body] but for the moment of «Send».
+  static bool _sameOrder(String earlier, Map<String, Object?> body) {
+    final Object? old;
+    try {
+      old = jsonDecode(earlier);
+    } on FormatException {
+      return false;
+    }
+    if (old is! Map<String, Object?>) return false;
+    String without(Map<String, Object?> m) =>
+        jsonEncode({...m}..remove('created_on_device_at'));
+    return without(old) == without(body);
+  }
+
+  /// The same lines in any order: the screen shows them grouped by stock.
+  static bool _sameLines(List<OrderDraftLineRow> a, List<OrderDraftLineRow> b) {
+    final byId = {for (final l in b) l.productId: l};
+    return a.length == b.length &&
+        byId.length == b.length &&
+        a.every((l) => byId[l.productId] == l);
+  }
+
+  /// The UUID of the order whose send is in flight, if any (ADR-0139 p. 3).
+  Future<String?> sendingOrder() async =>
+      (await (_db.select(_db.syncState)
+                ..where((s) => s.key.equals(SyncState.orderSending)))
+              .getSingleOrNull())
+          ?.value;
+
+  /// «Back to draft» (RFC-7 «Состояния»): takes the queued order of [outletId] out of the outbox,
+  /// the draft is editable again. False while its send is in flight: the button waits for the
+  /// outcome. The UUID and the frozen body stay: sent again unchanged, it is the same order. After
+  /// an attempt of unclear outcome (`send_attempted`, set by the sync) the server may have it
+  /// (ADR-0139 p. 3).
+  Future<bool> unqueue(String userId, String outletId) =>
+      _db.transaction(() async {
+        final draft = await this.draft(userId, outletId);
+        if (draft == null || draft.status != OrderDraftStatus.queued) {
+          return false;
+        }
+        if (await sendingOrder() == draft.id) return false;
+        await (_db.delete(_db.outbox)..where(
+              (o) =>
+                  o.kind.equalsValue(OutboxKind.order) &
+                  o.entityId.equals(draft.id),
+            ))
+            .go();
+        await _update(
+          userId,
+          outletId,
+          OrderDraftsCompanion(status: const Value(OrderDraftStatus.draft)),
+        );
+        return true;
+      });
+
+  /// Deletes the draft of [outletId] with its lines (spec §6.4); a queued order is not deleted
+  /// (RFC-4: it is already sent for the worker). True if it went.
+  Future<bool> deleteDraft(String userId, String outletId) =>
+      _db.transaction(() async {
+        final draft = await this.draft(userId, outletId);
+        if (draft == null || draft.status == OrderDraftStatus.queued) {
+          return false;
+        }
+        await _deleteDrafts(userId, [outletId]);
+        return true;
+      });
+
+  /// «Delete all drafts» (RFC-7): drafts and rejected ones of [userId]; queued orders stay. The
+  /// catalog is not touched (spec §20 No. 30). The number deleted.
+  Future<int> deleteAllDrafts(String userId) => _db.transaction(() async {
+    final outlets =
+        await (_db.selectOnly(_db.orderDrafts)
+              ..addColumns([_db.orderDrafts.outletId])
+              ..where(
+                _db.orderDrafts.userId.equals(userId) &
+                    _db.orderDrafts.status
+                        .equalsValue(OrderDraftStatus.queued)
+                        .not(),
+              ))
+            .map((r) => r.read(_db.orderDrafts.outletId)!)
+            .get();
+    await _deleteDrafts(userId, outlets);
+    return outlets.length;
+  });
+
+  Future<void> _deleteDrafts(String userId, List<String> outletIds) async {
+    if (outletIds.isEmpty) return;
+    await (_db.delete(
+      _db.orderDraftLines,
+    )..where((l) => l.userId.equals(userId) & l.outletId.isIn(outletIds))).go();
+    await (_db.delete(
+      _db.orderDrafts,
+    )..where((d) => d.userId.equals(userId) & d.outletId.isIn(outletIds))).go();
+  }
+
+  /// Visit [id] on the phone: whether a draft opened from it still sends `visit_id` (ADR-0137
+  /// p. 4).
+  Future<VisitRow?> visit(String id) =>
+      (_db.select(_db.visits)..where((v) => v.id.equals(id))).getSingleOrNull();
+
+  /// The number of the accepted order [id], if the phone has it.
+  Future<int?> acceptedNumber(String id) async => (await (_db.select(
+    _db.orders,
+  )..where((o) => o.id.equals(id.toLowerCase()))).getSingleOrNull())?.number;
+
+  static SyncOrder? _order(OrderRow row) {
+    try {
+      return SyncOrder.fromJson(jsonDecode(row.record) as Map<String, Object?>);
+    } on Object {
+      return null;
+    }
+  }
+
+  /// «Sent» (spec §13.2): the accepted orders on the phone, the latest accepted first; they open
+  /// without the network (RFC-4). A record that does not parse is left out (spec R-DATA-6).
+  Stream<List<SentOrder>> watchSent() =>
+      _watch([_db.orders, _db.outlets], () async {
+        final rows =
+            await (_db.select(_db.orders)..orderBy([
+                  (o) => OrderingTerm.desc(o.acceptedAt),
+                  (o) => OrderingTerm.desc(o.number),
+                ]))
+                .get();
+        return [
+          for (final row in rows)
+            if (_order(row) case final order?)
+              SentOrder(order, await _field.outlet(row.outletId)),
+        ];
+      });
+
+  /// The accepted order [id] (spec §13.3); null — not on the phone.
+  Future<SentOrder?> sentOrder(String id) async {
+    final row = await (_db.select(
+      _db.orders,
+    )..where((o) => o.id.equals(id))).getSingleOrNull();
+    if (row == null) return null;
+    final order = _order(row);
+    if (order == null) return null;
+    return SentOrder(order, await _field.outlet(row.outletId));
+  }
+
+  /// Names of what an order refers to, from the catalog and outlet data on the phone: SKU,
+  /// price lists, warehouses; ids in lower case.
+  Future<Map<String, String>> names({
+    Iterable<String> products = const [],
+  }) async {
+    final ids = {for (final p in products) p.toLowerCase()};
+    return {
+      for (final p in await (_db.select(
+        _db.products,
+      )..where((p) => p.id.isIn(ids))).get())
+        p.id: p.name,
+      for (final l in await _db.select(_db.priceLists).get()) l.id: l.name,
+      for (final w in await _db.select(_db.warehouses).get()) w.id: w.name,
+    };
+  }
 
   /// The accepted order made in [visitId], if the stream brought one (RFC-4 «Вход»: «№ N · sum»).
   Stream<AcceptedOrder?> watchVisitOrder(String visitId) =>

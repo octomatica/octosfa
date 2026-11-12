@@ -11,6 +11,7 @@ import 'chat_test.dart' as chat;
 import 'closing_test.dart' as closing;
 import 'field_task_test.dart' as field_task;
 import 'location_test.dart' as location;
+import 'order_test.dart' as order;
 import 'plan_test.dart' as plan;
 import 'price_hint_test.dart' as price_hint;
 import 'product_block_test.dart' as product_block;
@@ -40,6 +41,7 @@ void main() {
   group('field task', field_task.main);
   group('price hint', price_hint.main);
   group('location', location.main);
+  group('order', order.main);
   group('chat', chat.main);
   group('push', push.main);
   group('resilience', resilience.main);

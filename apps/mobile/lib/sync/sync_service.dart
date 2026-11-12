@@ -17,6 +17,7 @@ import 'package:sfa_config/sfa_config.dart'
 import '../api/generated/export.dart';
 import '../auth/auth_errors.dart';
 import '../data/db/database.dart';
+import '../data/orders.dart' show OrderRefusal, RefusalCause;
 import '../location/location_log.dart' show trimLocationPoints;
 import '../security/key_backup.dart';
 import 'app_version.dart';
@@ -125,6 +126,9 @@ class SyncService {
   final _running = StreamController<bool>.broadcast();
   bool _isRunning = false;
 
+  /// An order of this session answered 409 after an attempt of unclear outcome: a pull follows.
+  bool _ordersOnServer = false;
+
   /// Runs a session, or queues one after the session in progress. Completes when the session that
   /// covers this call ends. Never throws.
   ///
@@ -190,6 +194,15 @@ class SyncService {
       // (ADR-0058, ADR-0059 p. 4).
       if (tasks) ok = await _sendTasks(user, project, request.manual) && ok;
       ok = await _sendVisits(user, project, request.manual) && ok;
+      // Also with an upload-only token: queued orders go before the data is gone (ADR-0132 p. 7,
+      // ADR-0139 p. 2).
+      ok = await _sendOrders(user, project, request.manual) && ok;
+      // A 409 of an order taken back after an unclear attempt: the server has it, the stream
+      // `orders` brings it and the draft goes (ADR-0139 p. 3). Also in a session «only up».
+      if (_ordersOnServer && !await _uploadOnly()) {
+        _ordersOnServer = false;
+        await _pullOrSend(project);
+      }
       // After the visits, before the photos; its failure does not hold the photos (ADR-0124 p. 6).
       ok = await _sendLocationPoints(user, project, request.manual) && ok;
       ok = await _sendPhotos(user, project, request.manual) && ok;
@@ -243,6 +256,7 @@ SELECT
      JOIN visits v ON v.id = CASE o.kind WHEN 'visit' THEN o.entity_id ELSE p.visit_id END
      WHERE o.kind IN ('visit', 'photo') AND v.user_id = (SELECT id FROM users))
   + $_pendingTasksQuery
+  + $_pendingOrdersQuery
   + (SELECT count(*) FROM location_points
        WHERE user_id = (SELECT id FROM users) AND project_id = (SELECT id FROM projects))
   AS pending,
@@ -794,23 +808,7 @@ SELECT
       case ordersStream:
         final page = streams.orders!;
         (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
-        await _db.batch((b) {
-          for (final o in page.records) {
-            b.insert(
-              _db.orders,
-              OrdersCompanion.insert(
-                id: o.id.toLowerCase(),
-                number: o.number,
-                outletId: o.outletId.toLowerCase(),
-                visitId: Value(o.visitId?.toLowerCase()),
-                acceptedAt: o.acceptedAt,
-                record: jsonEncode(o.toJson()),
-                fetchGeneration: gen,
-              ),
-              mode: InsertMode.insertOrReplace,
-            );
-          }
-        });
+        await _storeOrders(page.records, generation: generation);
       default:
         final page = streams.outletAssortment!;
         (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
@@ -1926,6 +1924,234 @@ SELECT
     return _failureOf(e);
   }
 
+  // --- Orders ---------------------------------------------------------------------------------
+
+  /// Queued orders in the order they were queued (RFC-7 «Отправка», ADR-0139 p. 2). Each goes on
+  /// its own: a refusal of one does not hold the others (scenario O-5).
+  Future<bool> _sendOrders(String user, String project, bool manual) async {
+    // A session that died mid-send left its mark: no send is in flight now.
+    await _setState(SyncState.orderSending, null);
+    var ok = true;
+    for (final entry in await _due(OutboxKind.order, manual)) {
+      switch (await _guard(entry, () => _sendOrder(entry, user, project))) {
+        case _Outcome.done:
+          break;
+        case _Outcome.failed:
+          ok = false;
+        case _Outcome.offline:
+          return false;
+      }
+    }
+    return ok;
+  }
+
+  /// `PUT /orders/{uuid}` with the body frozen by «Send»: a repeat after a lost answer is the same
+  /// order (spec §20 No. 19). While it is in flight, [SyncState.orderSending] names it, and «Back
+  /// to draft» waits (RFC-7). The answer is the order as accepted: it goes to «Sent» at once and
+  /// the draft goes (ADR-0132 p. 1).
+  Future<_Outcome> _sendOrder(
+    OutboxRow entry,
+    String user,
+    String project,
+  ) async {
+    final draft = await _db.transaction(() async {
+      final row =
+          await (_db.select(_db.orderDrafts)..where(
+                (d) =>
+                    d.id.equals(entry.entityId) &
+                    d.status.equalsValue(OrderDraftStatus.queued),
+              ))
+              .getSingleOrNull();
+      if (row == null) {
+        // Taken back or gone: nothing to send.
+        await _deleteEntry(OutboxKind.order, entry.entityId);
+        return null;
+      }
+      // Another user's order waits for them to sign in again (ADR-0021 p. 8).
+      if (row.userId != user || row.projectId != project) return null;
+      await _setState(SyncState.orderSending, row.id);
+      return row;
+    });
+    if (draft == null) return _Outcome.done;
+    // The mark goes once the outcome is written, not before: «Back to draft» must not slip in
+    // between the answer and its record (ADR-0139 p. 3).
+    try {
+      final SyncOrder order;
+      try {
+        final response = await _apiDio.put<Map<String, dynamic>>(
+          '/api/mobile/v1/projects/$project/orders/${draft.id}',
+          data: jsonDecode(draft.body!),
+        );
+        order = SyncOrder.fromJson(response.data!);
+      } on DioException catch (e) {
+        if (_unclear(e)) await _markAttempted(draft);
+        final status = _orderFailureOf(e);
+        if (status == null) {
+          await _retryLater(entry, 'offline');
+          return _Outcome.offline;
+        }
+        if (status == 409 && (draft.sendAttempted || _unclear(e))) {
+          // The UUID is taken: by the order of the attempt whose answer was lost, sent again
+          // after a change. It is on the server; the stream brings it, no second order.
+          _ordersOnServer = true;
+          await _retryLater(entry, 'on_server');
+          return _Outcome.done;
+        }
+        if (status == 400 || status == 403 || status == 409 || status == 422) {
+          await _rejectOrder(draft, _refusalOf(e, status, draft));
+          return _Outcome.done;
+        }
+        await _retryLater(entry, '$status');
+        return _Outcome.failed;
+      }
+      await _db.transaction(() async {
+        await _storeOrders([order]);
+        await _deleteEntry(OutboxKind.order, draft.id);
+        await _setState(SyncState.orderSending, null);
+      });
+      return _Outcome.done;
+    } finally {
+      await _setState(SyncState.orderSending, null);
+    }
+  }
+
+  /// The request may have reached the server: the answer timed out or broke off, or the server
+  /// (or a proxy in front of it) failed. Not a connection that never opened (ADR-0139 p. 3).
+  static bool _unclear(DioException e) => switch (e.type) {
+    DioExceptionType.sendTimeout ||
+    DioExceptionType.receiveTimeout ||
+    DioExceptionType.unknown => true,
+    DioExceptionType.badResponse => (e.response?.statusCode ?? 0) >= 500,
+    _ => false,
+  };
+
+  /// The draft remembers an attempt whose outcome is unknown: taken back, it says the server may
+  /// have the order (spec §12.1, ADR-0139 p. 9).
+  Future<void> _markAttempted(OrderDraftRow draft) =>
+      (_db.update(_db.orderDrafts)..where((d) => d.id.equals(draft.id))).write(
+        const OrderDraftsCompanion(sendAttempted: Value(true)),
+      );
+
+  /// Accepted orders into «Sent»; a draft sent under the same UUID goes with its lines and outbox
+  /// entry (RFC-7 «Отправлен»: the draft is deleted, the order comes in the stream `orders`). So
+  /// an order the server accepted while its answer was lost also leaves the queue on the next
+  /// pull (ADR-0139 p. 3).
+  Future<void> _storeOrders(List<SyncOrder> orders, {int? generation}) async {
+    if (orders.isEmpty) return;
+    final ids = [for (final o in orders) o.id.toLowerCase()];
+    await _db.batch((b) {
+      for (final o in orders) {
+        b.insert(
+          _db.orders,
+          OrdersCompanion.insert(
+            id: o.id.toLowerCase(),
+            number: o.number,
+            outletId: o.outletId.toLowerCase(),
+            visitId: Value(o.visitId?.toLowerCase()),
+            acceptedAt: o.acceptedAt,
+            record: jsonEncode(o.toJson()),
+            fetchGeneration: generation == null
+                ? const Value.absent()
+                : Value(generation),
+          ),
+          mode: InsertMode.insertOrReplace,
+        );
+      }
+    });
+    final sent = await (_db.select(
+      _db.orderDrafts,
+    )..where((d) => d.id.lower().isIn(ids))).get();
+    for (final d in sent) {
+      await (_db.delete(_db.orderDraftLines)..where(
+            (l) => l.userId.equals(d.userId) & l.outletId.equals(d.outletId),
+          ))
+          .go();
+      await (_db.delete(_db.orderDrafts)..where(
+            (r) => r.userId.equals(d.userId) & r.outletId.equals(d.outletId),
+          ))
+          .go();
+      await _deleteEntry(OutboxKind.order, d.id);
+    }
+  }
+
+  /// The server refused the order for good (spec §12.2): «Rejected» with the refusal; the content
+  /// stays as it was, the next «Send» goes with a new UUID (RFC-7 «Состояния»).
+  Future<void> _rejectOrder(OrderDraftRow draft, OrderRefusal refusal) =>
+      _db.transaction(() async {
+        await (_db.update(_db.orderDrafts)..where(
+              (d) =>
+                  d.id.equals(draft.id) &
+                  d.status.equalsValue(OrderDraftStatus.queued),
+            ))
+            .write(
+              OrderDraftsCompanion(
+                status: const Value(OrderDraftStatus.rejected),
+                rejection: Value(refusal.toJson()),
+              ),
+            );
+        await _deleteEntry(OutboxKind.order, draft.id);
+      });
+
+  /// What a refusal says (ADR-0132 p. 4, 7): the top code of a 422 and its causes, the line
+  /// number of a cause turned into the SKU of that line of the sent body; `orders_not_allowed`
+  /// (403), `conflict` (409), `validation` (400, the body is not in the schema).
+  static OrderRefusal _refusalOf(
+    DioException e,
+    int status,
+    OrderDraftRow draft,
+  ) {
+    final code = _codeOf(e);
+    switch (status) {
+      case 403:
+        return const OrderRefusal('orders_not_allowed');
+      case 409:
+        return const OrderRefusal('conflict');
+      case 400:
+        return const OrderRefusal('validation');
+    }
+    final lines = switch (jsonDecode(draft.body!)) {
+      {'lines': final List<Object?> l} => l,
+      _ => const <Object?>[],
+    };
+    final data = e.response?.data;
+    final errors = data is Map ? data['errors'] : null;
+    return OrderRefusal(code ?? 'validation', [
+      if (errors is List)
+        for (final raw in errors)
+          if (raw is Map<String, Object?>)
+            if (_tryFieldError(raw) case final error?)
+              RefusalCause(
+                field: error.field,
+                productId: switch (error.line) {
+                  final int i when i >= 0 && i < lines.length =>
+                    switch (lines[i]) {
+                      {'product_id': final String id} => id.toLowerCase(),
+                      _ => null,
+                    },
+                  _ => null,
+                },
+                code: error.code,
+              ),
+    ]);
+  }
+
+  static OrderFieldError? _tryFieldError(Map<String, Object?> json) {
+    try {
+      return OrderFieldError.fromJson(json);
+    } on Object {
+      return null;
+    }
+  }
+
+  /// As [_failureOf], but `403 orders_not_allowed` refuses this order, not the session (ADR-0132
+  /// p. 7).
+  static int? _orderFailureOf(DioException e) {
+    if (e.response?.statusCode == 403 && _codeOf(e) == 'orders_not_allowed') {
+      return 403;
+    }
+    return _failureOf(e);
+  }
+
   // --- Example photos of tasks ----------------------------------------------------------------
 
   /// Downloads the example photos of the user's tasks still to do that are uploaded and not on
@@ -2167,6 +2393,7 @@ SELECT
             _db.syncState,
             _db.taskUploads,
             _db.taskChanges,
+            _db.orderDrafts,
           },
         )
         .watchSingle();
@@ -2230,7 +2457,10 @@ SELECT
   (SELECT value FROM sync_state WHERE key = 'app.update_dismissed') AS dismissed_app_version,
   (SELECT count(*) FROM visits v
      WHERE v.status = 'draft' AND v.user_id = (SELECT id FROM users)) AS draft_visits,
-  $_pendingTasksQuery AS pending_tasks
+  $_pendingTasksQuery AS pending_tasks,
+  $_pendingOrdersQuery AS pending_orders,
+  (SELECT count(*) FROM order_drafts d
+     WHERE d.status != 'queued' AND d.user_id = (SELECT id FROM users)) AS order_drafts
 ''';
 
   SyncStatus _statusOf(QueryRow row) {
@@ -2259,6 +2489,8 @@ SELECT
       availableAppVersion: available ? latest : null,
       visitInProgress: row.read<int>('draft_visits') > 0,
       pendingTasks: row.read<int>('pending_tasks'),
+      pendingOrders: row.read<int>('pending_orders'),
+      orderDrafts: row.read<int>('order_drafts'),
     );
   }
 
@@ -2358,6 +2590,11 @@ const _pendingTasksQuery = '''
        AND o.entity_id IN (SELECT id FROM task_uploads WHERE user_id = (SELECT id FROM users)))
   OR (o.kind = 'taskChange'
        AND o.entity_id IN (SELECT task_id FROM task_changes WHERE user_id = (SELECT id FROM users))))''';
+
+/// Orders of the signed-in user queued in the outbox (ADR-0139 p. 6).
+const _pendingOrdersQuery = '''
+(SELECT count(*) FROM outbox o JOIN order_drafts d ON d.id = o.entity_id
+   WHERE o.kind = 'order' AND d.user_id = (SELECT id FROM users))''';
 
 /// The body of `PUT /tasks/{uuid}` (ADR-0054 p. 2): the generated model, with `due_date` as the
 /// calendar date the API takes — the generator turns `format: date` into a date-time (ADR-0059

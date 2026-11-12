@@ -199,11 +199,12 @@ void main() {
       tester.widget<Text>(find.byKey(const Key('order.totals.sum'))).data,
       '516.00 EUR',
     );
+    // Complete details and every line priced: the draft can be sent (spec §6.3).
     expect(
       tester
           .widget<FilledButton>(find.byKey(const Key('order.send')))
           .onPressed,
-      isNull,
+      isNotNull,
     );
   });
 
