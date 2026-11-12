@@ -7,7 +7,13 @@ import type { Logger } from "pino";
 import type { ErrorReporter } from "../errors.ts";
 import type { ThumbQueue } from "../thumbs/queue.ts";
 import { errorCode, type ProjectContext, pendingProjects, processBatch } from "./outbox.ts";
-import { fillLastPrices, needsFirstFill, projectContexts, rebuildProject } from "./rebuild.ts";
+import {
+  fillLastPrices,
+  fillOrders,
+  needsFirstFill,
+  projectContexts,
+  rebuildProject,
+} from "./rebuild.ts";
 
 export interface MartWorkerDeps {
   db: AppDatabase;
@@ -102,6 +108,28 @@ export function createMartWorker({
   }
 
   /**
+   * Orders accepted before their marts existed (ADR-0140 п. 4). A failure leaves them out of the
+   * report until the next start or `rebuild-reports`: logged, and the events go on.
+   */
+  async function orders(project: ProjectContext) {
+    try {
+      const filled = await fillOrders(db, project);
+      if (filled > 0)
+        logger.info({ project: project.projectId, orders: filled }, "marts: orders filled");
+    } catch (err) {
+      logger.error(
+        { project: project.projectId, code: errorCode(err) },
+        "marts: filling orders failed",
+      );
+      errors?.captureJobError(err, {
+        job: "marts.orders",
+        tenant: project.tenantId,
+        project: project.projectId,
+      });
+    }
+  }
+
+  /**
    * First filling of never-filled projects (ADR-0064 п. 4). A failed one is retried later; its
    * project's events wait meanwhile, other projects go on.
    */
@@ -113,6 +141,7 @@ export function createMartWorker({
           unfilled.set(project.projectId, { project, failures: 0, retryAt: 0 });
         } else {
           await lastPrices(project);
+          await orders(project);
         }
       }
       fillChecked = true;

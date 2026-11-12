@@ -27,6 +27,7 @@ export type FieldType =
   | "visit_status"
   | "cancel_reason"
   | "question"
+  | "order"
   | "integer"
   | "percent"
   | "seconds"
@@ -86,6 +87,12 @@ export const SYSTEM_FIELD_TYPES: Record<ReportSystemField, FieldType> = {
   "sys.tasks_overdue": "integer",
   "sys.tasks_cancelled": "integer",
   "sys.task_completion": "percent",
+  "sys.order": "order",
+  "sys.orders": "integer",
+  "sys.order_sum": "money",
+  "sys.order_lines": "integer",
+  "sys.order_quantity": "integer",
+  "sys.order_line_sum": "money",
 };
 
 /** Question types that can be a dimension (RFC-5: numbers, text and photos cannot). */

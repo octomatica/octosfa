@@ -376,6 +376,8 @@ export async function allMarts(url: string, w: World) {
     fact_photo: await mart(url, "fact_photo", w, "photo_id"),
     fact_plan: await mart(url, "fact_plan", w, "plan_id"),
     fact_task: await mart(url, "fact_task", w, "task_id"),
+    fact_order: await mart(url, "fact_order", w, "order_id"),
+    fact_order_line: await mart(url, "fact_order_line", w, "order_id, position"),
     // `change_seq` differs between two writes of the same row.
     last_price: (await mart(url, "last_price", w, "outlet_id, product_id, question_key")).map(
       ({ change_seq: _, ...row }) => row,
@@ -427,7 +429,26 @@ export async function addOrderDirectories(url: string, w: World): Promise<OrderW
   return d;
 }
 
-/** An accepted order of the worker with one line, as `PUT /orders/{uuid}` of the API writes it. */
+/** A line of a test order: what the server computed for it. */
+export interface OrderLineInput {
+  product: string;
+  quantity: number;
+  lineSum: string;
+  vat: string;
+  weightKg: string;
+}
+
+/** What a test order holds besides its number and transfer; totals are the sums of the lines. */
+export interface OrderContent {
+  acceptedAt?: string | undefined;
+  visitId?: string | undefined;
+  lines?: OrderLineInput[] | undefined;
+}
+
+/**
+ * An accepted order of the worker, as `PUT /orders/{uuid}` of the API writes it: by default one
+ * line of 3 × 100 EUR, accepted on 2026-11-11 at 07:30Z.
+ */
 export async function addOrder(
   url: string,
   w: World,
@@ -437,17 +458,24 @@ export async function addOrder(
     status: "pending",
     nextAt: "2026-11-11T08:00:00Z",
   },
+  content: OrderContent = {},
 ): Promise<string> {
   const id = randomUUID();
+  const lines = content.lines ?? [
+    { product: w.products[0], quantity: 3, lineSum: "300", vat: "54.1", weightKg: "1.5" },
+  ];
+  const total = (pick: (l: OrderLineInput) => string) =>
+    lines.reduce((sum, l) => sum + Math.round(Number(pick(l)) * 10_000), 0) / 10_000;
+  const quantity = lines.reduce((sum, l) => sum + l.quantity, 0);
   await query(
     url,
     `INSERT INTO sales_order (id, tenant_id, project_id, number, user_id, outlet_id, contract_id,
                               warehouse_id, price_list_id, delivery_date, currency, line_count,
                               total_quantity, total_sum, total_vat, total_weight_kg,
                               device_total_sum, content_hash, created_on_device_at, accepted_at,
-                              transfer_status, transfer_next_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, '2026-11-12', 'EUR', 1, 3, 300, 54.1, 1.5, 300,
-             'hash', '2026-11-11T07:00:00Z', '2026-11-11T07:30:00Z', $10, $11)`,
+                              transfer_status, transfer_next_at, visit_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, '2026-11-12', 'EUR', $10, $11, $12, $13, $14, $12,
+             'hash', '2026-11-11T07:00:00Z', $15, $16, $17, $18)`,
     [
       id,
       w.tenant,
@@ -458,17 +486,37 @@ export async function addOrder(
       d.contract,
       d.warehouse,
       d.priceList,
+      lines.length,
+      quantity,
+      total((l) => l.lineSum),
+      total((l) => l.vat),
+      total((l) => l.weightKg),
+      content.acceptedAt ?? "2026-11-11T07:30:00Z",
       transfer.status,
       transfer.nextAt,
+      content.visitId ?? null,
     ],
   );
-  await query(
-    url,
-    `INSERT INTO sales_order_line (tenant_id, project_id, order_id, position, product_id, quantity,
-                                   price_list_id, unit_price, discounted_unit_price, line_sum,
-                                   vat_rate, vat, weight_kg)
-     VALUES ($1, $2, $3, 0, $4, 3, $5, 100, 100, 300, 22, 54.1, 1.5)`,
-    [w.tenant, w.project, id, w.products[0], d.priceList],
-  );
+  for (const [position, l] of lines.entries()) {
+    await query(
+      url,
+      `INSERT INTO sales_order_line (tenant_id, project_id, order_id, position, product_id, quantity,
+                                     price_list_id, unit_price, discounted_unit_price, line_sum,
+                                     vat_rate, vat, weight_kg)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 100, 100, $8, 22, $9, $10)`,
+      [
+        w.tenant,
+        w.project,
+        id,
+        position,
+        l.product,
+        l.quantity,
+        d.priceList,
+        l.lineSum,
+        l.vat,
+        l.weightKg,
+      ],
+    );
+  }
   return id;
 }

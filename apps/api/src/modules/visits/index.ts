@@ -6,6 +6,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth, CurrentUser } from "../auth/index.ts";
 import type { VisitOutlets, VisitProducts } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
+import type { VisitOrders } from "../orders/index.ts";
 import type { VisitPlans } from "../plans/index.ts";
 import type {
   AdminProjectScope,
@@ -85,6 +86,8 @@ export interface VisitsOptions {
   products: VisitProducts;
   /** Tasks the results of a visit close (`visitTasks` of the `tasks` module, ADR-0055). */
   tasks: VisitTasks;
+  /** Orders made in a visit, for its card (`visitOrders` of `orders`, task O.16). */
+  orders: VisitOrders;
   /**
    * The tenant and the user's role in a project of the admin app (`adminScope` of `projects`):
    * who may see the visits (task 1.11).
@@ -157,6 +160,7 @@ export function createVisits(options: VisitsOptions): Visits {
     products: options.products,
     configs: options.configs,
     tasks: options.tasks,
+    orders: options.orders,
     storage: options.storage,
     now,
   });

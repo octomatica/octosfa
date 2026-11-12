@@ -3,7 +3,8 @@
 // transaction of the sfa_app pool with the project context; `lockChangeSeq` first, so acceptances
 // of a project and the imports of its directories go one after the other and a repeat of the same
 // order waits for the first and finds it. With the webhook connector the order is `pending` and due
-// for the worker in the same transaction (task O.8, ADR-0134 п. 3).
+// for the worker in the same transaction (task O.8, ADR-0134 п. 3), and so is the event of the
+// report marts `order_accepted` (task O.16, ADR-0140 п. 1).
 import { zonedDate } from "@sfa/config";
 import {
   type AppDatabase,
@@ -29,6 +30,7 @@ import type { OrderCatalog, VisitOutlets } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
 import type { SyncPlans } from "../plans/index.ts";
 import type { ProjectSettings } from "../projects/index.ts";
+import { reportsOutbox } from "../reports/index.ts";
 import {
   checkOrder,
   type OrderFacts,
@@ -126,6 +128,9 @@ export class OrderAcceptService {
             transfer: await transferOnAccept(tx),
           },
         );
+        // The marts of the order (task O.16, ADR-0140 п. 1): a repeat writes nothing, as it is
+        // answered above before this point.
+        await reportsOutbox.enqueue(tx, { kind: "order_accepted", orderId: id });
         const order = await findOrder(tx, id);
         if (!order) throw new Error(`order ${id} vanished`);
         return { ok: true, created: true, order };

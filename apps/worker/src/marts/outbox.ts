@@ -5,6 +5,7 @@
 import { type AppDatabase, sql, type Transaction } from "@sfa/db";
 import {
   refreshAcceptedVisits,
+  refreshOrders,
   refreshOutlets,
   refreshPhotos,
   refreshPlanDates,
@@ -149,6 +150,7 @@ const ORDER = [
   "plan_changed",
   "photo_completed",
   "task_changed",
+  "order_accepted",
   "visit_accepted",
   "chat_photo_uploaded",
 ];
@@ -202,6 +204,8 @@ async function apply(tx: Transaction, events: OutboxEvent[]): Promise<void> {
       return refreshProducts(tx);
     case "member_changed":
       return refreshUsers(tx, collect(events, "user_ids"));
+    case "order_accepted":
+      return refreshOrders(tx, { orderIds: collect(events, "order_id") });
     case "chat_photo_uploaded":
       // No mart: the event only asks for a thumbnail (ADR-0106 п. 7), queued after the commit.
       collect(events, "attachment_id");

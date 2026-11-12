@@ -324,3 +324,62 @@ export async function refreshUsers(tx: Transaction, userIds: readonly string[] |
        AND NOT EXISTS (SELECT 1 FROM project_membership m
                         WHERE m.project_id = d.project_id AND m.user_id = d.user_id)`);
 }
+
+/** Orders of a refresh: by id (events, filling) or every order accepted on one day (rebuild). */
+export type OrderScope = { orderIds: readonly string[] } | { date: string };
+
+/**
+ * `fact_order` and `fact_order_line` (ADR-0140 п. 2): delete and insert the orders again from
+ * `sales_order` and its lines. The date of an order is the day of acceptance in the project's time
+ * zone, as in the admin list (ADR-0136); the supervisor — that of the staff member now (as
+ * `fact_visit`, Г6). Sums are copied as the server computed them: the marts add up to the orders.
+ */
+export async function refreshOrders(tx: Transaction, scope: OrderScope): Promise<void> {
+  const byId = "orderIds" in scope;
+  const facts = (column: "order_id" | "f.order_id", date: "order_date" | "f.order_date") =>
+    byId
+      ? sql`${sql.raw(column)} = ANY(${uuids(scope.orderIds)})`
+      : sql`${sql.raw(date)} = ${scope.date}::date`;
+  const accepted = sql`(so.accepted_at AT TIME ZONE p.timezone)::date`;
+  const orders = byId
+    ? sql`so.id = ANY(${uuids(scope.orderIds)})`
+    : sql`${accepted} = ${scope.date}::date`;
+  // By day: the rows of the day and the rows of the orders that now fall on it. A row stored under
+  // another day (the project's time zone or tzdata changed since) would otherwise break the key.
+  const removed = byId
+    ? facts("order_id", "order_date")
+    : sql`order_date = ${scope.date}::date OR order_id IN (
+        SELECT so.id FROM sales_order so JOIN project p ON p.id = so.project_id WHERE ${orders})`;
+  await tx.execute(sql`DELETE FROM rpt.fact_order_line WHERE ${removed}`);
+  await tx.execute(sql`DELETE FROM rpt.fact_order WHERE ${removed}`);
+  await tx.execute(sql`
+    INSERT INTO rpt.fact_order (order_id, tenant_id, project_id, order_date, number, user_id,
+      supervisor_id, outlet_id, visit_id, accepted_at, currency, line_count, total_quantity,
+      total_sum, total_vat, total_weight_kg, prices_changed)
+    SELECT so.id, so.tenant_id, so.project_id, ${accepted}, so.number, so.user_id, m.supervisor_id,
+           so.outlet_id, so.visit_id, so.accepted_at, so.currency, so.line_count,
+           so.total_quantity, so.total_sum, so.total_vat, so.total_weight_kg, so.prices_changed
+      FROM sales_order so
+      JOIN project p ON p.id = so.project_id
+      LEFT JOIN project_membership m ON m.project_id = so.project_id AND m.user_id = so.user_id
+     WHERE ${orders}`);
+  await tx.execute(sql`
+    INSERT INTO rpt.fact_order_line (order_id, position, tenant_id, project_id, order_date, number,
+      user_id, supervisor_id, outlet_id, product_id, quantity, line_sum, vat, weight_kg)
+    SELECT l.order_id, l.position, l.tenant_id, l.project_id, f.order_date, f.number, f.user_id,
+           f.supervisor_id, f.outlet_id, l.product_id, l.quantity, l.line_sum, l.vat, l.weight_kg
+      FROM rpt.fact_order f
+      JOIN sales_order_line l ON l.order_id = f.order_id
+     WHERE ${facts("f.order_id", "f.order_date")}`);
+}
+
+/** Orders of the project without their row in `fact_order`, oldest first, at most `limit`. */
+export async function ordersWithoutFacts(tx: Transaction, limit: number): Promise<string[]> {
+  const rows = await tx.execute<{ id: string }>(sql`
+    SELECT so.id::text AS id
+      FROM sales_order so
+     WHERE NOT EXISTS (SELECT 1 FROM rpt.fact_order f WHERE f.order_id = so.id)
+     ORDER BY so.accepted_at, so.id
+     LIMIT ${limit}`);
+  return rows.rows.map((r) => r.id);
+}

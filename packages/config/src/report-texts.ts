@@ -105,6 +105,12 @@ const RU_FIELDS: Record<ReportSystemField, string> = {
   "sys.tasks_overdue": "Просрочено",
   "sys.tasks_cancelled": "Отменено",
   "sys.task_completion": "Выполнено задач, %",
+  "sys.order": "Номер заказа",
+  "sys.orders": "Заказы",
+  "sys.order_sum": "Сумма заказов",
+  "sys.order_lines": "Строки заказов",
+  "sys.order_quantity": "Количество",
+  "sys.order_line_sum": "Сумма строк",
 };
 
 /** The label of a system field in `locale`. */

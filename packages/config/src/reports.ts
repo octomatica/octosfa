@@ -68,8 +68,9 @@ type SystemField = { kind: "dimension" | "metric"; label: string };
 
 /**
  * System fields, the same in every project (RFC-5 «Семантический слой», ADR-0063 p. 2). `sys.date`
- * is the day of the fact: of the visit, of the planned visit, the day a task was set; `sys.question`
- * — the key of the question of an answer or photo (ADR-0087 п. 2).
+ * is the day of the fact: of the visit, of the planned visit, the day a task was set, the day an
+ * order was accepted; `sys.question` — the key of the question of an answer or photo (ADR-0087
+ * п. 2); `sys.order` — the number of an order (ADR-0140 п. 5).
  */
 export const REPORT_SYSTEM_FIELDS = {
   "sys.date": { kind: "dimension", label: "Date" },
@@ -99,6 +100,12 @@ export const REPORT_SYSTEM_FIELDS = {
   "sys.tasks_overdue": { kind: "metric", label: "Overdue" },
   "sys.tasks_cancelled": { kind: "metric", label: "Cancelled" },
   "sys.task_completion": { kind: "metric", label: "Tasks done, %" },
+  "sys.order": { kind: "dimension", label: "Order No." },
+  "sys.orders": { kind: "metric", label: "Orders" },
+  "sys.order_sum": { kind: "metric", label: "Order sum" },
+  "sys.order_lines": { kind: "metric", label: "Order lines" },
+  "sys.order_quantity": { kind: "metric", label: "Quantity" },
+  "sys.order_line_sum": { kind: "metric", label: "Line sum" },
 } as const satisfies Record<`sys.${string}`, SystemField>;
 
 export type ReportSystemField = keyof typeof REPORT_SYSTEM_FIELDS;

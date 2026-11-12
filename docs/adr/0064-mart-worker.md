@@ -37,6 +37,7 @@
 | `photo_completed` | строка фото в `fact_photo` |
 | `plan_changed` | `fact_plan` этих дат; `visit_plan_id` в `fact_visit` визитов этих дат |
 | `task_changed` | строки `fact_task` |
+| `order_accepted` | строки заказа в `fact_order` и `fact_order_line` (O.16, [ADR-0140](0140-order-report-marts.md)) |
 | `outlet_changed` | `dim_outlet` (указанные или все точки) |
 | `product_changed` | `dim_product` целиком |
 | `member_changed` | `dim_user`: upsert членств; кто больше не член — `is_member = false`, имя остаётся |
