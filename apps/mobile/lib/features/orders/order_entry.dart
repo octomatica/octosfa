@@ -17,6 +17,8 @@ export 'order_format.dart' show formatOrderMoney;
 import 'order_details_screen.dart';
 import 'order_draft_bloc.dart';
 import 'order_draft_screen.dart';
+import 'order_document.dart';
+import 'order_pdf_screen.dart';
 
 /// Opens the order draft of [outletId] (spec §3.2): the draft screen, created the first time; a
 /// new or incomplete draft opens on its details on top (ADR-0138 p. 8). From a visit in progress,
@@ -93,6 +95,24 @@ Future<void> openOrder(
         child: OrderDraftScreen(
           onDetails: openDetails,
           onCatalog: () => unawaited(navigator.push(catalog())),
+          onPdf: (snapshot) async {
+            // «Responsible» is the signed-in worker (spec §14).
+            final responsible = await orders.userName(userId) ?? '';
+            await navigator.push(
+              MaterialPageRoute<void>(
+                builder: (_) => OrderPdfScreen(
+                  share: work.fileShare,
+                  view: work.pdfView,
+                  document: (context) => draftDocument(
+                    context,
+                    snapshot,
+                    responsible: responsible,
+                    now: work.clock(),
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     ),

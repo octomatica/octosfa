@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:share_plus/share_plus.dart';
@@ -18,4 +19,36 @@ class PluginTextShare implements TextShare {
       SharePlus.instance.share(
         ShareParams(text: text, subject: subject, sharePositionOrigin: origin),
       );
+}
+
+/// The share sheet of the OS with a file: print, save, mail or a messenger (the order PDF, spec
+/// §14).
+abstract interface class FileShare {
+  /// [bytes] as the file [name] of [mimeType]; [origin] as of [TextShare.share].
+  Future<void> shareFile(
+    Uint8List bytes, {
+    required String name,
+    required String mimeType,
+    Rect? origin,
+  });
+}
+
+/// [FileShare] through the share_plus plugin: it writes the bytes to a temporary file of the app
+/// and hands that to the sheet.
+class PluginFileShare implements FileShare {
+  const PluginFileShare();
+
+  @override
+  Future<void> shareFile(
+    Uint8List bytes, {
+    required String name,
+    required String mimeType,
+    Rect? origin,
+  }) => SharePlus.instance.share(
+    ShareParams(
+      files: [XFile.fromData(bytes, mimeType: mimeType, name: name)],
+      fileNameOverrides: [name],
+      sharePositionOrigin: origin,
+    ),
+  );
 }

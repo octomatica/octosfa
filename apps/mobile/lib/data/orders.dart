@@ -1303,6 +1303,11 @@ class OrderData {
     )..where((d) => d.userId.equals(userId) & d.outletId.isIn(outletIds))).go();
   }
 
+  /// The name of the signed-in user [userId] («Responsible» of the order PDF, spec §14).
+  Future<String?> userName(String userId) async => (await (_db.select(
+    _db.users,
+  )..where((u) => u.id.equals(userId))).getSingleOrNull())?.name;
+
   /// Visit [id] on the phone: whether a draft opened from it still sends `visit_id` (ADR-0137
   /// p. 4).
   Future<VisitRow?> visit(String id) =>

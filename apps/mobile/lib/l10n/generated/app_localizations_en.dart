@@ -2403,4 +2403,88 @@ class AppLocalizationsEn extends AppLocalizations {
   String uploadOrder(String outlet) {
     return 'Order · $outlet';
   }
+
+  @override
+  String get orderPdf => 'PDF';
+
+  @override
+  String get orderPdfOpen => 'Order PDF';
+
+  @override
+  String get orderPdfShare => 'Share';
+
+  @override
+  String get orderPdfShareAll => 'Share: print, email, messenger';
+
+  @override
+  String orderPdfPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pages',
+      one: '1 page',
+    );
+    return '$_temp0 · built on the phone';
+  }
+
+  @override
+  String get orderPdfFailed => 'Failed to generate the document';
+
+  @override
+  String get orderDetailsLoadFailed =>
+      'Failed to load order details. Check your network connection.';
+
+  @override
+  String get orderPdfDraftTitle => 'Order (draft)';
+
+  @override
+  String orderPdfGenerated(String date, String time) {
+    return 'Generated $date $time';
+  }
+
+  @override
+  String get orderPdfCreated => 'Created';
+
+  @override
+  String get orderPdfAddress => 'Address';
+
+  @override
+  String get orderPdfOrderDiscount => 'Order discount';
+
+  @override
+  String get orderPdfLineNo => 'No.';
+
+  @override
+  String get orderPdfProduct => 'Product';
+
+  @override
+  String get orderPdfQuantity => 'Pcs';
+
+  @override
+  String get orderPdfListPrice => 'List price';
+
+  @override
+  String get orderPdfDiscountedPrice => 'Discounted price';
+
+  @override
+  String get orderPdfLineDiscount => 'Disc.';
+
+  @override
+  String get orderPdfSum => 'Amount';
+
+  @override
+  String get orderPdfWeight => 'Kg';
+
+  @override
+  String orderPdfDraftNote(String currency) {
+    return 'Amounts are a preview; the server sets final prices when it accepts the order. Currency: $currency.';
+  }
+
+  @override
+  String orderPdfSentNote(String currency) {
+    return 'Prices were set by the server on acceptance; discounts are already in the price. Currency: $currency.';
+  }
+
+  @override
+  String get orderPdfFile => 'Order';
 }

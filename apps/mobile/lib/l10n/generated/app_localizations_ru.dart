@@ -2441,4 +2441,90 @@ class AppLocalizationsRu extends AppLocalizations {
   String uploadOrder(String outlet) {
     return 'Заказ · $outlet';
   }
+
+  @override
+  String get orderPdf => 'PDF';
+
+  @override
+  String get orderPdfOpen => 'PDF заказа';
+
+  @override
+  String get orderPdfShare => 'Поделиться';
+
+  @override
+  String get orderPdfShareAll => 'Поделиться: печать, почта, мессенджер';
+
+  @override
+  String orderPdfPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count страницы',
+      many: '$count страниц',
+      few: '$count страницы',
+      one: '$count страница',
+    );
+    return '$_temp0 · собран на телефоне';
+  }
+
+  @override
+  String get orderPdfFailed => 'Не удалось сформировать документ';
+
+  @override
+  String get orderDetailsLoadFailed =>
+      'Не удалось загрузить детали заказа. Проверьте подключение к сети.';
+
+  @override
+  String get orderPdfDraftTitle => 'Заказ (черновик)';
+
+  @override
+  String orderPdfGenerated(String date, String time) {
+    return 'Сформирован $date $time';
+  }
+
+  @override
+  String get orderPdfCreated => 'Создан';
+
+  @override
+  String get orderPdfAddress => 'Адрес';
+
+  @override
+  String get orderPdfOrderDiscount => 'Скидка на заказ';
+
+  @override
+  String get orderPdfLineNo => '№';
+
+  @override
+  String get orderPdfProduct => 'Товар';
+
+  @override
+  String get orderPdfQuantity => 'Шт';
+
+  @override
+  String get orderPdfListPrice => 'Цена по прайсу';
+
+  @override
+  String get orderPdfDiscountedPrice => 'Цена со скидкой';
+
+  @override
+  String get orderPdfLineDiscount => 'Скидка';
+
+  @override
+  String get orderPdfSum => 'Сумма';
+
+  @override
+  String get orderPdfWeight => 'Вес, кг';
+
+  @override
+  String orderPdfDraftNote(String currency) {
+    return 'Суммы предварительные; окончательные цены назначает сервер при приёме заказа. Валюта: $currency.';
+  }
+
+  @override
+  String orderPdfSentNote(String currency) {
+    return 'Цены назначил сервер при приёме; скидки уже в цене. Валюта: $currency.';
+  }
+
+  @override
+  String get orderPdfFile => 'Заказ';
 }

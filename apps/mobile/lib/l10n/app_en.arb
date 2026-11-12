@@ -1678,5 +1678,59 @@
         "type": "String"
       }
     }
-  }
+  },
+  "orderPdf": "PDF",
+  "orderPdfOpen": "Order PDF",
+  "orderPdfShare": "Share",
+  "orderPdfShareAll": "Share: print, email, messenger",
+  "orderPdfPages": "{count, plural, =1{1 page} other{{count} pages}} · built on the phone",
+  "@orderPdfPages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderPdfFailed": "Failed to generate the document",
+  "orderDetailsLoadFailed": "Failed to load order details. Check your network connection.",
+  "orderPdfDraftTitle": "Order (draft)",
+  "orderPdfGenerated": "Generated {date} {time}",
+  "@orderPdfGenerated": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "orderPdfCreated": "Created",
+  "orderPdfAddress": "Address",
+  "orderPdfOrderDiscount": "Order discount",
+  "orderPdfLineNo": "No.",
+  "orderPdfProduct": "Product",
+  "orderPdfQuantity": "Pcs",
+  "orderPdfListPrice": "List price",
+  "orderPdfDiscountedPrice": "Discounted price",
+  "orderPdfLineDiscount": "Disc.",
+  "orderPdfSum": "Amount",
+  "orderPdfWeight": "Kg",
+  "orderPdfDraftNote": "Amounts are a preview; the server sets final prices when it accepts the order. Currency: {currency}.",
+  "@orderPdfDraftNote": {
+    "placeholders": {
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
+  "orderPdfSentNote": "Prices were set by the server on acceptance; discounts are already in the price. Currency: {currency}.",
+  "@orderPdfSentNote": {
+    "placeholders": {
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
+  "orderPdfFile": "Order"
 }
