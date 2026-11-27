@@ -1,0 +1,312 @@
+name: Deploy to a server
+
+# The deploy job of staging (task 0.9, ADR-0010) and of the pilot production (ADR-0144), called by
+# deploy-staging.yml and deploy-production.yml with an already resolved commit of main. Secrets and
+# variables come from the GitHub Environment named by `environment` (ADR-0006): the job declares it,
+# so its secrets win over repository ones. The server is prepared by hand (infra/staging/README.md,
+# infra/production/README.md); this workflow never touches nginx or root. Images go to the server
+# over SSH (docker save | docker load): no registry credentials live on the server.
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: "GitHub Environment and SENTRY_ENVIRONMENT: staging or production"
+        type: string
+        required: true
+      sha:
+        description: "Commit of main to deploy (resolved by the caller)"
+        type: string
+        required: true
+      admin_origin:
+        description: "https://<admin host>, the CORS origin of the API and the smoke target"
+        type: string
+        required: true
+      api_origin:
+        description: "https://<api host>, baked into the admin bundle"
+        type: string
+        required: true
+      deploy_dir:
+        description: "Relative to the home of the deploy user; also the compose project name"
+        type: string
+        required: true
+      backup:
+        description: "Database backups (ADR-0144): backup settings in the env file, a backup before migrations, the daily timer"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ inputs.admin_origin }}
+    env:
+      DEPLOY_ENV: ${{ inputs.environment }}
+      ADMIN_ORIGIN: ${{ inputs.admin_origin }}
+      API_ORIGIN: ${{ inputs.api_origin }}
+      DEPLOY_DIR: ${{ inputs.deploy_dir }}
+      BACKUP: ${{ inputs.backup }}
+      SSH_HOST: ${{ vars.SSH_HOST }}
+      SSH_USER: ${{ vars.SSH_USER }}
+      API_LOCAL_PORT: ${{ vars.API_LOCAL_PORT }}
+      ADMIN_LOCAL_PORT: ${{ vars.ADMIN_LOCAL_PORT }}
+      # Sentry (task 0.11): where source maps of the admin go; optional with SENTRY_AUTH_TOKEN.
+      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+      SENTRY_PROJECT_ADMIN: ${{ vars.SENTRY_PROJECT_ADMIN }}
+      # Photo storage, Backblaze B2 (task 1.13); the keys are secrets of the env file step.
+      B2_BUCKET_PHOTOS: ${{ vars.B2_BUCKET_PHOTOS }}
+      B2_S3_ENDPOINT: ${{ vars.B2_S3_ENDPOINT }}
+      B2_REGION: ${{ vars.B2_REGION }}
+      # Database backups of production (ADR-0144): the bucket and the public age key, not secrets.
+      B2_BUCKET_BACKUPS: ${{ vars.B2_BUCKET_BACKUPS }}
+      BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Deploy log
+        id: commit
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          sha="$SHA"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          # Everything the deploy prints also goes here; the last step scans it for secret values.
+          echo "LOG=$RUNNER_TEMP/deploy.log" >> "$GITHUB_ENV"
+          echo "deploying $sha to $DEPLOY_ENV" | tee -a "$RUNNER_TEMP/deploy.log"
+
+      - name: Variables and secrets of Environment ${{ inputs.environment }} are set (names only)
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
+          SENTRY_DSN_ADMIN: ${{ secrets.SENTRY_DSN_ADMIN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CONNECTOR_SECRET_KEY: ${{ secrets.CONNECTOR_SECRET_KEY }}
+          BACKUP_B2_KEY_ID: ${{ secrets.BACKUP_B2_KEY_ID }}
+          BACKUP_B2_APPLICATION_KEY: ${{ secrets.BACKUP_B2_APPLICATION_KEY }}
+        run: |
+          [ -n "$CONNECTOR_SECRET_KEY" ] ||
+            echo "::warning::CONNECTOR_SECRET_KEY is not set: orders are not sent to webhooks, webhook secrets cannot be issued"
+          [ -n "$FCM_SERVICE_ACCOUNT_JSON" ] ||
+            echo "::warning::FCM_SERVICE_ACCOUNT_JSON is not set: push notifications are off"
+          [ -n "$ANTHROPIC_API_KEY" ] ||
+            echo "::warning::ANTHROPIC_API_KEY is not set: the help assistant of the admin is off"
+          missing=()
+          for name in SSH_HOST SSH_USER API_LOCAL_PORT ADMIN_LOCAL_PORT SSH_PRIVATE_KEY SSH_KNOWN_HOSTS \
+            SENTRY_DSN_API SENTRY_DSN_ADMIN B2_KEY_ID B2_APPLICATION_KEY B2_BUCKET_PHOTOS B2_S3_ENDPOINT B2_REGION; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ "$BACKUP" = true ]; then
+            for name in BACKUP_B2_KEY_ID BACKUP_B2_APPLICATION_KEY B2_BUCKET_BACKUPS BACKUP_AGE_RECIPIENT; do
+              [ -n "${!name}" ] || missing+=("$name")
+            done
+          fi
+          if [ -n "$SENTRY_AUTH_TOKEN" ]; then
+            for name in SENTRY_ORG SENTRY_PROJECT_ADMIN; do
+              [ -n "${!name}" ] || missing+=("$name (needed with SENTRY_AUTH_TOKEN)")
+            done
+          else
+            echo "::warning::SENTRY_AUTH_TOKEN is not set: admin source maps are not uploaded, its stack traces in Sentry stay minified"
+          fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::not set in Environment $DEPLOY_ENV: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Env file (built on the runner, mode 600, never printed)
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          SFA_OWNER_DB_PASSWORD: ${{ secrets.SFA_OWNER_DB_PASSWORD }}
+          SFA_APP_DB_PASSWORD: ${{ secrets.SFA_APP_DB_PASSWORD }}
+          SFA_PLATFORM_DB_PASSWORD: ${{ secrets.SFA_PLATFORM_DB_PASSWORD }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          DB_KEY_SECRET: ${{ secrets.DB_KEY_SECRET }}
+          PLATFORM_ADMIN_EMAIL: ${{ secrets.PLATFORM_ADMIN_EMAIL }}
+          PLATFORM_ADMIN_PASSWORD: ${{ secrets.PLATFORM_ADMIN_PASSWORD }}
+          SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          # Optional (ADR-0117 п. 8): the FCM key of the worker; empty — push is off.
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
+          # Optional (ADR-0122): the key of the help assistant, only for the API; empty — it is off.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Optional (ADR-0134 п. 2): the key of the webhook secrets of orders (API and worker) and,
+          # only while it is changed, the previous one (worker); empty — webhooks are off.
+          CONNECTOR_SECRET_KEY: ${{ secrets.CONNECTOR_SECRET_KEY }}
+          CONNECTOR_SECRET_KEY_PREVIOUS: ${{ secrets.CONNECTOR_SECRET_KEY_PREVIOUS }}
+          # Production only (ADR-0144): the write-only key of the backup bucket; make-env.sh needs it
+          # with DEPLOY_ENV=production and does not write it otherwise.
+          BACKUP_B2_KEY_ID: ${{ secrets.BACKUP_B2_KEY_ID }}
+          BACKUP_B2_APPLICATION_KEY: ${{ secrets.BACKUP_B2_APPLICATION_KEY }}
+          # Not a secret (ADR-0044): an Environment variable, empty — no minimum.
+          MIN_APP_VERSION: ${{ vars.MIN_APP_VERSION }}
+          # Not secrets (ADR-0122 п. 2, 8): Environment variables, empty — the defaults of the API.
+          ASSISTANT_MODEL: ${{ vars.ASSISTANT_MODEL }}
+          ASSISTANT_USER_DAILY_LIMIT: ${{ vars.ASSISTANT_USER_DAILY_LIMIT }}
+          ASSISTANT_CLIENT_MONTHLY_LIMIT: ${{ vars.ASSISTANT_CLIENT_MONTHLY_LIMIT }}
+        run: |
+          umask 077
+          infra/staging/make-env.sh > "$RUNNER_TEMP/server.env" 2> >(tee -a "$LOG" >&2)
+
+      # The commit sha is the release in Sentry (task 0.11). The admin DSN ends up in the public
+      # bundle by nature; the auth token is a build secret (no layer, no build arg) for the upload
+      # of source maps, which never reach nginx.
+      - name: Build images
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+          VITE_SENTRY_DSN: ${{ secrets.SENTRY_DSN_ADMIN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          upload=()
+          [ -z "$SENTRY_AUTH_TOKEN" ] || upload=(--secret "id=sentry_auth_token,env=SENTRY_AUTH_TOKEN")
+          docker build -f apps/api/Dockerfile --build-arg "SENTRY_RELEASE=$SHA" \
+            -t "octosfa-api:$SHA" . 2>&1 | tee -a "$LOG"
+          docker build -f apps/admin/Dockerfile --build-arg "VITE_API_BASE_URL=$API_ORIGIN" \
+            --build-arg VITE_SENTRY_DSN --build-arg "VITE_SENTRY_ENVIRONMENT=$DEPLOY_ENV" \
+            --build-arg "VITE_SENTRY_RELEASE=$SHA" --build-arg "SENTRY_ORG=$SENTRY_ORG" \
+            --build-arg "SENTRY_PROJECT=$SENTRY_PROJECT_ADMIN" \
+            "${upload[@]}" -t "octosfa-admin:$SHA" . 2>&1 | tee -a "$LOG"
+
+      - name: SSH key of the deploy user
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          (umask 077 && printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key)
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host server
+            HostName $SSH_HOST
+            User $SSH_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            BatchMode yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+          EOF
+
+      - name: Upload release files
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          extra=()
+          [ "$BACKUP" != true ] || extra=(-C ../production backup.sh)
+          tar -cz -C infra/staging compose.yaml deploy.sh check-server.sh "${extra[@]}" -C ../postgres owner.sql |
+            ssh server "mkdir -p '$DEPLOY_DIR/releases/$SHA' && tar -xz -C '$DEPLOY_DIR/releases/$SHA'" 2>&1 | tee -a "$LOG"
+
+      - name: Server is ready (rootless Docker, linger, resource limit)
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: ssh server "bash '$DEPLOY_DIR/releases/$SHA/check-server.sh'" 2>&1 | tee -a "$LOG"
+
+      - name: Env file to the server (mode 600)
+        run: |
+          ssh server "umask 077 && cat > '$DEPLOY_DIR/.env.new' && chmod 600 '$DEPLOY_DIR/.env.new' && mv '$DEPLOY_DIR/.env.new' '$DEPLOY_DIR/.env'" \
+            < "$RUNNER_TEMP/server.env" 2>&1 | tee -a "$LOG"
+          rm -f "$RUNNER_TEMP/server.env"
+
+      - name: Images to the server
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          docker save "octosfa-api:$SHA" "octosfa-admin:$SHA" | gzip -1 |
+            ssh server "bash '$DEPLOY_DIR/releases/$SHA/deploy.sh' load" 2>&1 | tee -a "$LOG"
+
+      # ADR-0144 п. 5: the database as it was before the migrations of this release, in the backup
+      # bucket. The first deploy has no database yet (backup.sh says so and succeeds). A failed
+      # backup stops the deploy before anything changes.
+      - name: Backup of the database before migrations
+        if: inputs.backup
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: ssh server "bash '$DEPLOY_DIR/releases/$SHA/backup.sh' run --if-running" 2>&1 | tee -a "$LOG"
+
+      - name: Photo bucket reachable, migrations, new API precheck, rollout, S0-S4 checks (previous release stays on failure)
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: ssh server "bash '$DEPLOY_DIR/releases/$SHA/deploy.sh' up '$SHA'" 2>&1 | tee -a "$LOG"
+
+      - name: "S0-S4 once more, on its own: ports only on 127.0.0.1, API as sfa_app/sfa_platform, env file 600"
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: ssh server "bash '$DEPLOY_DIR/releases/$SHA/deploy.sh' verify" 2>&1 | tee -a "$LOG"
+
+      - name: Daily database backup timer (systemd of the deploy user)
+        if: inputs.backup
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: ssh server "bash '$DEPLOY_DIR/releases/$SHA/backup.sh' install" 2>&1 | tee -a "$LOG"
+
+      - name: "S0-S1, S0-S2: health over HTTPS, admin page, CORS"
+        run: |
+          {
+            curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$API_ORIGIN/health"
+            echo
+            page="$(curl -fsS "$ADMIN_ORIGIN/login")"
+            grep -q '<div id="root">' <<<"$page" || { echo "::error::admin does not serve the app"; exit 1; }
+            echo "admin: login page served"
+            headers="$(curl -fsS -o /dev/null -D - -X OPTIONS -H "Origin: $ADMIN_ORIGIN" \
+              -H 'Access-Control-Request-Method: POST' "$API_ORIGIN/api/admin/v1/auth/login")"
+            grep -qi "^access-control-allow-origin: $ADMIN_ORIGIN" <<<"$headers" ||
+              { echo "::error::API does not allow CORS from $ADMIN_ORIGIN"; exit 1; }
+            echo "API: CORS allows $ADMIN_ORIGIN"
+          } 2>&1 | tee -a "$LOG"
+
+      - name: No secret values in the deploy log
+        if: always()
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          SFA_OWNER_DB_PASSWORD: ${{ secrets.SFA_OWNER_DB_PASSWORD }}
+          SFA_APP_DB_PASSWORD: ${{ secrets.SFA_APP_DB_PASSWORD }}
+          SFA_PLATFORM_DB_PASSWORD: ${{ secrets.SFA_PLATFORM_DB_PASSWORD }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          DB_KEY_SECRET: ${{ secrets.DB_KEY_SECRET }}
+          PLATFORM_ADMIN_EMAIL: ${{ secrets.PLATFORM_ADMIN_EMAIL }}
+          PLATFORM_ADMIN_PASSWORD: ${{ secrets.PLATFORM_ADMIN_PASSWORD }}
+          SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
+          SENTRY_DSN_ADMIN: ${{ secrets.SENTRY_DSN_ADMIN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CONNECTOR_SECRET_KEY: ${{ secrets.CONNECTOR_SECRET_KEY }}
+          CONNECTOR_SECRET_KEY_PREVIOUS: ${{ secrets.CONNECTOR_SECRET_KEY_PREVIOUS }}
+          BACKUP_B2_KEY_ID: ${{ secrets.BACKUP_B2_KEY_ID }}
+          BACKUP_B2_APPLICATION_KEY: ${{ secrets.BACKUP_B2_APPLICATION_KEY }}
+        run: |
+          [ -f "$LOG" ] || { echo "no deploy log"; exit 0; }
+          # The FCM key spans lines: look for the line of the env file and the first line of the
+          # private key instead (scan-log.sh greps each value as one string).
+          FCM_JSON_LINE="$(jq -c . <<<"${FCM_SERVICE_ACCOUNT_JSON:-null}" 2>/dev/null || true)"
+          FCM_KEY_LINE="$(jq -r '.private_key // empty' <<<"${FCM_SERVICE_ACCOUNT_JSON:-null}" 2>/dev/null |
+            sed -n 2p || true)"
+          [ "$FCM_JSON_LINE" != null ] || FCM_JSON_LINE=""
+          export FCM_JSON_LINE FCM_KEY_LINE
+          infra/staging/scan-log.sh "$LOG" POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD SFA_APP_DB_PASSWORD \
+            SFA_PLATFORM_DB_PASSWORD JWT_SECRET DB_KEY_SECRET PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD \
+            SENTRY_DSN_API SENTRY_DSN_ADMIN SENTRY_AUTH_TOKEN B2_KEY_ID B2_APPLICATION_KEY \
+            FCM_JSON_LINE FCM_KEY_LINE ANTHROPIC_API_KEY CONNECTOR_SECRET_KEY CONNECTOR_SECRET_KEY_PREVIOUS \
+            BACKUP_B2_KEY_ID BACKUP_B2_APPLICATION_KEY
+
+      - name: Remove the key and the env file from the runner
+        if: always()
+        run: rm -f ~/.ssh/deploy_key "$RUNNER_TEMP/server.env"

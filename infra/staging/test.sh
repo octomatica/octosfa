@@ -15,7 +15,8 @@ ADMIN_SRC="${2:?admin image required}"
 
 PROJECT="octosfa-staging-test"
 WORK="$(mktemp -d)"
-DEPLOY_DIR="$WORK/deploy"
+# Named after the project, as on the server (~/octosfa-staging): deploy.sh derives both from it.
+DEPLOY_DIR="$WORK/$PROJECT"
 LOG="$WORK/deploy.log"
 export DEPLOY_DIR COMPOSE_PROJECT="$PROJECT" WAIT_SECONDS=60
 API_PORT="${STAGING_TEST_API_PORT:-18300}"
@@ -95,7 +96,7 @@ deploy() {
   # Like on the server, the values come only from the env file: compose prefers the shell's.
   local unset=()
   for name in "${SECRET_NAMES[@]}" API_LOCAL_PORT ADMIN_LOCAL_PORT ADMIN_ORIGIN \
-    B2_BUCKET_PHOTOS B2_S3_ENDPOINT B2_REGION S3_FORCE_PATH_STYLE; do unset+=(-u "$name"); done
+    B2_BUCKET_PHOTOS B2_S3_ENDPOINT B2_REGION S3_FORCE_PATH_STYLE SENTRY_ENVIRONMENT DEPLOY_ENV; do unset+=(-u "$name"); done
   env "${unset[@]}" bash "$DEPLOY_DIR/releases/$1/deploy.sh" "${@:2}" >>"$LOG" 2>&1
 }
 running_worker() {
@@ -361,6 +362,19 @@ done
 
 step "S0-S4: verify (127.0.0.1 ports, API roles, env file)"
 deploy good verify || fail "verify failed"
+
+step "deploy.sh typed on the server: the deploy dir and the project come from where the script lies (ADR-0144)"
+env -u DEPLOY_DIR -u COMPOSE_PROJECT bash "$DEPLOY_DIR/releases/good/deploy.sh" verify >>"$LOG" 2>&1 ||
+  fail "verify without DEPLOY_DIR and COMPOSE_PROJECT failed"
+
+step "nginx template: staging host names fill in, nothing left over"
+# shellcheck disable=SC2016 # the literal ${ADMIN_HOST} of the template
+sed 's/${ADMIN_HOST}/staging.sfa.octomatica.io/g; s/${API_HOST}/api.staging.sfa.octomatica.io/g' \
+  "$ROOT/infra/staging/nginx/octosfa.conf" | grep -v '^#' >"$WORK/nginx.conf"
+grep -qx '    server_name staging.sfa.octomatica.io;' "$WORK/nginx.conf" || fail "nginx: admin server_name"
+grep -qx '    server_name api.staging.sfa.octomatica.io;' "$WORK/nginx.conf" || fail "nginx: API server_name"
+grep -qF '/etc/letsencrypt/live/staging.sfa.octomatica.io/fullchain.pem' "$WORK/nginx.conf" || fail "nginx: certificate path"
+if grep -E '\$\{(ADMIN|API)_HOST\}' "$WORK/nginx.conf" >/dev/null; then fail "nginx: a host name is left unfilled"; fi
 
 step "S0-S4: verify catches a port outside 127.0.0.1 and a role with BYPASSRLS"
 # It also carries the photo storage key (only the API and the worker may have it), DB_KEY_SECRET,

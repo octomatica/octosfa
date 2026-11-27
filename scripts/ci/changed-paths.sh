@@ -15,8 +15,8 @@
 # none in docs/); `e2e` runs too, the articles are in both images.
 # `loadtest` — the load-test stand (infra/loadtest/, ADR-0093): its history.sql is run by the tests of
 # the API and the worker, which turbo does not see as affected; the `ts` job runs them.
-# `staging` gates the staging deploy scripts job: infra/staging, the images and what they contain
-# (the API image also carries the worker).
+# `staging` gates the server deploy scripts job: infra/staging, infra/production (backups, ADR-0144),
+# the deploy workflows, the images and what they contain (the API image also carries the worker).
 # Whole-repo triggers (workflow, CI scripts, contracts) enable both sides.
 # The demo set (demo/) is read by the API tests and by the shared fixtures: `ts` and `dart` only.
 set -euo pipefail
@@ -44,7 +44,7 @@ e2e_re="$common|^(docs/help/|apps/(admin|api|worker)/|packages/(db|api-client|co
 mobile_it_re="$common|^(apps/(mobile|api)/|packages/(db|config|help)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
 mobile_flows_re="$common|^apps/mobile/"
 mobile_release_re='^(\.github/(workflows/|actionlint\.yaml$)|scripts/release/|scripts/ci/install-actionlint\.sh$|apps/mobile/(tool/|pubspec\.yaml$|CHANGELOG\.md$))'
-staging_re="$common|^(infra/staging/|docs/help/|infra/postgres/|\.github/workflows/deploy-staging\.yml$|apps/(admin|api|worker)/|packages/(db|api-client|config|help)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|tsconfig\.base\.json$|\.dockerignore$)"
+staging_re="$common|^(infra/staging/|infra/production/|docs/help/|infra/postgres/|\.github/workflows/deploy-(staging|production|server)\.yml$|apps/(admin|api|worker)/|packages/(db|api-client|config|help)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|tsconfig\.base\.json$|\.dockerignore$)"
 db_re='^(\.github/workflows/ci\.yml|\.nvmrc$|pnpm-lock\.yaml$|packages/db/|infra/postgres/)'
 
 echo "ts=$(match "$ts_re")"

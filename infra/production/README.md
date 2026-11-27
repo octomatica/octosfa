@@ -1,0 +1,285 @@
+# Production для пилота: развёртывание по шагам
+
+Инструкция для владельца. Решение и его границы — [ADR-0144](../../docs/adr/0144-pilot-production.md): отдельный VPS в Vultr только под OctoSFA, всё устроено как на staging (rootless Docker пользователя `deploy`, nginx и сертификат на сервере, те же скрипты деплоя и проверки), плюс ежедневный зашифрованный бэкап базы. Полный production (управляемая база с восстановлением на момент времени, инфраструктура кодом, деплой без простоя) — [#271](https://github.com/champion-automatica/octosfa/issues/271), после пилота.
+
+Чем отличается от staging:
+- свой сервер, домены `sfa.octomatica.io` (админка) и `api.sfa.octomatica.io` (API);
+- свой GitHub Environment `production` со своими паролями и ключами — **ничего не копируйте со staging**;
+- деплой **только вручную**: Actions → «Deploy production» → нужный коммит `main` → ваше подтверждение. Сам по себе production не обновляется;
+- перед каждым деплоем и каждую ночь — бэкап базы в отдельный бакет B2;
+- ИИ-помощник выключен (`ANTHROPIC_API_KEY` не задаётся), демо-данные не заводятся.
+
+Делайте шаги по порядку. Где нужен «свой компьютер» — это ваш ноутбук с клоном репозитория (команды из его корня). Значения секретов никуда не вставляйте, кроме полей GitHub и менеджера паролей.
+
+## 0. Подготовьте на своём компьютере
+
+```sh
+mkdir -p ~/.config/octosfa/production && chmod 700 ~/.config/octosfa ~/.config/octosfa/production
+cd ~/.config/octosfa/production
+ssh-keygen -t ed25519 -N '' -C octosfa-production-deploy -f deploy-key   # ключ деплоя: deploy-key (закрытый), deploy-key.pub
+age-keygen -o ~/.config/octosfa/backup-age.key && chmod 600 ~/.config/octosfa/backup-age.key   # ключ бэкапов (brew install age)
+```
+
+`age-keygen` печатает строку `Public key: age1…` — это открытый ключ бэкапов, он понадобится в шаге 8 (`BACKUP_AGE_RECIPIENT`). Его можно получить ещё раз: `age-keygen -y ~/.config/octosfa/backup-age.key`.
+
+**Закрытый ключ `backup-age.key` — единственный способ прочитать бэкапы.** Сразу положите его копию в менеджер паролей и вторую — офлайн (флешка). На сервер и в GitHub он не попадает. Потеряете — бэкапы станут бесполезны ([runbook](../../docs/runbooks/db-restore.md#ключ-age)).
+
+## 1. Сервер в Vultr
+
+1. Vultr → **Deploy +** → **Deploy New Server** → **Cloud Compute – Shared CPU** (Regular или High Performance).
+2. **Location:** Frankfurt. **Image:** Ubuntu 24.04 LTS x64. **Plan:** 2 vCPU / 4 GB RAM (около 80 ГБ диска).
+3. **Automatic Backups:** включить (снимок всего диска, вторая страховка к бэкапу базы).
+4. **SSH Keys:** ваш личный ключ (для входа под `root` при подготовке). Ключ деплоя из шага 0 сюда не добавляйте — он будет только у пользователя `deploy`.
+5. **Server Hostname / Label:** `octosfa-production`. IPv6 — по желанию.
+6. **Firewall:** Network → Firewall → Add Firewall Group `octosfa-production`, входящие правила для IPv4 (и IPv6, если включён): SSH 22 — Anywhere, HTTP 80 — Anywhere, HTTPS 443 — Anywhere; всё остальное закрыто. Привяжите группу к серверу. SSH открыт всем, потому что деплой идёт с серверов GitHub с меняющимися адресами; вход только по ключу (шаг 3).
+7. Deploy Now. Запишите IPv4 сервера (дальше `<IP>`).
+
+## 2. DNS
+
+У регистратора домена `octomatica.io` создайте записи (TTL 300):
+
+| Имя | Тип | Значение |
+| --- | --- | --- |
+| `sfa` | A | `<IP>` |
+| `api.sfa` | A | `<IP>` |
+| (если включён IPv6) `sfa`, `api.sfa` | AAAA | IPv6 сервера |
+
+Проверка: `dig +short sfa.octomatica.io` и `dig +short api.sfa.octomatica.io` отвечают `<IP>` (бывает до часа).
+
+## 3. Подготовка сервера (root, один раз)
+
+Скопируйте файлы со своего компьютера и войдите:
+
+```sh
+scp infra/staging/server/setup-root.sh infra/staging/check-server.sh infra/staging/nginx/octosfa.conf \
+  ~/.config/octosfa/production/deploy-key.pub root@<IP>:/root/
+ssh root@<IP>
+```
+
+Дальше всё на сервере под `root`:
+
+```sh
+# Обновления, nginx, certbot, age (бэкапы), envsubst
+apt-get update && apt-get -y full-upgrade
+apt-get -y install nginx certbot python3-certbot-nginx age gettext-base curl jq ufw unattended-upgrades
+
+# Вход только по ключу
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin prohibit-password\n' \
+  > /etc/ssh/sshd_config.d/60-octosfa.conf
+sshd -t && systemctl reload ssh
+
+# Второй слой к firewall Vultr
+ufw allow OpenSSH && ufw allow 'Nginx Full' && ufw --force enable
+
+# Docker из официального репозитория Docker (нужны docker-ce и плагин compose; сам системный Docker не используется)
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+  > /etc/apt/sources.list.d/docker.list
+apt-get update && apt-get -y install docker-ce docker-ce-cli containerd.io docker-compose-plugin
+systemctl disable --now docker.service docker.socket
+apt-mark hold docker-ce docker-ce-cli    # обновлять только вместе с rootless extras (ADR-0010)
+
+# Пользователь деплоя: без пароля, без sudo, вход только ключом деплоя
+adduser --disabled-password --gecos '' deploy
+install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+install -m 600 -o deploy -g deploy /root/deploy-key.pub /home/deploy/.ssh/authorized_keys
+install -m 755 -o deploy -g deploy /root/check-server.sh /home/deploy/check-server.sh
+
+# Rootless Docker пользователя deploy, linger, лимит памяти и CPU (3 ГБ из 4 и оба ядра)
+bash /root/setup-root.sh deploy 3G 200%
+```
+
+`setup-root.sh` тот же, что у staging ([staging/README.md](../staging/README.md#1-пользователь-и-docker-root)); на Ubuntu 24.04 он ещё ставит профиль AppArmor для `rootlesskit`. Повторный запуск безопасен.
+
+Проверка со своего компьютера (заодно проверяет ключ деплоя):
+
+```sh
+ssh -i ~/.config/octosfa/production/deploy-key deploy@<IP> 'bash check-server.sh'
+```
+
+Ожидается `[check-server] ok: rootless Docker, linger, user-<uid>.slice memory limit … bytes, CPU …`.
+
+Отпечаток ключа сервера для GitHub (шаг 8) — **на сервере** под `root`: `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Запишите его.
+
+## 4. Сертификат и nginx (root)
+
+1. Сертификат Let's Encrypt на оба имени (DNS из шага 2 уже должен отвечать):
+
+   ```sh
+   certbot certonly --nginx -d sfa.octomatica.io -d api.sfa.octomatica.io -m <ваш email> --agree-tos -n
+   ```
+
+   Сертификат ляжет в `/etc/letsencrypt/live/sfa.octomatica.io/`, продление — сам (`systemctl list-timers certbot.timer`; проверка `certbot renew --dry-run`).
+2. Конфиг из шаблона (порты `8091`/`8092` — те же, что вы запишете в `API_LOCAL_PORT`/`ADMIN_LOCAL_PORT` в шаге 8; на своём сервере любые свободные выше 1024):
+
+   ```sh
+   ADMIN_HOST=sfa.octomatica.io API_HOST=api.sfa.octomatica.io API_LOCAL_PORT=8091 ADMIN_LOCAL_PORT=8092 \
+     envsubst '${ADMIN_HOST} ${API_HOST} ${API_LOCAL_PORT} ${ADMIN_LOCAL_PORT}' \
+     < /root/octosfa.conf > /etc/nginx/sites-available/octosfa-production.conf
+   ln -sf /etc/nginx/sites-available/octosfa-production.conf /etc/nginx/sites-enabled/
+   rm -f /etc/nginx/sites-enabled/default
+   nginx -t && systemctl reload nginx
+   ```
+
+   До первого деплоя сайты отвечают 502 — это нормально. Что в шаблоне и зачем (WebSocket чатов, лимит файлов) — [staging/README.md](../staging/README.md#3-порты-и-nginx-root), всё то же.
+
+## 5. Backblaze B2: два бакета и два ключа
+
+Тот же аккаунт B2, что у staging (регион EU Central). Ключи — новые, только для production.
+
+**Бакет фото `octosfa-prod-photos`.** Buckets → Create a Bucket: Private, Default Encryption — Enable (SSE-B2), Object Lock — Disable. Затем Lifecycle Settings → «Use custom lifecycle rules», два правила (как у staging, [infra/CLAUDE.md](../CLAUDE.md#выгрузки-правило-жизненного-цикла-exports)):
+
+| File Path | Days Till Hide | Days Till Delete |
+| --- | --- | --- |
+| *(пусто)* | *(пусто)* | 1 |
+| `exports/` | 7 | 1 |
+
+Или скриптом: `infra/staging/b2-lifecycle.sh octosfa-prod-photos`, затем с `--apply`. Ключ: Application Keys → Add a New Application Key: имя `octosfa-prod-photos`, «Allow access to Bucket(s)» — только `octosfa-prod-photos`, Type of Access — Read and Write. B2 покажет `keyID` и `applicationKey` один раз — сразу в шаг 8 (`B2_KEY_ID`, `B2_APPLICATION_KEY`). Endpoint бакета (вкладка бакета, вида `s3.eu-central-003.backblazeb2.com`) — для `B2_S3_ENDPOINT` с `https://` и `B2_REGION` (`eu-central-003`).
+
+**Бакет бэкапов `octosfa-prod-backups`.** Create a Bucket: Private, Default Encryption — Enable, Object Lock — Disable. Lifecycle Settings → «Use custom lifecycle rules», одно правило:
+
+| File Path | Days Till Hide | Days Till Delete |
+| --- | --- | --- |
+| *(пусто)* | 30 | 1 |
+
+Так каждый дамп живёт 30–32 дня. Ключ: Add a New Application Key: имя `octosfa-prod-backup-writer`, доступ — только `octosfa-prod-backups`, Type of Access — **Write Only**. `keyID` и `applicationKey` → шаг 8 (`BACKUP_B2_KEY_ID`, `BACKUP_B2_APPLICATION_KEY`). Этим ключом сервер может только класть новые дампы: прочитать или удалить их он не может, даже если сервер взломают.
+
+Если первый бэкап (шаг 9) падает с `upload to the backup bucket … failed` при верных значениях — пересоздайте ключ через CLI с правом видеть список бакетов (имена бакетов, не файлы): `b2 key create --bucket octosfa-prod-backups octosfa-prod-backup-writer listBuckets,writeFiles`.
+
+## 6. Sentry
+
+Те же проекты, что у staging (API и админка); события production помечаются окружением `production`.
+
+1. **Свои ключи DSN.** Settings → Projects → API → Client Keys (DSN) → Generate New Key, имя `production` → DSN → `SENTRY_DSN_API`. То же в проекте админки → `SENTRY_DSN_ADMIN`. Отдельный ключ можно отключить, не задевая staging.
+2. **Токен source maps (необязательно).** Settings → Auth Tokens (Organization Tokens) → Create New Token, имя `octosfa-production-sourcemaps` → `SENTRY_AUTH_TOKEN`; `SENTRY_ORG` и `SENTRY_PROJECT_ADMIN` — как у staging.
+3. **План.** Бесплатный план Developer даёт один монитор cron и одну проверку доступности, а они уже заняты staging. Production добавляет монитор `db-backup` и проверку `https://api.sfa.octomatica.io/health`. Варианты: платный план Team (рекомендую: пилот с клиентом важнее), или перенести единственную проверку доступности со staging на production и оставить бэкап без монитора (тогда проверяйте `~/octosfa-production/backup.last` раз в неделю). Решение за вами.
+4. **Алерты** — по [docs/runbooks/sentry-alerts.md](../../docs/runbooks/sentry-alerts.md) с окружением `production` и адресом `https://api.sfa.octomatica.io/health`; имена правил — `production: new issue`, `production: threshold`. Монитор `worker` получит окружение `production` после первого деплоя — в нём включите Notify для `production`. Монитор `db-backup` появится сам после первого бэкапа (шаг 9): откройте его, Notify — вы, окружение `production`; расписание `30 1 * * *` UTC он получает от сервера.
+
+## 7. Firebase (push для `io.octomatica.sfa`)
+
+Push нужен, чтобы телефоны сразу узнавали о задачах и сообщениях; без ключа production работает, только push выключен.
+
+1. Firebase Console → проект OctoSFA → Project settings → Your apps: приложения Android и iOS с идентификатором `io.octomatica.sfa` (без `.staging`). Если их нет — Add app; файлы конфигурации понадобятся сборке приложения production (отдельная задача, не этот деплой). Для iOS — тот же ключ APNs, что у staging (Cloud Messaging → Apple app configuration).
+2. Google Cloud Console того же проекта → IAM & Admin → Service accounts → Create: `fcm-sender-production`, роль **Firebase Cloud Messaging API Admin**, больше ничего → Keys → Add key → JSON. Содержимое файла целиком → секрет `FCM_SERVICE_ACCOUNT_JSON` (шаг 8). Файл после этого удалите с компьютера.
+
+## 8. GitHub Environment `production`
+
+GitHub → репозиторий → Settings → Environments → New environment `production`:
+- **Required reviewers:** вы (`alehmazok`). «Prevent self-review» не включайте: вы и запускаете, и подтверждаете.
+- **Deployment branches and tags:** Selected branches → `main`.
+
+Пароли генерируйте так: `openssl rand -base64 32 | tr -d '\n/+='` (каждый раз новый). Ограничения: без одинарной кавычки и переводов строки; деплой проверяет и называет переменную, не печатая значение.
+
+**Variables** (Add variable):
+
+| Имя | Значение |
+| --- | --- |
+| `SSH_HOST` | `<IP>` |
+| `SSH_USER` | `deploy` |
+| `API_LOCAL_PORT` | `8091` (как в шаге 4) |
+| `ADMIN_LOCAL_PORT` | `8092` (как в шаге 4) |
+| `B2_BUCKET_PHOTOS` | `octosfa-prod-photos` |
+| `B2_S3_ENDPOINT` | `https://s3.eu-central-003.backblazeb2.com` (ваш endpoint из шага 5) |
+| `B2_REGION` | `eu-central-003` (из endpoint) |
+| `B2_BUCKET_BACKUPS` | `octosfa-prod-backups` |
+| `BACKUP_AGE_RECIPIENT` | `age1…` из шага 0 (открытый ключ, не секрет) |
+| `SENTRY_ORG`, `SENTRY_PROJECT_ADMIN` | как у staging (нужны только с `SENTRY_AUTH_TOKEN`) |
+| `MIN_APP_VERSION` | не задавать, пока не понадобится ([ADR-0044](../../docs/adr/0044-minimum-app-version.md)) |
+
+`ASSISTANT_MODEL` и лимиты помощника не задавайте.
+
+**Secrets** (Add secret):
+
+| Имя | Значение |
+| --- | --- |
+| `SSH_PRIVATE_KEY` | содержимое `~/.config/octosfa/production/deploy-key` целиком |
+| `SSH_KNOWN_HOSTS` | вывод `ssh-keyscan -t ed25519 <IP>` со своего компьютера; отпечаток (`ssh-keygen -lf <(ssh-keyscan -t ed25519 <IP>)`) должен совпасть с записанным в шаге 3 |
+| `POSTGRES_PASSWORD`, `SFA_OWNER_DB_PASSWORD`, `SFA_APP_DB_PASSWORD`, `SFA_PLATFORM_DB_PASSWORD` | четыре разных новых пароля |
+| `JWT_SECRET` | новый, не короче 32 символов (`openssl rand -base64 48 \| tr -d '\n/+='`) |
+| `DB_KEY_SECRET` | `openssl rand -base64 32` (ровно как выводит). **После первого деплоя не менять никогда:** телефоны потеряют копии ключей своих баз ([ADR-0042](../../docs/adr/0042-db-key-copy.md)) |
+| `PLATFORM_ADMIN_EMAIL`, `PLATFORM_ADMIN_PASSWORD` | ваш вход Platform admin в production; пароль — новый |
+| `SENTRY_DSN_API`, `SENTRY_DSN_ADMIN` | ключи из шага 6 |
+| `SENTRY_AUTH_TOKEN` | необязателен, шаг 6 |
+| `B2_KEY_ID`, `B2_APPLICATION_KEY` | ключ бакета фото, шаг 5 |
+| `BACKUP_B2_KEY_ID`, `BACKUP_B2_APPLICATION_KEY` | ключ Write Only бакета бэкапов, шаг 5 |
+| `FCM_SERVICE_ACCOUNT_JSON` | JSON из шага 7 (без него push выключен) |
+| `CONNECTOR_SECRET_KEY` | `openssl rand -base64 32`, если клиент будет получать заказы вебхуком ([ADR-0134](../../docs/adr/0134-order-connectors-webhook.md)); иначе не задавать |
+
+Не задавайте: `ANTHROPIC_API_KEY` (помощник на пилоте выключен), `CONNECTOR_SECRET_KEY_PREVIOUS` (только на время смены ключа), `STADIA_MAPS_API_KEY` (нужен сборке приложения, не деплою).
+
+Все пароли и ключи сохраните и в менеджере паролей (раздел «OctoSFA production»): GitHub их потом не показывает.
+
+## 9. Первый деплой
+
+1. Выберите коммит: Actions → CI → последний зелёный прогон на `main` (событие push) → его sha.
+2. Actions → **Deploy production** → Run workflow → Branch `main`, `sha` — этот коммит → Run.
+3. Джоб остановится на «Waiting for review» → Review deployments → `production` → Approve.
+4. Ждите 10–15 минут. В логе нормальны предупреждения `ANTHROPIC_API_KEY is not set` (и `CONNECTOR_SECRET_KEY`, если не задан). Шаг «Backup of the database before migrations» на первом деплое пишет `no postgres container … yet: nothing to back up`. В конце — `release … is running`, шаг таймера бэкапа пишет `daily backup timer is on`, проверки с раннера — `admin: login page served` и `API: CORS allows https://sfa.octomatica.io`.
+
+Упало — лог называет причину; что значат сообщения и как деплой откатывается сам — [infra/CLAUDE.md, «Если деплой упал»](../CLAUDE.md#staging) (всё так же, только окружение `production`).
+
+## 10. Проверка
+
+1. `https://api.sfa.octomatica.io/health` в браузере — `{"status":"ok"…}`.
+2. `https://sfa.octomatica.io` — вход с `PLATFORM_ADMIN_EMAIL` / `PLATFORM_ADMIN_PASSWORD`. Это первый Platform admin, деплой создал его сам; повторные деплои его не трогают.
+3. WebSocket и лимит файлов — две команды из [staging/README.md](../staging/README.md#3-порты-и-nginx-root) с адресом `api.sfa.octomatica.io`.
+4. На сервере (`ssh -i ~/.config/octosfa/production/deploy-key deploy@<IP>`):
+
+   ```sh
+   export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
+   docker compose -p octosfa-production ls                 # проект running
+   systemctl --user list-timers octosfa-backup.timer       # следующий запуск бэкапа — ближайшие 01:30 UTC
+   ```
+
+5. **Первый бэкап и пробное восстановление** (не ждите ночи):
+
+   ```sh
+   systemctl --user start octosfa-backup.service
+   journalctl --user -u octosfa-backup.service -n 5        # [backup] uploaded db/sfa-….dump.age to octosfa-prod-backups
+   ```
+
+   Затем проверочное восстановление по [docs/runbooks/db-restore.md](../../docs/runbooks/db-restore.md#2-проверочное-восстановление-в-отдельную-базу), раздел 2. В Sentry появится монитор `db-backup` — настройте его (шаг 6).
+6. Алерты: проверка из [sentry-alerts.md](../../docs/runbooks/sentry-alerts.md), п. 6, на production (остановить и запустить воркер и API — команды `dc` ниже). Делайте до прихода сотрудников.
+
+Дальше — обычная работа в админке: клиент, проект, шаблон визита, точки, сотрудники ([справка](../../docs/help/)). Демо-команды (`seed-demo-*`, демо-визиты) на production не запускайте.
+
+## Служебное на сервере
+
+Под `deploy`, из `~/octosfa-production`:
+
+```sh
+export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
+cd ~/octosfa-production
+REL=$(cat current)
+export API_IMAGE=octosfa-api:$REL ADMIN_IMAGE=octosfa-admin:$REL
+dc() { docker compose -p octosfa-production --env-file .env -f "releases/$REL/compose.yaml" "$@"; }
+dc ps; docker logs octosfa-production-api-1 --tail 100
+```
+
+Не печатайте `.env` и `docker inspect` контейнеров: там значения секретов. Runbooks в [docs/runbooks/](../../docs/runbooks/README.md) написаны для staging: на production те же команды с `octosfa-production` вместо `octosfa-staging`.
+
+## Обновление и откат
+
+- **Обновить:** Actions → Deploy production → новый зелёный коммит `main` → Approve. Перед миграциями деплой сам снимает бэкап; если бэкап не удался — деплой останавливается, ничего не меняя.
+- **Откатить приложение:** тот же Run workflow с прежним sha (sha работающего релиза — в `~/octosfa-production/current`, прежнего — в `previous`). Быстрее, с сервера: `bash ~/octosfa-production/releases/$(cat ~/octosfa-production/current)/deploy.sh rollback`. Миграции не откатываются: схема остаётся новой, старый код с ней работает (миграции только расширяющие).
+- **Вернуть данные** (удалили лишнее, база испорчена, сервер умер) — [docs/runbooks/db-restore.md](../../docs/runbooks/db-restore.md#3-аварийное-восстановление), раздел 3. Потеря — до суток данных, переданных после последнего бэкапа.
+- **Сменить секрет:** новое значение в Environment `production` и деплой того же sha. Порядок для каждого ключа — [staging-secrets.md](../../docs/runbooks/staging-secrets.md) (то же для production). `DB_KEY_SECRET` не меняется.
+- **Обновления системы:** Ubuntu ставит обновления безопасности сам (`unattended-upgrades`). Раз в месяц, вечером: `ssh root@<IP> 'apt-get update && apt-get -y upgrade && reboot'` — контейнеры поднимутся сами. `docker-ce` закреплён: обновлять только вместе с `docker-ce-rootless-extras`, затем `bash setup-root.sh deploy 3G 200%`.
+
+## Чек-лист «готово к пилоту»
+
+- [ ] Ключ бэкапов `backup-age.key` — в менеджере паролей и офлайн-копии; ключ деплоя и все пароли — в менеджере паролей.
+- [ ] Vultr: Frankfurt, Ubuntu 24.04, 2 vCPU / 4 ГБ, Automatic Backups включены, firewall — только 22, 80, 443.
+- [ ] `dig` отвечает `<IP>` для `sfa.octomatica.io` и `api.sfa.octomatica.io`.
+- [ ] `check-server.sh` под `deploy` — `ok`; вход на сервер по паролю невозможен.
+- [ ] Сертификат на оба имени, `certbot renew --dry-run` проходит; `nginx -t` — ok.
+- [ ] B2: `octosfa-prod-photos` с правилами «пусто → 1» и `exports/ → 7/1`; `octosfa-prod-backups` с правилом «пусто → 30/1»; ключ фото только на свой бакет, ключ бэкапов — Write Only только на свой.
+- [ ] Sentry: свои DSN для production; план покрывает монитор `db-backup` и проверку `/health` (или выбран другой вариант из шага 6); правила `production: new issue` и `production: threshold`; Notify у мониторов `worker` и `db-backup` для `production`.
+- [ ] Environment `production`: required reviewer — вы, только ветка `main`; все переменные и секреты из шага 8, ни одного значения со staging; `ANTHROPIC_API_KEY` нет.
+- [ ] Первый деплой зелёный; `/health` ok; вход Platform admin в `https://sfa.octomatica.io`.
+- [ ] WebSocket — `101 Switching Protocols`, файл 12 МБ — не `413`.
+- [ ] Таймер бэкапа включён; ручной бэкап загружен; проверочное восстановление в `sfa_restore_check` сошлось и база удалена.
+- [ ] Алерты проверены: остановка воркера и API дала письма.
+- [ ] Сборка мобильного приложения production (`io.octomatica.sfa`, адрес `https://api.sfa.octomatica.io`) раздана сотрудникам — отдельная задача; без неё сотрудники в production не войдут.
+- [ ] В календаре: проверочное восстановление раз в месяц; обновление системы раз в месяц.

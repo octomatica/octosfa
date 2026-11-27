@@ -1,0 +1,74 @@
+name: Deploy production
+
+# The pilot production (ADR-0144): a VPS of its own, rootless Docker of `deploy`, the server's nginx,
+# secrets of GitHub Environment `production` (ADR-0006). Only by hand: Actions → «Deploy production»
+# → Run workflow from main with the sha of a commit of main whose CI on the push to main is green.
+# The Environment holds the deploy for its required reviewer (the owner). No automatic deploy. The
+# deploy job is deploy-server.yml, the same as staging; production adds the database backup before
+# migrations and the daily backup timer. The full production of #271 replaces this later.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit of main to deploy (full or short sha; its CI on main must be green)"
+        required: true
+
+permissions:
+  contents: read
+  # The CI run of the commit (gh run list) in the resolve job.
+  actions: read
+
+# One deploy at a time, none cancelled half-way.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Which commit: a commit of main with a green CI of its push. No secrets here.
+  resolve:
+    name: Commit to deploy
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - id: commit
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          head="$(git rev-parse HEAD)"
+          sha="$(git rev-parse --verify "${INPUT_SHA}^{commit}")" ||
+            { echo "::error::$INPUT_SHA is not a commit"; exit 1; }
+          git merge-base --is-ancestor "$sha" "$head" || { echo "::error::$sha is not a commit of main"; exit 1; }
+          # The CI of the push to main checks the commit as merged (ADR-0088): only a green one ships.
+          conclusion="$(gh run list --repo "$REPO" --workflow ci.yml --branch main --event push --commit "$sha" \
+            --json conclusion --jq '[.[] | select(.conclusion == "success")] | length')"
+          [ "$conclusion" -gt 0 ] || { echo "::error::CI of $sha on main is not green (or has not run)"; exit 1; }
+          [ "$sha" = "$head" ] || echo "::notice::$sha is not the head of main ($head)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Deploy
+    needs: resolve
+    uses: ./.github/workflows/deploy-server.yml
+    with:
+      environment: production
+      sha: ${{ needs.resolve.outputs.sha }}
+      admin_origin: https://sfa.octomatica.io
+      api_origin: https://api.sfa.octomatica.io
+      deploy_dir: octosfa-production
+      backup: true
+    # The job of deploy-server.yml declares Environment production: its secrets win over these.
+    secrets: inherit

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# One-time preparation of the shared staging server, run as root (ADR-0010). Idempotent.
+# One-time preparation of the staging server (shared, ADR-0010) and of the pilot production server
+# (its own, ADR-0144), run as root. Idempotent.
 #   sudo bash setup-root.sh [user] [memory] [cpu]      defaults: deploy 3G 200%
 # Steps: rootless Docker packages (extras pinned to the installed docker-ce), linger, resource limit
 # of the user's slice, rootless Docker service of the user. Does not touch nginx, the system Docker
@@ -35,6 +36,19 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --allow-change-held-packag
   uidmap dbus-user-session "docker-ce-rootless-extras=$docker_version"
 apt-mark hold docker-ce-rootless-extras >/dev/null
 
+# Ubuntu 24.04 forbids unprivileged user namespaces to unconfined programs: rootlesskit needs its own
+# AppArmor profile (Docker docs, rootless prerequisites). Older releases have no such switch.
+if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" = 1 ]; then
+  rootlesskit="$(command -v rootlesskit)" || die "rootlesskit is not installed (docker-ce-rootless-extras)"
+  profile="/etc/apparmor.d/$(printf '%s' "${rootlesskit#/}" | tr / .)"
+  if [ ! -f "$profile" ]; then
+    say "AppArmor profile $profile: user namespaces for rootless Docker"
+    printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' '' "$rootlesskit flags=(unconfined) {" \
+      '  userns,' '' "  include if exists <local/${profile##*/}>" '}' >"$profile"
+    systemctl restart apparmor.service
+  fi
+fi
+
 say "linger for $USER_NAME: its containers keep running without an SSH session"
 loginctl enable-linger "$USER_NAME"
 
@@ -54,4 +68,4 @@ else
   as_user "systemctl --user enable --now docker"
 fi
 
-say "done. Next: nginx config (infra/staging/README.md), then as $USER_NAME: bash check-server.sh"
+say "done. Next: nginx config (infra/staging/README.md or infra/production/README.md), then as $USER_NAME: bash check-server.sh"

@@ -1,7 +1,9 @@
-# Staging (task 0.9, ADR-0010): rootless Docker of the `deploy` user on the shared server.
-# Run only through deploy.sh: it sets API_IMAGE / ADMIN_IMAGE and the env file (.env, mode 600)
-# that the deploy workflow writes from GitHub Environment `staging` (ADR-0006).
-# TLS and the domains are the server's nginx (nginx/octosfa-staging.conf): only 127.0.0.1 ports here.
+# Staging (task 0.9, ADR-0010) and the pilot production (ADR-0144): rootless Docker of the `deploy`
+# user, on the shared server and on a server of its own. Run only through deploy.sh: it sets
+# API_IMAGE / ADMIN_IMAGE and the env file (.env, mode 600) that the deploy workflow writes from
+# GitHub Environment `staging` or `production` (ADR-0006); the env file names the environment
+# (SENTRY_ENVIRONMENT). TLS and the domains are the server's nginx (nginx/octosfa.conf): only
+# 127.0.0.1 ports here.
 #
 # Each service gets only the variables it needs: the superuser password reaches postgres and
 # db-owner, the schema owner's only migrate (ADR-0007) and gdpr (ADR-0091), the first admin's only platform-admin.
@@ -155,7 +157,8 @@ services:
       ADMIN_ORIGIN: ${ADMIN_ORIGIN:?is not set}
       # Errors to Sentry (task 0.11); the release (commit sha) is baked into the image.
       SENTRY_DSN: ${SENTRY_DSN_API:?is not set}
-      SENTRY_ENVIRONMENT: staging
+      # `staging` or `production` (make-env.sh); the demo visits command refuses `production`.
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:?is not set}
       <<: *photo-storage
       # Behind the server's nginx, which overwrites X-Forwarded-For with the client address.
       TRUST_PROXY: "true"
@@ -203,7 +206,7 @@ services:
       REDIS_URL: redis://valkey:6379
       # The Sentry project of the API; events of the worker carry the tag service=worker.
       SENTRY_DSN: ${SENTRY_DSN_API:?is not set}
-      SENTRY_ENVIRONMENT: staging
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:?is not set}
       HEALTH_PORT: "3001"
       # Push (ADR-0116, ADR-0117 п. 8): the FCM service account, only here; empty — push is off.
       FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
