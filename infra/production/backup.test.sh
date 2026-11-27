@@ -143,7 +143,8 @@ http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
 ' "$SENTRY_PORT" "$WORK/sentry.log" &
 sentry_pid=$!
 for i in $(seq 1 60); do
-  docker exec "$PG" pg_isready -U postgres -d sfa >/dev/null 2>&1 && break
+  # Over TCP: the image's init runs a temporary server on the socket only, before `sfa` exists.
+  docker exec "$PG" psql -h 127.0.0.1 -U postgres -d sfa -qtAc 'SELECT 1' >/dev/null 2>&1 && break
   [ "$i" -lt 60 ] || fail "Postgres did not start"
   sleep 1
 done
@@ -166,7 +167,12 @@ for i in $(seq 1 30); do
   sleep 1
 done
 mc() { docker exec -e BACKUP_B2_KEY_ID -e BACKUP_B2_APPLICATION_KEY "$MINIO" sh -c "mc --quiet $1"; }
-mc "mb local/$B2_BUCKET_BACKUPS" >/dev/null || fail "bucket"
+# Bitnami MinIO restarts once on start (infra/CLAUDE.md): retry until the bucket is there.
+for i in $(seq 1 30); do
+  mc "mb --ignore-existing local/$B2_BUCKET_BACKUPS" >/dev/null 2>&1 && break
+  [ "$i" -lt 30 ] || fail "bucket"
+  sleep 1
+done
 # Write only, like the B2 key of type «Write Only» (capability writeFiles): no list, read or delete.
 printf '{"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": ["s3:PutObject"],
   "Resource": ["arn:aws:s3:::%s/*"]}]}' "$B2_BUCKET_BACKUPS" |
