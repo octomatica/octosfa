@@ -61,7 +61,7 @@ ssh root@<IP>
 ```sh
 # Обновления, nginx, certbot, age (бэкапы), envsubst
 apt-get update && apt-get -y full-upgrade
-apt-get -y install nginx certbot python3-certbot-nginx age gettext-base curl jq ufw unattended-upgrades
+apt-get -y install nginx certbot python3-certbot-nginx age gettext-base curl jq openssl ufw unattended-upgrades
 
 # Вход только по ключу
 printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin prohibit-password\n' \
@@ -137,13 +137,15 @@ ssh -i ~/.config/octosfa/production/deploy-key deploy@<IP> 'bash check-server.sh
 
 Или скриптом: `infra/staging/b2-lifecycle.sh octosfa-prod-photos`, затем с `--apply`. Ключ: Application Keys → Add a New Application Key: имя `octosfa-prod-photos`, «Allow access to Bucket(s)» — только `octosfa-prod-photos`, Type of Access — Read and Write. B2 покажет `keyID` и `applicationKey` один раз — сразу в шаг 8 (`B2_KEY_ID`, `B2_APPLICATION_KEY`). Endpoint бакета (вкладка бакета, вида `s3.eu-central-003.backblazeb2.com`) — для `B2_S3_ENDPOINT` с `https://` и `B2_REGION` (`eu-central-003`).
 
-**Бакет бэкапов `octosfa-prod-backups`.** Create a Bucket: Private, Default Encryption — Enable, Object Lock — Disable. Lifecycle Settings → «Use custom lifecycle rules», одно правило:
+**Бакет бэкапов `octosfa-prod-backups`.** Create a Bucket: Private, Default Encryption — Enable, **Object Lock — Enable**. Затем в настройках бакета Object Lock → Default Retention Policy: режим **Governance**, срок **30 дней** (каждый новый дамп нельзя удалить 30 дней). Режим Compliance не выбирайте: в нём дамп до срока не удалите и вы сами, даже по запросу GDPR. Lifecycle Settings → «Use custom lifecycle rules», одно правило:
 
 | File Path | Days Till Hide | Days Till Delete |
 | --- | --- | --- |
 | *(пусто)* | 30 | 1 |
 
-Так каждый дамп живёт 30–32 дня. Ключ: Add a New Application Key: имя `octosfa-prod-backup-writer`, доступ — только `octosfa-prod-backups`, Type of Access — **Write Only**. `keyID` и `applicationKey` → шаг 8 (`BACKUP_B2_KEY_ID`, `BACKUP_B2_APPLICATION_KEY`). Этим ключом сервер может только класть новые дампы: прочитать или удалить их он не может, даже если сервер взломают.
+Правило скрывает дамп через 30 дней и удаляет через сутки после этого, когда блокировка уже снята: каждый дамп живёт 31–32 дня. Ключ: Add a New Application Key: имя `octosfa-prod-backup-writer`, доступ — только `octosfa-prod-backups`, Type of Access — **Write Only**. `keyID` и `applicationKey` → шаг 8 (`BACKUP_B2_KEY_ID`, `BACKUP_B2_APPLICATION_KEY`).
+
+Что этот ключ может и чего не может. Дампы он не читает, удалить их или снять блокировку не может. Но он может загрузить файл под тем же именем (новая версия) и скрыть файл. Поэтому взломщик сервера может засорить бакет, а уничтожить уже снятые дампы не сможет: каждая версия заблокирована на 30 дней от загрузки. Скрытые и прежние версии видны в консоли B2 (Browse Files → «Show all versions» / скрытые файлы) и скачиваются оттуда. Ваш основной вход в B2 может снять блокировку Governance, если дамп нужно удалить раньше (например, по запросу GDPR).
 
 Если первый бэкап (шаг 9) падает с `upload to the backup bucket … failed` при верных значениях — пересоздайте ключ через CLI с правом видеть список бакетов (имена бакетов, не файлы): `b2 key create --bucket octosfa-prod-backups octosfa-prod-backup-writer listBuckets,writeFiles`.
 
@@ -215,7 +217,7 @@ GitHub → репозиторий → Settings → Environments → New environm
 1. Выберите коммит: Actions → CI → последний зелёный прогон на `main` (событие push) → его sha.
 2. Actions → **Deploy production** → Run workflow → Branch `main`, `sha` — этот коммит → Run.
 3. Джоб остановится на «Waiting for review» → Review deployments → `production` → Approve.
-4. Ждите 10–15 минут. В логе нормальны предупреждения `ANTHROPIC_API_KEY is not set` (и `CONNECTOR_SECRET_KEY`, если не задан). Шаг «Backup of the database before migrations» на первом деплое пишет `no postgres container … yet: nothing to back up`. В конце — `release … is running`, шаг таймера бэкапа пишет `daily backup timer is on`, проверки с раннера — `admin: login page served` и `API: CORS allows https://sfa.octomatica.io`.
+4. Ждите 10–15 минут. В логе нормальны предупреждения `ANTHROPIC_API_KEY is not set` (и `CONNECTOR_SECRET_KEY`, если не задан). Шаг «Backup of the database before migrations» на первом деплое пишет `no release of octosfa-production has run yet (first deploy): nothing to back up`. На следующих деплоях этот шаг снимает бэкап; если Postgres остановлен или бэкап не удался, деплой останавливается до изменений. В конце — `release … is running`, шаг таймера бэкапа пишет `daily backup timer is on`, проверки с раннера — `admin: login page served` и `API: CORS allows https://sfa.octomatica.io`.
 
 Упало — лог называет причину; что значат сообщения и как деплой откатывается сам — [infra/CLAUDE.md, «Если деплой упал»](../CLAUDE.md#staging) (всё так же, только окружение `production`).
 
@@ -274,7 +276,7 @@ dc ps; docker logs octosfa-production-api-1 --tail 100
 - [ ] `dig` отвечает `<IP>` для `sfa.octomatica.io` и `api.sfa.octomatica.io`.
 - [ ] `check-server.sh` под `deploy` — `ok`; вход на сервер по паролю невозможен.
 - [ ] Сертификат на оба имени, `certbot renew --dry-run` проходит; `nginx -t` — ok.
-- [ ] B2: `octosfa-prod-photos` с правилами «пусто → 1» и `exports/ → 7/1`; `octosfa-prod-backups` с правилом «пусто → 30/1»; ключ фото только на свой бакет, ключ бэкапов — Write Only только на свой.
+- [ ] B2: `octosfa-prod-photos` с правилами «пусто → 1» и `exports/ → 7/1`; `octosfa-prod-backups` с Object Lock (Governance, 30 дней) и правилом «пусто → 30/1»; ключ фото только на свой бакет, ключ бэкапов — Write Only только на свой.
 - [ ] Sentry: свои DSN для production; план покрывает монитор `db-backup` и проверку `/health` (или выбран другой вариант из шага 6); правила `production: new issue` и `production: threshold`; Notify у мониторов `worker` и `db-backup` для `production`.
 - [ ] Environment `production`: required reviewer — вы, только ветка `main`; все переменные и секреты из шага 8, ни одного значения со staging; `ANTHROPIC_API_KEY` нет.
 - [ ] Первый деплой зелёный; `/health` ok; вход Platform admin в `https://sfa.octomatica.io`.

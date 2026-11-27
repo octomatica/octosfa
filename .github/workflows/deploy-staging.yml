@@ -68,6 +68,8 @@ jobs:
     name: Deploy
     needs: resolve
     if: needs.resolve.outputs.deploy == 'true'
+    # No secrets are passed: the called job declares the Environment and reads only its secrets, so a
+    # repository secret of the same name never leaks in (ADR-0144 п. 3).
     uses: ./.github/workflows/deploy-server.yml
     with:
       environment: staging
@@ -75,6 +77,3 @@ jobs:
       admin_origin: https://staging.sfa.octomatica.io
       api_origin: https://api.staging.sfa.octomatica.io
       deploy_dir: octosfa-staging
-    # Repository secrets as before; the job of deploy-server.yml declares Environment staging, whose
-    # secrets win.
-    secrets: inherit

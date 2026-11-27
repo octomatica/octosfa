@@ -62,6 +62,8 @@ jobs:
   deploy:
     name: Deploy
     needs: resolve
+    # No secrets are passed: the called job declares the Environment and reads only its secrets, so a
+    # repository secret of the same name never leaks in (ADR-0144 п. 3).
     uses: ./.github/workflows/deploy-server.yml
     with:
       environment: production
@@ -70,5 +72,3 @@ jobs:
       api_origin: https://api.sfa.octomatica.io
       deploy_dir: octosfa-production
       backup: true
-    # The job of deploy-server.yml declares Environment production: its secrets win over these.
-    secrets: inherit

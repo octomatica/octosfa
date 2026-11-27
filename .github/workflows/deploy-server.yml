@@ -2,8 +2,9 @@ name: Deploy to a server
 
 # The deploy job of staging (task 0.9, ADR-0010) and of the pilot production (ADR-0144), called by
 # deploy-staging.yml and deploy-production.yml with an already resolved commit of main. Secrets and
-# variables come from the GitHub Environment named by `environment` (ADR-0006): the job declares it,
-# so its secrets win over repository ones. The server is prepared by hand (infra/staging/README.md,
+# variables come from the GitHub Environment named by `environment` (ADR-0006): the job declares it.
+# The callers pass no secrets (no `secrets: inherit`), so only Environment secrets are read: a
+# repository secret of the same name cannot stand in for one the Environment lacks. The server is prepared by hand (infra/staging/README.md,
 # infra/production/README.md); this workflow never touches nginx or root. Images go to the server
 # over SSH (docker save | docker load): no registry credentials live on the server.
 
@@ -231,13 +232,13 @@ jobs:
             ssh server "bash '$DEPLOY_DIR/releases/$SHA/deploy.sh' load" 2>&1 | tee -a "$LOG"
 
       # ADR-0144 п. 5: the database as it was before the migrations of this release, in the backup
-      # bucket. The first deploy has no database yet (backup.sh says so and succeeds). A failed
-      # backup stops the deploy before anything changes.
+      # bucket. The first deploy (no release recorded yet) has no database to back up; on any other
+      # a failed backup, a stopped Postgres included, stops the deploy before anything changes.
       - name: Backup of the database before migrations
         if: inputs.backup
         env:
           SHA: ${{ steps.commit.outputs.sha }}
-        run: ssh server "bash '$DEPLOY_DIR/releases/$SHA/backup.sh' run --if-running" 2>&1 | tee -a "$LOG"
+        run: ssh server "bash '$DEPLOY_DIR/releases/$SHA/backup.sh' run --before-deploy" 2>&1 | tee -a "$LOG"
 
       - name: Photo bucket reachable, migrations, new API precheck, rollout, S0-S4 checks (previous release stays on failure)
         env:

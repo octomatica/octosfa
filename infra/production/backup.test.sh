@@ -169,10 +169,12 @@ done
 mc() { docker exec -e BACKUP_B2_KEY_ID -e BACKUP_B2_APPLICATION_KEY "$MINIO" sh -c "mc --quiet $1"; }
 # Bitnami MinIO restarts once on start (infra/CLAUDE.md): retry until the bucket is there.
 for i in $(seq 1 30); do
-  mc "mb --ignore-existing local/$B2_BUCKET_BACKUPS" >/dev/null 2>&1 && break
+  mc "mb --ignore-existing --with-lock local/$B2_BUCKET_BACKUPS" >/dev/null 2>&1 && break
   [ "$i" -lt 30 ] || fail "bucket"
   sleep 1
 done
+# Object Lock as on B2 (ADR-0144 п. 5): governance, 30 days by default for every new version.
+mc "retention set --default GOVERNANCE 30d local/$B2_BUCKET_BACKUPS" >/dev/null || fail "default retention"
 # Write only, like the B2 key of type «Write Only» (capability writeFiles): no list, read or delete.
 printf '{"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": ["s3:PutObject"],
   "Resource": ["arn:aws:s3:::%s/*"]}]}' "$B2_BUCKET_BACKUPS" |
@@ -197,6 +199,20 @@ grep -F "/api/42/cron/db-backup/$SENTRY_KEY/ " "$WORK/sentry.log" | tail -n 1 >"
 jq -e '.status == "ok" and .environment == "production" and .monitor_config.schedule.value == "30 1 * * *"
   and .monitor_config.timezone == "UTC"' <<<"$(cut -d' ' -f2- "$WORK/checkin")" >/dev/null ||
   fail "check-in: $(cut -d' ' -f2- "$WORK/checkin")"
+
+step "Object Lock: the upload with Content-MD5 got governance retention, no delete without bypass"
+mc "retention info local/$B2_BUCKET_BACKUPS/$object" | grep -i governance >/dev/null ||
+  fail "the uploaded dump has no governance retention"
+version="$(mc "ls --versions --json local/$B2_BUCKET_BACKUPS/$object" | jq -r .versionId | head -n 1)"
+[ -n "$version" ] && [ "$version" != null ] || fail "no version id of the dump"
+# Even the root key of the store cannot delete a retained version without the governance bypass.
+code="$(curl -s -o "$WORK/delete.xml" -w '%{http_code}' -X DELETE --aws-sigv4 "aws:amz:us-east-1:s3" \
+  -K - <<<"user = \"root:$MINIO_ROOT_PASSWORD\"
+url = \"$B2_S3_ENDPOINT/$B2_BUCKET_BACKUPS/$object?versionId=$version\"")"
+# MinIO answers 400 «Object is WORM protected», AWS and B2 403: a refusal either way.
+case "$code" in 400 | 403) ;; *) fail "deleting a retained version of the dump without bypass answered HTTP $code" ;; esac
+grep -qi "WORM\|retention\|lock" "$WORK/delete.xml" || fail "the delete was refused, but not for the retention"
+mc "stat local/$B2_BUCKET_BACKUPS/$object" >/dev/null || fail "the dump is gone"
 
 step "the write-only key cannot read the backups back"
 code="$(curl -s -o /dev/null -w '%{http_code}' --aws-sigv4 "aws:amz:us-east-1:s3" \
@@ -245,12 +261,17 @@ sentry_pid=""
 backup run || fail "backup failed while Sentry is down"
 grep -q "Sentry check-in db-backup: not sent" "$LOG" || fail "no message about the missed check-in"
 
-step "no postgres yet: --if-running succeeds (first deploy), a plain run fails"
+step "before a deploy: the first one (no current) is skipped, a stopped Postgres on a later one fails"
 docker stop "$PG" >/dev/null
-backup run --if-running || fail "run --if-running failed without postgres"
-grep -q "nothing to back up" "$LOG" || fail "no message about the first deploy"
+backup run --before-deploy || fail "run --before-deploy failed on the first deploy"
+grep -q "(first deploy): nothing to back up" "$LOG" || fail "no message about the first deploy"
+echo r1 >"$DEPLOY_DIR/current"
+: >"$LOG.case"
+if LOG="$LOG.case" backup run --before-deploy; then fail "backup before a deploy succeeded with Postgres stopped"; fi
+cat "$LOG.case" >>"$LOG"
+grep -q "no running postgres container of project $PROJECT" "$LOG.case" || fail "no message about the stopped postgres"
+if grep -q "first deploy" "$LOG.case"; then fail "a stopped Postgres was taken for the first deploy"; fi
 if backup run; then fail "backup without postgres succeeded"; fi
-grep -q "no running postgres container of project $PROJECT" "$LOG" || fail "no message about the missing postgres"
 
 step "install: script in bin/, daily timer and service of the user"
 mkdir -p "$DEPLOY_DIR/releases/r1"

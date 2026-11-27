@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Database backups of the pilot production (ADR-0144), run as `deploy` on the server.
 #
-#   backup.sh run [--if-running]  pg_dump (custom format) of database `sfa` from the postgres container
-#                                 of the project, encrypted with age to the public key of the env file,
-#                                 PUT into the backup bucket with its write-only key; a check-in of
-#                                 the Sentry cron monitor `db-backup`. --if-running: no postgres
-#                                 container yet (first deploy) is not an error.
+#   backup.sh run [--before-deploy]  pg_dump (custom format) of database `sfa` from the postgres
+#                                 container of the project, encrypted with age to the public key of
+#                                 the env file, PUT into the backup bucket with its write-only key and
+#                                 Content-MD5 (the bucket has Object Lock); a check-in of the Sentry
+#                                 cron monitor `db-backup`. --before-deploy: the first deploy (no
+#                                 release in <deploy dir>/current yet) has nothing to back up and
+#                                 succeeds; on any other a stopped Postgres is an error.
 #   backup.sh install             copies this script to <deploy dir>/bin/ and enables the daily
 #                                 systemd timer of this user (01:30 UTC) that runs it
 #
@@ -13,7 +15,8 @@
 # DEPLOY_ENV=production): BACKUP_S3_ENDPOINT, BACKUP_REGION, BACKUP_BUCKET, BACKUP_FORCE_PATH_STYLE,
 # BACKUP_KEY_ID, BACKUP_APPLICATION_KEY, BACKUP_AGE_RECIPIENT, SENTRY_DSN_API, SENTRY_ENVIRONMENT.
 # The file is read line by line, never sourced. Keys reach curl in a config file on a pipe, not on
-# the command line. Prints the object name, its size and the outcome only. Needs age and curl 7.75+.
+# the command line. Prints the object name, its size and the outcome only. Needs age, curl 7.75+,
+# openssl (Content-MD5) and jq (the check-in).
 # Restore: docs/runbooks/db-restore.md (the private age key stays with the owner, not on the server).
 set -euo pipefail
 
@@ -81,21 +84,25 @@ checkin() {
 }
 
 cmd_run() {
-  local if_running="${1-}"
+  local mode="${1-}"
+  case "$mode" in "" | --before-deploy) ;; *) die "usage: backup.sh run [--before-deploy]" ;; esac
   check_env_file
-  command -v age >/dev/null || die "age is not installed (apt install age)"
-  command -v curl >/dev/null || die "curl is not installed"
+  # The first deploy: no release has run, there is no database to back up yet.
+  if [ "$mode" = --before-deploy ] && [ ! -s "$DEPLOY_DIR/current" ]; then
+    log "no release of $PROJECT has run yet (first deploy): nothing to back up"
+    return 0
+  fi
+  local tool
+  for tool in age curl openssl jq; do
+    command -v "$tool" >/dev/null || die "$tool is not installed (as root: apt install $tool)"
+  done
 
   local container
   container="$(docker ps --filter "label=com.docker.compose.project=$PROJECT" \
     --filter "label=com.docker.compose.service=postgres" --format '{{.Names}}' | head -n 1)"
   if [ -z "$container" ]; then
-    if [ "$if_running" = --if-running ]; then
-      log "no postgres container of $PROJECT yet (first deploy): nothing to back up"
-      return 0
-    fi
     checkin error
-    die "no running postgres container of project $PROJECT"
+    die "no running postgres container of project $PROJECT; nothing was backed up"
   fi
 
   local endpoint region bucket path_style key_id recipient
@@ -136,9 +143,12 @@ cmd_run() {
   else
     url="${endpoint/:\/\//://$bucket.}/$object"
   fi
-  # S3 signature v4 by curl; the write-only key can PUT, not read or delete.
+  # S3 signature v4 by curl. Content-MD5: S3 requires it for an upload under Object Lock retention
+  # (the default retention of the backup bucket), and the store checks the bytes it got.
+  local md5
+  md5="$(openssl dgst -md5 -binary "$file" | base64)"
   if ! curl -fsS --max-time 600 --retry 3 --retry-all-errors --retry-delay 10 -o /dev/null \
-    --aws-sigv4 "aws:amz:$region:s3" -T "$file" -K - <<<"user = \"$key_id:$(setting BACKUP_APPLICATION_KEY)\"
+    -H "Content-MD5: $md5" --aws-sigv4 "aws:amz:$region:s3" -T "$file" -K - <<<"user = \"$key_id:$(setting BACKUP_APPLICATION_KEY)\"
 url = \"$url\""; then
     checkin error
     die "upload to the backup bucket $bucket failed (key, bucket, endpoint or network)"
@@ -194,5 +204,5 @@ EOF
 case "${1-}" in
   run) cmd_run "${2-}" ;;
   install) cmd_install ;;
-  *) die "usage: backup.sh run [--if-running] | install" ;;
+  *) die "usage: backup.sh run [--before-deploy] | install" ;;
 esac

@@ -378,10 +378,11 @@ if grep -E '\$\{(ADMIN|API)_HOST\}' "$WORK/nginx.conf" >/dev/null; then fail "ng
 
 step "S0-S4: verify catches a port outside 127.0.0.1 and a role with BYPASSRLS"
 # It also carries the photo storage key (only the API and the worker may have it), DB_KEY_SECRET,
-# the Claude key (only the API) and a connector secret key (the API and the worker).
+# the Claude key (only the API), a connector secret key (the API and the worker) and the key of the
+# database backups (no container, ADR-0144).
 docker run -d --rm --name "$PROJECT-stray" --label "com.docker.compose.project=$PROJECT" \
   --label com.docker.compose.service=stray -e S3_SECRET_ACCESS_KEY=stray -e DB_KEY_SECRET=stray \
-  -e ANTHROPIC_API_KEY=stray -e CONNECTOR_SECRET_KEY=stray \
+  -e ANTHROPIC_API_KEY=stray -e CONNECTOR_SECRET_KEY=stray -e BACKUP_APPLICATION_KEY=stray \
   -p "0.0.0.0:$STRAY_PORT:8080" "$ADMIN_SRC" >/dev/null
 if deploy good verify; then fail "verify missed a port on 0.0.0.0"; fi
 grep -q "publishes 0.0.0.0:$STRAY_PORT" "$LOG" || fail "verify does not name the published port"
@@ -390,6 +391,7 @@ grep -q "stray container has DB_KEY_SECRET" "$LOG" || fail "verify missed DB_KEY
 grep -q "stray container has ANTHROPIC_API_KEY" "$LOG" || fail "verify missed ANTHROPIC_API_KEY outside the API"
 grep -q "stray container has a connector secret key" "$LOG" ||
   fail "verify missed a connector secret key outside the API and the worker"
+grep -q "stray container has the backup key" "$LOG" || fail "verify missed the backup key in a container"
 docker rm -f "$PROJECT-stray" >/dev/null
 pg() { docker exec "$PROJECT-postgres-1" psql -q -U postgres -d sfa -c "$1"; }
 pg "ALTER ROLE sfa_app BYPASSRLS"
