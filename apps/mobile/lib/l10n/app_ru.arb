@@ -215,6 +215,7 @@
   "updateVersions": "Установлена {installed}, нужна {required} или новее",
   "updateChecking": "Проверяем…",
   "updateCheckAgain": "Проверить снова",
+  "updateOpenStore": "Обновить",
   "updateAvailable": "Доступно обновление · {version}",
   "updateAvailableHint": "Установите новую версию из TestFlight или App Distribution.",
   "dismiss": "Скрыть",

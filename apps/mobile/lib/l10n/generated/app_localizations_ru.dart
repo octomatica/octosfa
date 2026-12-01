@@ -836,6 +836,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get updateCheckAgain => 'Проверить снова';
 
   @override
+  String get updateOpenStore => 'Обновить';
+
+  @override
   String updateAvailable(String version) {
     return 'Доступно обновление · $version';
   }

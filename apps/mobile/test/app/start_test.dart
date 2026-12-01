@@ -1,0 +1,224 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
+import 'package:sfa/app/app_loader.dart';
+import 'package:sfa/app/start.dart';
+import 'package:sfa/config/app_config.dart';
+import 'package:sfa/sfa.dart';
+import 'package:sfa/security/secure_store.dart';
+import 'package:sfa/sync/app_version.dart';
+
+import '../helpers/fake_api.dart';
+import '../helpers/fake_ports.dart';
+import '../helpers/still_octopus.dart';
+
+/// The entry point of OctoSFA as a package (ADR-0145 p. 3), with the plugins replaced: what a host
+/// app gets from `startSfa` and what it is told back.
+void main() {
+  late Directory support;
+  late FakeApi api;
+  late List<String> calls;
+  SfaBackgroundTaskIds? ids;
+
+  setUp(() {
+    stillOctopus();
+    support = Directory.systemTemp.createTempSync('sfa_start_test');
+    FlutterSecureStorage.setMockInitialValues({});
+    api = FakeApi();
+    api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());
+    api.routes[logoutPath] = (_, _) => const FakeReply(204);
+    calls = [];
+    ids = null;
+  });
+
+  tearDown(() => support.deleteSync(recursive: true));
+
+  SfaPlatform platform() => SfaPlatform(
+    supportDirectory: () async => support,
+    initializeBackground: () async => calls.add('background'),
+    startPush: () async {
+      calls.add('push');
+      return null;
+    },
+    backgroundTasks: (value) {
+      ids = value;
+      return null;
+    },
+    notifications: null,
+    pushNotices: null,
+    ports: FakePorts(),
+    store: SecureStore(const FlutterSecureStorage()),
+    http: api,
+  );
+
+  Future<Widget> start(
+    WidgetTester tester, {
+    SfaMode mode = SfaMode.standalone,
+    SfaLogin? initialLogin,
+    VoidCallback? onSignedOut,
+    SfaBackgroundTaskIds backgroundTasks = SfaBackgroundTaskIds.standalone,
+  }) async => (await tester.runAsync(
+    () => startSfa(
+      mode: mode,
+      initialLogin: initialLogin,
+      onSignedOut: onSignedOut,
+      backgroundTasks: backgroundTasks,
+      config: const AppConfig(apiBaseUrl: 'http://api.test'),
+      platform: platform(),
+    ),
+  ))!;
+
+  /// Lets the files and the database answer (real I/O) until [finder] shows.
+  Future<void> until(WidgetTester tester, Finder finder) async {
+    for (var i = 0; i < 100 && finder.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      // Fake time too: the clients' timers.
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(finder, findsOneWidget);
+  }
+
+  /// Takes the app off the screen: the loader closes the database (real I/O).
+  Future<void> stop(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pump(Duration.zero);
+  }
+
+  final signInButton = find.byKey(const Key('login.submit'));
+  final project = find.text('Demo Merch');
+
+  testWidgets('returns the app without runApp and without Sentry', (
+    tester,
+  ) async {
+    final app = await start(tester);
+    await tester.pump();
+
+    expect(app, isA<AppLoader>());
+    expect(find.byType(AppLoader), findsNothing, reason: 'no runApp');
+    expect(Sentry.isEnabled, isFalse);
+    expect(calls, ['background', 'push']);
+
+    await tester.pumpWidget(app);
+    await until(tester, signInButton);
+    expect(ids, same(SfaBackgroundTaskIds.standalone));
+    await stop(tester);
+  });
+
+  testWidgets('standalone: the data stays in the support directory', (
+    tester,
+  ) async {
+    await tester.pumpWidget(await start(tester));
+    await until(tester, signInButton);
+
+    expect(File('${support.path}/sfa.db').existsSync(), isTrue);
+    expect(Directory('${support.path}/sfa').existsSync(), isFalse);
+    await stop(tester);
+  });
+
+  testWidgets(
+    'embedded: the data goes to <support>/sfa, the host\'s task names are used',
+    (tester) async {
+      const host = SfaBackgroundTaskIds.withPrefix('ly.automatica.octosfa');
+      await tester.pumpWidget(
+        await start(tester, mode: SfaMode.embedded, backgroundTasks: host),
+      );
+      await until(tester, signInButton);
+
+      expect(File('${support.path}/sfa/sfa.db').existsSync(), isTrue);
+      expect(File('${support.path}/sfa.db').existsSync(), isFalse);
+      expect(ids, same(host));
+      await stop(tester);
+    },
+  );
+
+  testWidgets('initialLogin without a password: the email is in its field', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      await start(tester, initialLogin: const SfaLogin('field@example.test')),
+    );
+    await until(tester, signInButton);
+
+    final email = tester.widget<TextField>(
+      find.byKey(const Key('login.email')),
+    );
+    final password = tester.widget<TextField>(
+      find.byKey(const Key('login.password')),
+    );
+    expect(email.controller!.text, 'field@example.test');
+    expect(password.controller!.text, isEmpty);
+    expect(api.count(loginPath), 0);
+    await stop(tester);
+  });
+
+  testWidgets(
+    'initialLogin with a password signs in at once; the API sees sfaVersion; '
+    '«Sign out» tells the host',
+    (tester) async {
+      var signedOut = 0;
+      await tester.pumpWidget(
+        await start(
+          tester,
+          initialLogin: const SfaLogin(
+            'field@example.test',
+            password: 'secret',
+          ),
+          onSignedOut: () => signedOut++,
+        ),
+      );
+      await until(tester, project);
+
+      expect(api.count(loginPath), 1);
+      final login = api.requests.firstWhere((r) => r.path == loginPath);
+      expect(login.headers[appVersionHeader], sfaVersion);
+      final body = jsonEncode(api.bodies[api.requests.indexOf(login)]);
+      expect(body, contains('"password":"secret"'));
+      expect(body, contains('"app_version":"$sfaVersion"'));
+      expect(signedOut, 0);
+
+      await tester.tap(find.byKey(const Key('account.menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('account.signOut')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('signOut.confirm')));
+      await until(tester, signInButton);
+
+      expect(signedOut, 1);
+      // A later sign-in screen of this start does not sign in again by itself.
+      expect(api.count(loginPath), 1);
+      final email = tester.widget<TextField>(
+        find.byKey(const Key('login.email')),
+      );
+      expect(email.controller!.text, isEmpty);
+      await stop(tester);
+    },
+  );
+
+  testWidgets('a wrong password of the host form shows on the sign-in screen '
+      'with the email filled in (В2)', (tester) async {
+    api.routes[loginPath] = (_, _) =>
+        FakeReply(401, error(401, 'Invalid email or password'));
+    await tester.pumpWidget(
+      await start(
+        tester,
+        initialLogin: const SfaLogin('field@example.test', password: 'wrong'),
+      ),
+    );
+    await until(tester, find.byKey(const Key('login.error')));
+
+    final email = tester.widget<TextField>(
+      find.byKey(const Key('login.email')),
+    );
+    expect(email.controller!.text, 'field@example.test');
+    await stop(tester);
+  });
+}

@@ -67,8 +67,8 @@ class AppDependencies {
   /// (ADR-0022). [appVersion] goes with every request and is compared with the minimum version
   /// (ADR-0044); null — not told, never «update the app». [language] gives the reminder its texts
   /// (ADR-0094 p. 9); null — English. With [messaging] and [pushNotices] the app receives push
-  /// (ADR-0116); the token goes with the language of [language]. Other parameters replace platform
-  /// parts in tests.
+  /// (ADR-0116); the token goes with the language of [language]. [storeUrl] is the store page of a
+  /// host app for «Update the app» (ADR-0145 p. 8). Other parameters replace platform parts in tests.
   static Future<AppDependencies> create(
     AppConfig config, {
     SecureStore? store,
@@ -87,6 +87,7 @@ class AppDependencies {
     LanguageController? language,
     PushMessaging? messaging,
     PushNotices? pushNotices,
+    Uri? storeUrl,
   }) async {
     loadTimeZones();
     final secrets = store ?? SecureStore();
@@ -147,6 +148,7 @@ class AppDependencies {
       gallery: gallery ?? const PluginGallerySource(),
       photosDirectory: Directory('${directory.path}/photos'),
       onError: onSyncError,
+      storeUrl: storeUrl,
       // ADR-0042 p. 9: the test hook of acceptance S3-9, only in the staging build.
       deleteDatabaseKey: config.stagingBuild ? secrets.forgetAllForTest : null,
       about: AboutApp(

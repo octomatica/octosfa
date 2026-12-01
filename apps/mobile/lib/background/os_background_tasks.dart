@@ -5,7 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../config/app_config.dart';
-import '../device/device_registration.dart';
+import '../app/version.dart';
 import '../errors/error_reporting.dart';
 import '../l10n/language.dart';
 import '../reminders/end_of_day_reminder.dart';
@@ -17,10 +17,16 @@ import 'background_tasks.dart';
 /// (`test/architecture_test.dart`): WorkManager on Android, BGTaskScheduler on iOS (ADR-0022,
 /// ADR-0046).
 class OsBackgroundTasks implements BackgroundTasks {
-  const OsBackgroundTasks({this.ios});
+  const OsBackgroundTasks({
+    this.ios,
+    this.ids = SfaBackgroundTaskIds.standalone,
+  });
 
   /// Stands for the platform in tests.
   final bool? ios;
+
+  /// Names of the tasks: OctoSFA's own, or those of the host app (ADR-0145 p. 10).
+  final SfaBackgroundTaskIds ids;
 
   /// Registers [backgroundDispatcher] with the plugin; once per start of the app. A failure is
   /// reported, not thrown: without the task the app still sends when open (ADR-0022).
@@ -41,13 +47,13 @@ class OsBackgroundTasks implements BackgroundTasks {
   Future<void> scheduleUpload() => (ios ?? Platform.isIOS)
       // iOS: a processing task; when it runs is up to iOS (В3, ADR-0015).
       ? Workmanager().registerProcessingTask(
-          uploadTask,
-          uploadTask,
+          ids.upload,
+          ids.upload,
           constraints: _network,
         )
       : Workmanager().registerOneOffTask(
-          uploadTask,
-          uploadTask,
+          ids.upload,
+          ids.upload,
           constraints: _network,
           existingWorkPolicy: ExistingWorkPolicy.keep,
           backoffPolicy: BackoffPolicy.exponential,
@@ -61,14 +67,14 @@ class OsBackgroundTasks implements BackgroundTasks {
   @override
   Future<void> schedulePeriodicSync() => (ios ?? Platform.isIOS)
       ? Workmanager().registerPeriodicTask(
-          syncTask,
-          syncTask,
+          ids.sync,
+          ids.sync,
           initialDelay: syncPeriod,
           constraints: _network,
         )
       : Workmanager().registerPeriodicTask(
-          syncTask,
-          syncTask,
+          ids.sync,
+          ids.sync,
           frequency: syncPeriod,
           constraints: _network,
           // A schedule already running keeps its timing; a changed one is updated in place.
@@ -77,12 +83,12 @@ class OsBackgroundTasks implements BackgroundTasks {
           backoffPolicyDelay: const Duration(seconds: 30),
         );
 
-  /// Android: a one-off [syncTask] with network after a push that asks for a sync (ADR-0120). A
+  /// Android: a one-off sync task ([SfaBackgroundTaskIds.sync]) with network after a push that asks for a sync (ADR-0120). A
   /// sync of an earlier push still waiting or running is followed by this one, not replaced: what
   /// changed after its pull comes too.
   Future<void> schedulePushSync() => Workmanager().registerOneOffTask(
-    pushSyncTask,
-    syncTask,
+    ids.pushSync,
+    ids.sync,
     constraints: _network,
     // appendOrReplace in WorkManager.
     existingWorkPolicy: ExistingWorkPolicy.update,
@@ -92,7 +98,7 @@ class OsBackgroundTasks implements BackgroundTasks {
 
   @override
   Future<void> cancelPeriodicSync() =>
-      Workmanager().cancelByUniqueName(syncTask);
+      Workmanager().cancelByUniqueName(ids.sync);
 }
 
 /// Entry point of the background isolate: the plugin runs it on its own Flutter engine. Both tasks
@@ -115,18 +121,12 @@ Future<bool> runSyncTask({
 }
 
 Future<bool> _sync(AppConfig config) async {
-  String? version;
-  try {
-    version = await installedAppVersion();
-  } catch (error, stack) {
-    // The outbox still goes: the server never refuses it by version (ADR-0044).
-    ErrorReporting.report(error, stack);
-  }
   return backgroundSync(
     config,
     onSkipped: ErrorReporting.backgroundSkipped,
     onError: ErrorReporting.report,
-    appVersion: version,
+    // OctoSFA's own version, also inside a host app (ADR-0145 p. 8).
+    appVersion: sfaVersion,
     afterSession: (deps) async {
       // The language the user chose in the app, read again: it may have changed since.
       final language = LanguageController.load(

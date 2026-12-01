@@ -8,9 +8,10 @@
 #   tool/staging.sh run --release -d <device>  # build, install and start on a connected phone
 #   tool/staging.sh build ipa                  # iOS archive (on a Mac, signed by Xcode)
 #
-# SENTRY_DSN and STADIA_MAPS_API_KEY come from the environment, never from the repository (ADR-0006,
-# ADR-0048); without the DSN the build reports no errors, without the key the day map has no tiles
-# (grey background, markers and route still shown).
+# SFA_SENTRY_DSN and SFA_STADIA_MAPS_API_KEY come from the environment, never from the repository
+# (ADR-0006, ADR-0048); without the DSN the build reports no errors, without the key the day map has
+# no tiles (grey background, markers and route still shown). Names of OctoSFA's dart-defines carry
+# the SFA_ prefix (ADR-0145 p. 6).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 flutter_cmd=${FLUTTER:-fvm flutter}
@@ -29,14 +30,14 @@ if [ "${command[0]}" = build ]; then
 fi
 
 args=(--flavor staging --dart-define-from-file=config/staging.json)
-if [ -n "${SENTRY_DSN:-}" ]; then
-  args+=("--dart-define=SENTRY_DSN=$SENTRY_DSN")
+if [ -n "${SFA_SENTRY_DSN:-}" ]; then
+  args+=("--dart-define=SFA_SENTRY_DSN=$SFA_SENTRY_DSN")
 else
-  echo "warning: SENTRY_DSN is not set: errors of this build do not reach Sentry" >&2
+  echo "warning: SFA_SENTRY_DSN is not set: errors of this build do not reach Sentry" >&2
 fi
-if [ -n "${STADIA_MAPS_API_KEY:-}" ]; then
-  args+=("--dart-define=STADIA_MAPS_API_KEY=$STADIA_MAPS_API_KEY")
+if [ -n "${SFA_STADIA_MAPS_API_KEY:-}" ]; then
+  args+=("--dart-define=SFA_STADIA_MAPS_API_KEY=$SFA_STADIA_MAPS_API_KEY")
 else
-  echo "warning: STADIA_MAPS_API_KEY is not set: the day map of this build shows no tiles" >&2
+  echo "warning: SFA_STADIA_MAPS_API_KEY is not set: the day map of this build shows no tiles" >&2
 fi
 exec "${flutter[@]}" "${command[@]}" "${args[@]}" "$@"

@@ -198,6 +198,40 @@ void main() {
     });
   });
 
+  test(
+    'ADR-0145 p. 10: a host app schedules the tasks under its own names',
+    () async {
+      const ids = SfaBackgroundTaskIds.withPrefix('ly.automatica.octosfa');
+      expect(SfaBackgroundTaskIds.standalone.upload, uploadTask);
+      expect(SfaBackgroundTaskIds.standalone.sync, syncTask);
+      expect(SfaBackgroundTaskIds.standalone.pushSync, pushSyncTask);
+      expect(
+        [ids.upload, ids.sync, ids.pushSync],
+        [
+          'ly.automatica.octosfa.upload',
+          'ly.automatica.octosfa.sync',
+          'ly.automatica.octosfa.sync.push',
+        ],
+      );
+
+      await const OsBackgroundTasks(ios: false, ids: ids).scheduleUpload();
+      expect(platform.calls['oneOff']?['uniqueName'], ids.upload);
+      expect(platform.calls['oneOff']?['taskName'], ids.upload);
+      await const OsBackgroundTasks(ios: true, ids: ids).scheduleUpload();
+      expect(platform.calls['processing']?['uniqueName'], ids.upload);
+      for (final ios in [false, true]) {
+        await OsBackgroundTasks(ios: ios, ids: ids).schedulePeriodicSync();
+        expect(platform.calls['periodic']?['uniqueName'], ids.sync);
+        expect(platform.calls['periodic']?['taskName'], ids.sync);
+      }
+      await const OsBackgroundTasks(ids: ids).schedulePushSync();
+      expect(platform.calls['oneOff']?['uniqueName'], ids.pushSync);
+      expect(platform.calls['oneOff']?['taskName'], ids.sync);
+      await const OsBackgroundTasks(ids: ids).cancelPeriodicSync();
+      expect(platform.calls['cancel'], {'uniqueName': ids.sync});
+    },
+  );
+
   test('signing out cancels the periodic sync', () async {
     await const OsBackgroundTasks(ios: false).cancelPeriodicSync();
     expect(platform.calls['cancel'], {'uniqueName': syncTask});

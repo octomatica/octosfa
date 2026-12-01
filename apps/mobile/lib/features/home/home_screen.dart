@@ -333,10 +333,14 @@ class _HomeScreenState extends State<HomeScreen> {
         final status = snapshot.data ?? const SyncStatus();
         // Only between visits and after the outbox is sent (RFC-4 «Чего нет», ADR-0044).
         if (status.appBlocked) {
+          final store = widget.work.storeUrl;
           return UpdateAppScreen(
             projectName: widget.session.project.name,
             status: status,
             onCheck: sync.syncNow,
+            onOpenStore: store == null
+                ? null
+                : () => widget.work.links.open(store),
           );
         }
         _latest = status;

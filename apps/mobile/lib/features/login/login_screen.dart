@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../auth/initial_login.dart';
 import '../../auth/session.dart';
 import '../../l10n/language.dart';
 import '../../session/session_bloc.dart';
@@ -21,6 +22,7 @@ class LoginScreen extends StatefulWidget {
     this.accessRevoked = false,
     this.unlock = false,
     this.onSignedIn,
+    this.initialLogin,
   });
 
   /// Came here because the refresh token was rejected.
@@ -36,6 +38,10 @@ class LoginScreen extends StatefulWidget {
   /// Called on success instead of telling the [SessionBloc] (there is none before the data opens).
   final void Function(Session session)? onSignedIn;
 
+  /// What the host app's sign-in form had (ADR-0145 p. 2): the email goes in its field; with a
+  /// password the screen signs in at once, and a failure shows here with the email filled in.
+  final SfaLogin? initialLogin;
+
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
@@ -43,6 +49,21 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final login = widget.initialLogin;
+    if (login == null) return;
+    _email.text = login.email;
+    final password = login.password;
+    // The password does not go in its field: after a failure it is typed again.
+    if (password != null && password.isNotEmpty) {
+      context.read<LoginBloc>().add(
+        LoginSubmitted(email: login.email, password: password),
+      );
+    }
+  }
 
   @override
   void dispose() {

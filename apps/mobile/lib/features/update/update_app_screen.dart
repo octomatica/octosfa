@@ -7,17 +7,22 @@ import '../../ui/tokens/tokens.dart';
 /// «Update the app» (RFC-1 «Минимальная версия приложения», RFC-4 «Чего нет», ADR-0044): this app
 /// is older than the minimum version, no visit is in progress and everything is sent, so the work
 /// stops here until the app is updated. «Check again» syncs: the minimum may have been lowered.
+/// Inside a host app «Update» opens the host's store page (ADR-0145 p. 8).
 class UpdateAppScreen extends StatelessWidget {
   const UpdateAppScreen({
     super.key,
     required this.projectName,
     required this.status,
     this.onCheck,
+    this.onOpenStore,
   });
 
   final String projectName;
   final SyncStatus status;
   final Future<void> Function()? onCheck;
+
+  /// Opens the store page of the app; null — no such button (OctoSFA's own app).
+  final Future<bool> Function()? onOpenStore;
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +30,7 @@ class UpdateAppScreen extends StatelessWidget {
     final installed = status.installedAppVersion;
     final required = status.requiredAppVersion;
     final check = onCheck;
+    final store = onOpenStore;
     return Scaffold(
       appBar: AppBar(title: Text(projectName)),
       body: SafeArea(
@@ -53,6 +59,14 @@ class UpdateAppScreen extends StatelessWidget {
                 key: const Key('update.versions'),
                 style: text.bodyMedium,
                 textAlign: TextAlign.center,
+              ),
+            ],
+            if (store != null) ...[
+              const SizedBox(height: SfaSpacing.xl),
+              FilledButton(
+                key: const Key('update.store'),
+                onPressed: store,
+                child: Text(context.l10n.updateOpenStore),
               ),
             ],
             if (check != null) ...[

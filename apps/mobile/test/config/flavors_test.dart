@@ -108,4 +108,24 @@ void main() {
       contains('name="ic_launcher_background"'),
     );
   });
+
+  test(
+    'ADR-0145 p. 3: inside a host app the flavor is the host\'s, not checked',
+    () {
+      final start = File('lib/app/start.dart').readAsStringSync();
+      expect(
+        start,
+        contains(
+          'AppConfig.fromEnvironment(embedded: mode == SfaMode.embedded)',
+        ),
+      );
+      final config = File('lib/config/app_config.dart').readAsStringSync();
+      expect(config, contains('flavor: embedded ? null : appFlavor'));
+      // A host's flavor named «staging» does not ask for the staging configuration.
+      expect(
+        AppConfig.parse('https://api.sfa.octomatica.io').stagingBuild,
+        isFalse,
+      );
+    },
+  );
 }

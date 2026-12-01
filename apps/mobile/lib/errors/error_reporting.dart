@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
+import '../app/version.dart';
 import '../auth/session.dart';
 import '../config/app_config.dart';
 
@@ -104,6 +105,14 @@ abstract final class ErrorReporting {
       ..beforeSend = scrubEvent
       ..beforeBreadcrumb = scrubBreadcrumb;
   }
+
+  /// The `sfa_version` tag, OctoSFA's own version, on the events that follow (ADR-0145 p. 5, p. 8):
+  /// inside a host app the release of an event is the host's. No-op without Sentry.
+  static Future<void> tagVersion() async =>
+      Sentry.configureScope((scope) => scope.setTag(versionTag, sfaVersion));
+
+  /// Name of the tag of [tagVersion].
+  static const versionTag = 'sfa_version';
 
   /// The user id and the `project` tag of [session] on the events that follow; null clears them.
   static Future<void> setSession(Session? session) async =>

@@ -7,15 +7,15 @@
 # upload, the lane stops before building if TestFlight already has it.
 #
 # APP_STORE_CONNECT_API_KEY_ID, APP_STORE_CONNECT_API_ISSUER_ID and APP_STORE_CONNECT_API_KEY_PATH
-# come from the environment (fastlane/Fastfile). SENTRY_DSN and STADIA_MAPS_API_KEY are asked for
-# without echo when not set, so they stay out of shell history (ADR-0006).
+# come from the environment (fastlane/Fastfile). SFA_SENTRY_DSN and SFA_STADIA_MAPS_API_KEY are
+# asked for without echo when not set, so they stay out of shell history (ADR-0006).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 for name in APP_STORE_CONNECT_API_KEY_ID APP_STORE_CONNECT_API_ISSUER_ID APP_STORE_CONNECT_API_KEY_PATH; do
   [ -n "${!name:-}" ] || { echo "error: $name is not set (apps/mobile/CLAUDE.md, «Тестовая сборка staging»)" >&2; exit 1; }
 done
-for name in SENTRY_DSN STADIA_MAPS_API_KEY; do
+for name in SFA_SENTRY_DSN SFA_STADIA_MAPS_API_KEY; do
   if [ -z "${!name:-}" ]; then
     read -rsp "$name: " value </dev/tty
     echo >&2

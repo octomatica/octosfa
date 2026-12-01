@@ -26,7 +26,7 @@ import 'package:sfa/sync/sync_service.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:uuid/uuid.dart';
 
-const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
+const apiBaseUrl = String.fromEnvironment('SFA_API_BASE_URL');
 const fieldWorker = String.fromEnvironment('E2E_FIELD_EMAIL');
 const password = String.fromEnvironment('E2E_PASSWORD');
 const outletId = String.fromEnvironment('E2E_OUTLET_ID');

@@ -12,6 +12,40 @@ const syncTask = 'io.octomatica.sfa.sync';
 /// periodic one, which a one-off work of the same unique name would replace.
 const pushSyncTask = 'io.octomatica.sfa.sync.push';
 
+/// Names of the background tasks of the OS (ADR-0145 p. 10): the WorkManager unique names on
+/// Android, the BGTaskScheduler identifiers on iOS, which `Info.plist` and `AppDelegate` of the app
+/// list. OctoSFA's own app uses [standalone]; a host app passes ids with its bundle id prefix.
+class SfaBackgroundTaskIds {
+  const SfaBackgroundTaskIds({
+    required this.upload,
+    required this.sync,
+    required this.pushSync,
+  });
+
+  /// `<prefix>.upload`, `<prefix>.sync`, `<prefix>.sync.push`: the ids of the app with the bundle id
+  /// [prefix] (Apple recommends it as the prefix of BGTaskScheduler identifiers).
+  const SfaBackgroundTaskIds.withPrefix(String prefix)
+    : upload = '$prefix.upload',
+      sync = '$prefix.sync',
+      pushSync = '$prefix.sync.push';
+
+  /// The ids of OctoSFA's own app.
+  static const standalone = SfaBackgroundTaskIds(
+    upload: uploadTask,
+    sync: syncTask,
+    pushSync: pushSyncTask,
+  );
+
+  /// The upload after going to the background (as [uploadTask]).
+  final String upload;
+
+  /// The periodic sync (as [syncTask]).
+  final String sync;
+
+  /// The one-off sync after a push (as [pushSyncTask]).
+  final String pushSync;
+}
+
 /// Name of the port the app's isolate serves while a user is signed in: a background task asks it
 /// to sync instead of running its own session (ADR-0022 p. 3).
 const appSyncPort = 'io.octomatica.sfa.sync.app';

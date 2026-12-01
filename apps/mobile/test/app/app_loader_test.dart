@@ -1,12 +1,19 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/app/app_loader.dart';
 import 'package:sfa/app/dependencies.dart';
 import 'package:sfa/auth/auth_errors.dart';
+import 'package:sfa/auth/initial_login.dart';
+import 'package:sfa/config/app_config.dart';
 import 'package:sfa/auth/session.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/security/key_recovery.dart';
 import 'package:sfa/security/secure_store.dart';
+
+import '../helpers/fake_api.dart';
 
 void main() {
   testWidgets('S1-M3: a failing key storage shows a message with a retry', (
@@ -80,6 +87,56 @@ void main() {
       expect(attempts, 2);
     },
   );
+
+  testWidgets('the unlock sign-in takes the host\'s login (ADR-0145 p. 2)', (
+    tester,
+  ) async {
+    final recovery = _FakeRecovery();
+    await tester.pumpWidget(
+      AppLoader(
+        create: () async => throw DatabaseLockedException('db-1', recovery),
+        initialLogin: const SfaLogin('f@x.test', password: 'pw'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(recovery.signIns, [('f@x.test', 'pw')]);
+  });
+
+  testWidgets('taken off the screen, it closes the database (a host app may '
+      'start OctoSFA again, ADR-0145 p. 2)', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final dir = Directory.systemTemp.createTempSync('sfa_loader_test');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final deps = (await tester.runAsync(
+      () => AppDependencies.create(
+        const AppConfig(apiBaseUrl: 'http://api.test'),
+        store: SecureStore(const FlutterSecureStorage()),
+        dataDirectory: dir,
+        device: FakeDevice(),
+      ),
+    ))!;
+    await tester.pumpWidget(AppLoader(create: () async => deps));
+    await tester.pump();
+    await tester.pump();
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pump(Duration.zero);
+
+    final closed = await tester.runAsync(() async {
+      try {
+        await deps.database.customSelect('SELECT 1').get();
+        return false;
+      } on StateError {
+        return true;
+      }
+    });
+    expect(closed, isTrue);
+  });
 }
 
 class _FakeRecovery implements KeyRecovery {

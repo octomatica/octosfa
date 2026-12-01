@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/app/field_work.dart';
 import 'package:sfa/auth/session.dart';
 import 'package:sfa/data/db/database.dart';
+import 'package:sfa/device/links.dart';
 import 'package:sfa/features/home/home_screen.dart';
 import 'package:sfa/sync/sync_status.dart';
 import 'package:sfa/ui/tokens/tokens.dart';
@@ -169,6 +170,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const Key('tab.outlets')), findsNothing);
+      // OctoSFA's own app: no store button, as before (ADR-0145 p. 8).
+      expect(find.byKey(const Key('update.store')), findsNothing);
 
       await tapKey(tester, 'update.check');
       expect(syncs, 1);
@@ -179,6 +182,28 @@ void main() {
       expect(find.byKey(const Key('tab.outlets')), findsOneWidget);
     },
   );
+
+  testScreens('inside a host app «Update» opens the host\'s store page '
+      '(ADR-0145 p. 8, L-9)', (tester) async {
+    final links = _Links();
+    final store = Uri.parse(
+      'https://play.google.com/store/apps/details?id=ly.automatica.octosfa',
+    );
+    work = fieldWork(
+      db,
+      dir,
+      appVersion: installed,
+      links: links,
+      storeUrl: store,
+    );
+    await show(tester);
+    await emit(tester, required);
+    expect(find.text('Update'), findsOneWidget);
+
+    await tapKey(tester, 'update.store');
+    expect(links.opened, [store]);
+    expect(syncs, 0);
+  });
 
   test(
     'appBlocked needs the update, no visit in progress and an empty outbox',
@@ -203,4 +228,14 @@ void main() {
       expect(running.visitInProgress, isTrue);
     },
   );
+}
+
+class _Links implements LinkOpener {
+  final opened = <Uri>[];
+
+  @override
+  Future<bool> open(Uri link) async {
+    opened.add(link);
+    return true;
+  }
 }

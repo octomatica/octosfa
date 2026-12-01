@@ -56,6 +56,7 @@ class FieldWork {
     this.chatGallery = const PluginMultiGallerySource(),
     this.chatFiles = const PluginChatFileSource(),
     this.links = const PluginLinkOpener(),
+    this.storeUrl,
     this.notifications,
     this.orders,
     FileOpener? fileOpener,
@@ -122,8 +123,12 @@ class FieldWork {
   /// Files of a chat message: the system picker of documents (ADR-0114).
   final ChatFileSource chatFiles;
 
-  /// Opens a file of a chat message in the phone's app for it (ADR-0114).
+  /// Opens a file of a chat message in the phone's app for it (ADR-0114), and [storeUrl].
   final LinkOpener links;
+
+  /// The store page of the host app that embeds OctoSFA: «Update the app» opens it (ADR-0145
+  /// p. 8). Null in OctoSFA's own app: the screen has no such button, as before.
+  final Uri? storeUrl;
 
   /// Opens a downloaded file of a chat message on Android, without a copy in Downloads; null on
   /// iOS, which shows the file by its link (ADR-0114 p. 3).

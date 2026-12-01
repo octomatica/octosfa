@@ -193,7 +193,7 @@ SQL
 
   cat >"$here/stack.json" <<JSON
 {
-  "API_BASE_URL": "http://localhost:$port",
+  "SFA_API_BASE_URL": "http://localhost:$port",
   "E2E_FIELD_EMAIL": "$field_email",
   "E2E_OBSERVER_EMAIL": "$observer_email",
   "E2E_PASSWORD": "$user_password",

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../auth/auth_repository.dart';
+import '../auth/initial_login.dart';
 import '../background/background_tasks.dart';
 import '../errors/error_reporting.dart';
 import '../l10n/language.dart';
@@ -29,6 +30,8 @@ class SfaApp extends StatefulWidget {
     this.reminder,
     this.push,
     this.language,
+    this.initialLogin,
+    this.onSignedOut,
   });
 
   final AuthRepository auth;
@@ -51,6 +54,15 @@ class SfaApp extends StatefulWidget {
 
   /// The language of the interface (ADR-0094); null — the phone's, not kept (widget tests).
   final LanguageController? language;
+
+  /// The sign-in of a host app handed over (ADR-0145 p. 2): the first sign-in screen of this start
+  /// takes it; a user already signed in ignores it.
+  final SfaLogin? initialLogin;
+
+  /// The user signed out with «Sign out»: a host app shows its own sign-in screen then (ADR-0145
+  /// p. 2). Not called when the session ended by itself (expired, access revoked): that screen of
+  /// OctoSFA tells why.
+  final VoidCallback? onSignedOut;
 
   @override
   State<SfaApp> createState() => _SfaAppState();
@@ -87,6 +99,10 @@ class _SfaAppState extends State<SfaApp> {
                   ask: widget.reminder!.ask,
                 ),
         );
+
+  /// Taken by the first sign-in screen only: never again after a sign-in.
+  late SfaLogin? _initialLogin = widget.initialLogin;
+  bool _signedIn = false;
 
   StreamSubscription<int>? _pending;
   StreamSubscription<DateTime>? _pushFlush;
@@ -132,7 +148,10 @@ class _SfaAppState extends State<SfaApp> {
   void _onSession(SessionState state) {
     // Error reports carry the user id and the project of the session (task 0.11).
     ErrorReporting.setSession(state is SessionSignedIn ? state.session : null);
+    final wasSignedIn = _signedIn;
+    _signedIn = state is SessionSignedIn;
     if (state is SessionSignedIn) {
+      _initialLogin = null;
       _scheduler?.start();
       _followOutbox();
       unawaited(widget.push?.signedIn(state.session));
@@ -153,6 +172,9 @@ class _SfaAppState extends State<SfaApp> {
         await widget.push?.signedOut();
         await widget.reminder?.update();
       }());
+      if (wasSignedIn && !state.expired && !state.revoked) {
+        widget.onSignedOut?.call();
+      }
     } else {
       _scheduler?.stop();
     }
@@ -206,6 +228,7 @@ class _SfaAppState extends State<SfaApp> {
                 work: widget.work,
                 sync: _controls,
                 push: widget.push,
+                initialLogin: () => _initialLogin,
               ),
             ),
           ),
@@ -220,11 +243,13 @@ class _SessionGate extends StatelessWidget {
     required this.work,
     required this.sync,
     required this.push,
+    required this.initialLogin,
   });
 
   final FieldWork work;
   final SyncControls? sync;
   final PushService? push;
+  final SfaLogin? Function() initialLogin;
 
   @override
   Widget build(BuildContext context) {
@@ -234,7 +259,11 @@ class _SessionGate extends StatelessWidget {
         SessionUnknown() => const Scaffold(),
         SessionSignedOut(:final expired, :final revoked) => BlocProvider(
           create: (context) => LoginBloc(context.read<AuthRepository>()),
-          child: LoginScreen(sessionExpired: expired, accessRevoked: revoked),
+          child: LoginScreen(
+            sessionExpired: expired,
+            accessRevoked: revoked,
+            initialLogin: initialLogin(),
+          ),
         ),
         SessionSignedIn(:final session) => HomeScreen(
           session: session,

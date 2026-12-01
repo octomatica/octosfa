@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:sfa/app/field_work.dart';
+import 'package:sfa/device/links.dart';
 import 'package:sfa/auth/session.dart';
 import 'package:sfa/chat/messenger.dart';
 import 'package:sfa/data/db/database.dart';
@@ -263,6 +264,8 @@ FieldWork fieldWork(
   Messenger Function(Session session)? messenger,
   NotificationSettings? notifications,
   bool orders = false,
+  LinkOpener? links,
+  Uri? storeUrl,
 }) {
   var n = 0;
   final data = FieldData(db, appVersion: appVersion);
@@ -299,6 +302,8 @@ FieldWork fieldWork(
     pdfView: const FakePdfView(),
     messenger: messenger,
     notifications: notifications,
+    links: links ?? const PluginLinkOpener(),
+    storeUrl: storeUrl,
     newId: () => '00000000-0000-4000-8000-${(++n).toString().padLeft(12, '0')}',
   );
 }
