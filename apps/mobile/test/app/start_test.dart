@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:sfa/app/app_loader.dart';
 import 'package:sfa/app/start.dart';
+import 'package:sfa/background/os_background_tasks.dart';
 import 'package:sfa/config/app_config.dart';
 import 'package:sfa/sfa.dart';
 import 'package:sfa/security/secure_store.dart';
@@ -220,5 +221,44 @@ void main() {
     );
     expect(email.controller!.text, 'field@example.test');
     await stop(tester);
+  });
+
+  testWidgets('without a config it reads the SFA_ dart-defines: a build '
+      'without them fails with the hint', (tester) async {
+    Object? error;
+    await tester.runAsync(() async {
+      try {
+        await startSfa(mode: SfaMode.embedded, platform: platform());
+      } catch (e) {
+        error = e;
+      }
+    });
+    expect(
+      error,
+      isA<StateError>().having(
+        (e) => e.message,
+        'message',
+        contains('SFA_API_BASE_URL'),
+      ),
+    );
+  });
+
+  test('the platform by default: the OS tasks under the given names, no push '
+      'without Firebase', () async {
+    final host = SfaBackgroundTaskIds.withPrefix(
+      ['ly', 'automatica'].join('.'),
+    );
+    final tasks = const SfaPlatform().backgroundTasks(host);
+    expect(tasks, isA<OsBackgroundTasks>());
+    expect((tasks! as OsBackgroundTasks).ids, same(host));
+    expect(host.sync, 'ly.automatica.sync');
+    expect(await const SfaPlatform().startPush(), isNull);
+  });
+
+  test('SfaLogin never shows its password', () {
+    final login = SfaLogin(['field', 'example.test'].join('@'), password: 'pw');
+    expect(login.toString(), isNot(contains('pw')));
+    expect(login.toString(), isNot(contains('field@')));
+    expect(SfaLogin(login.email).password, isNull);
   });
 }
