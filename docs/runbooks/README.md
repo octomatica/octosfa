@@ -1,6 +1,6 @@
 # Runbooks
 
-Что делать, когда что-то сломалось на staging. Пишутся для владельца: шаги по порядку, команды целиком, без значений секретов. Production ([#271](https://github.com/champion-automatica/octosfa/issues/271)) получит те же runbooks со своими адресами.
+Что делать, когда что-то сломалось на staging или на production пилота ([ADR-0144](../adr/0144-pilot-production.md), [infra/production/README.md](../../infra/production/README.md)). Пишутся для владельца: шаги по порядку, команды целиком, без значений секретов. На production те же команды идут с `octosfa-production` вместо `octosfa-staging` (каталог `~/octosfa-production`, контейнеры `octosfa-production-*`) и адресами `sfa.octomatica.io`, `api.sfa.octomatica.io`. Полный production — [#271](https://github.com/champion-automatica/octosfa/issues/271).
 
 | Runbook | Когда открывать |
 | --- | --- |
@@ -11,6 +11,7 @@
 | [connector-secret.md](connector-secret.md) | заказ не уходит вебхуком (`failed`, «secret cannot be decrypted»), смена ключа `CONNECTOR_SECRET_KEY`, утечка секрета вебхука проекта |
 | [android-signing-key.md](android-signing-key.md) | где лежит ключ подписи Android, как сделать копию и восстановить |
 | [gdpr-requests.md](gdpr-requests.md) | клиент просит удалить данные сотрудника или проекта (GDPR) |
+| [db-restore.md](db-restore.md) | production: письмо о мониторе `db-backup`, ежемесячное проверочное восстановление бэкапа, база потеряна или испорчена |
 
 Общее для всех команд на сервере (под `deploy`, из `~/octosfa-staging`):
 
@@ -24,4 +25,4 @@ dc() { docker compose -p octosfa-staging --env-file .env -f "releases/$REL/compo
 
 Не печатайте `.env` и `docker inspect` контейнеров: там значения секретов. Подробно об устройстве staging — [infra/CLAUDE.md](../../infra/CLAUDE.md#staging).
 
-Решения: алерты — [ADR-0092](../adr/0092-alerts-in-sentry.md), секреты — [ADR-0006](../adr/0006-staging-secrets.md), релизы мобилки — [ADR-0069](../adr/0069-mobile-versioning-and-releases.md), запросы GDPR — [ADR-0091](../adr/0091-gdpr-erasure-commands.md), вебхук заказов — [ADR-0134](../adr/0134-order-connectors-webhook.md).
+Решения: алерты — [ADR-0092](../adr/0092-alerts-in-sentry.md), секреты — [ADR-0006](../adr/0006-staging-secrets.md), релизы мобилки — [ADR-0069](../adr/0069-mobile-versioning-and-releases.md), запросы GDPR — [ADR-0091](../adr/0091-gdpr-erasure-commands.md), вебхук заказов — [ADR-0134](../adr/0134-order-connectors-webhook.md), production пилота и бэкапы — [ADR-0144](../adr/0144-pilot-production.md).

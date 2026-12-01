@@ -3,8 +3,8 @@ name: Deploy staging
 # Task 0.9: staging from `main` (RFC-3 «Окружения и доставка»), secrets of GitHub Environment
 # `staging` (ADR-0006, names — ADR-0010), shared server with rootless Docker of `deploy` (ADR-0010).
 # Runs after CI is green on a push to main; by hand (workflow_dispatch from main) to redeploy a
-# commit of main. Images go to the server over SSH (docker save | docker load): no registry
-# credentials live on the server.
+# commit of main. The deploy job is deploy-server.yml, shared with production (ADR-0144). Images go
+# to the server over SSH (docker save | docker load): no registry credentials live on the server.
 
 on:
   workflow_run:
@@ -28,12 +28,6 @@ concurrency:
 defaults:
   run:
     shell: bash
-
-env:
-  ADMIN_ORIGIN: https://staging.sfa.octomatica.io
-  API_ORIGIN: https://api.staging.sfa.octomatica.io
-  # Relative to the home of the deploy user on the server; deploy.sh uses the same default.
-  DEPLOY_DIR: octosfa-staging
 
 jobs:
   # Which commit, and whether to deploy it at all. No secrets here.
@@ -69,233 +63,17 @@ jobs:
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           fi
 
+  # The deploy itself is shared with production (ADR-0144): same steps, same checks of S0-S4.
   deploy:
-    name: Deploy to staging
+    name: Deploy
     needs: resolve
     if: needs.resolve.outputs.deploy == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment:
-      name: staging
-      url: https://staging.sfa.octomatica.io
-    env:
-      SSH_HOST: ${{ vars.SSH_HOST }}
-      SSH_USER: ${{ vars.SSH_USER }}
-      API_LOCAL_PORT: ${{ vars.API_LOCAL_PORT }}
-      ADMIN_LOCAL_PORT: ${{ vars.ADMIN_LOCAL_PORT }}
-      # Sentry (task 0.11): where source maps of the admin go; optional with SENTRY_AUTH_TOKEN.
-      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
-      SENTRY_PROJECT_ADMIN: ${{ vars.SENTRY_PROJECT_ADMIN }}
-      # Photo storage, Backblaze B2 (task 1.13); the keys are secrets of the env file step.
-      B2_BUCKET_PHOTOS: ${{ vars.B2_BUCKET_PHOTOS }}
-      B2_S3_ENDPOINT: ${{ vars.B2_S3_ENDPOINT }}
-      B2_REGION: ${{ vars.B2_REGION }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.resolve.outputs.sha }}
-          persist-credentials: false
-
-      - name: Deploy log
-        id: commit
-        env:
-          SHA: ${{ needs.resolve.outputs.sha }}
-        run: |
-          sha="$SHA"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          # Everything the deploy prints also goes here; the last step scans it for secret values.
-          echo "LOG=$RUNNER_TEMP/deploy.log" >> "$GITHUB_ENV"
-          echo "deploying $sha" | tee -a "$RUNNER_TEMP/deploy.log"
-
-      - name: Variables and secrets of Environment staging are set (names only)
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
-          SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
-          SENTRY_DSN_ADMIN: ${{ secrets.SENTRY_DSN_ADMIN }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
-          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
-          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          CONNECTOR_SECRET_KEY: ${{ secrets.CONNECTOR_SECRET_KEY }}
-        run: |
-          [ -n "$CONNECTOR_SECRET_KEY" ] ||
-            echo "::warning::CONNECTOR_SECRET_KEY is not set: orders are not sent to webhooks, webhook secrets cannot be issued"
-          [ -n "$FCM_SERVICE_ACCOUNT_JSON" ] ||
-            echo "::warning::FCM_SERVICE_ACCOUNT_JSON is not set: push notifications are off"
-          [ -n "$ANTHROPIC_API_KEY" ] ||
-            echo "::warning::ANTHROPIC_API_KEY is not set: the help assistant of the admin is off"
-          missing=()
-          for name in SSH_HOST SSH_USER API_LOCAL_PORT ADMIN_LOCAL_PORT SSH_PRIVATE_KEY SSH_KNOWN_HOSTS \
-            SENTRY_DSN_API SENTRY_DSN_ADMIN B2_KEY_ID B2_APPLICATION_KEY B2_BUCKET_PHOTOS B2_S3_ENDPOINT B2_REGION; do
-            [ -n "${!name}" ] || missing+=("$name")
-          done
-          if [ -n "$SENTRY_AUTH_TOKEN" ]; then
-            for name in SENTRY_ORG SENTRY_PROJECT_ADMIN; do
-              [ -n "${!name}" ] || missing+=("$name (needed with SENTRY_AUTH_TOKEN)")
-            done
-          else
-            echo "::warning::SENTRY_AUTH_TOKEN is not set: admin source maps are not uploaded, its stack traces in Sentry stay minified"
-          fi
-          if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::error::not set in Environment staging: ${missing[*]}"
-            exit 1
-          fi
-
-      - name: Env file (built on the runner, mode 600, never printed)
-        env:
-          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
-          SFA_OWNER_DB_PASSWORD: ${{ secrets.SFA_OWNER_DB_PASSWORD }}
-          SFA_APP_DB_PASSWORD: ${{ secrets.SFA_APP_DB_PASSWORD }}
-          SFA_PLATFORM_DB_PASSWORD: ${{ secrets.SFA_PLATFORM_DB_PASSWORD }}
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          DB_KEY_SECRET: ${{ secrets.DB_KEY_SECRET }}
-          PLATFORM_ADMIN_EMAIL: ${{ secrets.PLATFORM_ADMIN_EMAIL }}
-          PLATFORM_ADMIN_PASSWORD: ${{ secrets.PLATFORM_ADMIN_PASSWORD }}
-          SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
-          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
-          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
-          # Optional (ADR-0117 п. 8): the FCM key of the worker; empty — push is off.
-          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
-          # Optional (ADR-0122): the key of the help assistant, only for the API; empty — it is off.
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          # Optional (ADR-0134 п. 2): the key of the webhook secrets of orders (API and worker) and,
-          # only while it is changed, the previous one (worker); empty — webhooks are off.
-          CONNECTOR_SECRET_KEY: ${{ secrets.CONNECTOR_SECRET_KEY }}
-          CONNECTOR_SECRET_KEY_PREVIOUS: ${{ secrets.CONNECTOR_SECRET_KEY_PREVIOUS }}
-          # Not a secret (ADR-0044): an Environment variable, empty — no minimum.
-          MIN_APP_VERSION: ${{ vars.MIN_APP_VERSION }}
-          # Not secrets (ADR-0122 п. 2, 8): Environment variables, empty — the defaults of the API.
-          ASSISTANT_MODEL: ${{ vars.ASSISTANT_MODEL }}
-          ASSISTANT_USER_DAILY_LIMIT: ${{ vars.ASSISTANT_USER_DAILY_LIMIT }}
-          ASSISTANT_CLIENT_MONTHLY_LIMIT: ${{ vars.ASSISTANT_CLIENT_MONTHLY_LIMIT }}
-        run: |
-          umask 077
-          infra/staging/make-env.sh > "$RUNNER_TEMP/staging.env" 2> >(tee -a "$LOG" >&2)
-
-      # The commit sha is the release in Sentry (task 0.11). The admin DSN ends up in the public
-      # bundle by nature; the auth token is a build secret (no layer, no build arg) for the upload
-      # of source maps, which never reach nginx.
-      - name: Build images
-        env:
-          SHA: ${{ steps.commit.outputs.sha }}
-          VITE_SENTRY_DSN: ${{ secrets.SENTRY_DSN_ADMIN }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-        run: |
-          upload=()
-          [ -z "$SENTRY_AUTH_TOKEN" ] || upload=(--secret "id=sentry_auth_token,env=SENTRY_AUTH_TOKEN")
-          docker build -f apps/api/Dockerfile --build-arg "SENTRY_RELEASE=$SHA" \
-            -t "octosfa-api:$SHA" . 2>&1 | tee -a "$LOG"
-          docker build -f apps/admin/Dockerfile --build-arg "VITE_API_BASE_URL=$API_ORIGIN" \
-            --build-arg VITE_SENTRY_DSN --build-arg VITE_SENTRY_ENVIRONMENT=staging \
-            --build-arg "VITE_SENTRY_RELEASE=$SHA" --build-arg "SENTRY_ORG=$SENTRY_ORG" \
-            --build-arg "SENTRY_PROJECT=$SENTRY_PROJECT_ADMIN" \
-            "${upload[@]}" -t "octosfa-admin:$SHA" . 2>&1 | tee -a "$LOG"
-
-      - name: SSH key of the deploy user
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
-        run: |
-          install -d -m 700 ~/.ssh
-          (umask 077 && printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key)
-          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          cat > ~/.ssh/config <<EOF
-          Host staging
-            HostName $SSH_HOST
-            User $SSH_USER
-            IdentityFile ~/.ssh/deploy_key
-            IdentitiesOnly yes
-            BatchMode yes
-            StrictHostKeyChecking yes
-            ServerAliveInterval 30
-          EOF
-
-      - name: Upload release files
-        env:
-          SHA: ${{ steps.commit.outputs.sha }}
-        run: |
-          tar -cz -C infra/staging compose.yaml deploy.sh check-server.sh -C ../postgres owner.sql |
-            ssh staging "mkdir -p '$DEPLOY_DIR/releases/$SHA' && tar -xz -C '$DEPLOY_DIR/releases/$SHA'" 2>&1 | tee -a "$LOG"
-
-      - name: Server is ready (rootless Docker, linger, resource limit)
-        env:
-          SHA: ${{ steps.commit.outputs.sha }}
-        run: ssh staging "bash '$DEPLOY_DIR/releases/$SHA/check-server.sh'" 2>&1 | tee -a "$LOG"
-
-      - name: Env file to the server (mode 600)
-        run: |
-          ssh staging "umask 077 && cat > '$DEPLOY_DIR/.env.new' && chmod 600 '$DEPLOY_DIR/.env.new' && mv '$DEPLOY_DIR/.env.new' '$DEPLOY_DIR/.env'" \
-            < "$RUNNER_TEMP/staging.env" 2>&1 | tee -a "$LOG"
-          rm -f "$RUNNER_TEMP/staging.env"
-
-      - name: Images to the server
-        env:
-          SHA: ${{ steps.commit.outputs.sha }}
-        run: |
-          docker save "octosfa-api:$SHA" "octosfa-admin:$SHA" | gzip -1 |
-            ssh staging "bash '$DEPLOY_DIR/releases/$SHA/deploy.sh' load" 2>&1 | tee -a "$LOG"
-
-      - name: Photo bucket reachable, migrations, new API precheck, rollout, S0-S4 checks (previous release stays on failure)
-        env:
-          SHA: ${{ steps.commit.outputs.sha }}
-        run: ssh staging "bash '$DEPLOY_DIR/releases/$SHA/deploy.sh' up '$SHA'" 2>&1 | tee -a "$LOG"
-
-      - name: "S0-S4 once more, on its own: ports only on 127.0.0.1, API as sfa_app/sfa_platform, env file 600"
-        env:
-          SHA: ${{ steps.commit.outputs.sha }}
-        run: ssh staging "bash '$DEPLOY_DIR/releases/$SHA/deploy.sh' verify" 2>&1 | tee -a "$LOG"
-
-      - name: "S0-S1, S0-S2: health over HTTPS, admin page, CORS"
-        run: |
-          {
-            curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$API_ORIGIN/health"
-            echo
-            page="$(curl -fsS "$ADMIN_ORIGIN/login")"
-            grep -q '<div id="root">' <<<"$page" || { echo "::error::admin does not serve the app"; exit 1; }
-            echo "admin: login page served"
-            headers="$(curl -fsS -o /dev/null -D - -X OPTIONS -H "Origin: $ADMIN_ORIGIN" \
-              -H 'Access-Control-Request-Method: POST' "$API_ORIGIN/api/admin/v1/auth/login")"
-            grep -qi "^access-control-allow-origin: $ADMIN_ORIGIN" <<<"$headers" ||
-              { echo "::error::API does not allow CORS from $ADMIN_ORIGIN"; exit 1; }
-            echo "API: CORS allows $ADMIN_ORIGIN"
-          } 2>&1 | tee -a "$LOG"
-
-      - name: No secret values in the deploy log
-        if: always()
-        env:
-          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
-          SFA_OWNER_DB_PASSWORD: ${{ secrets.SFA_OWNER_DB_PASSWORD }}
-          SFA_APP_DB_PASSWORD: ${{ secrets.SFA_APP_DB_PASSWORD }}
-          SFA_PLATFORM_DB_PASSWORD: ${{ secrets.SFA_PLATFORM_DB_PASSWORD }}
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          DB_KEY_SECRET: ${{ secrets.DB_KEY_SECRET }}
-          PLATFORM_ADMIN_EMAIL: ${{ secrets.PLATFORM_ADMIN_EMAIL }}
-          PLATFORM_ADMIN_PASSWORD: ${{ secrets.PLATFORM_ADMIN_PASSWORD }}
-          SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
-          SENTRY_DSN_ADMIN: ${{ secrets.SENTRY_DSN_ADMIN }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
-          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
-          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          CONNECTOR_SECRET_KEY: ${{ secrets.CONNECTOR_SECRET_KEY }}
-          CONNECTOR_SECRET_KEY_PREVIOUS: ${{ secrets.CONNECTOR_SECRET_KEY_PREVIOUS }}
-        run: |
-          [ -f "$LOG" ] || { echo "no deploy log"; exit 0; }
-          # The FCM key spans lines: look for the line of the env file and the first line of the
-          # private key instead (scan-log.sh greps each value as one string).
-          FCM_JSON_LINE="$(jq -c . <<<"${FCM_SERVICE_ACCOUNT_JSON:-null}" 2>/dev/null || true)"
-          FCM_KEY_LINE="$(jq -r '.private_key // empty' <<<"${FCM_SERVICE_ACCOUNT_JSON:-null}" 2>/dev/null |
-            sed -n 2p || true)"
-          [ "$FCM_JSON_LINE" != null ] || FCM_JSON_LINE=""
-          export FCM_JSON_LINE FCM_KEY_LINE
-          infra/staging/scan-log.sh "$LOG" POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD SFA_APP_DB_PASSWORD \
-            SFA_PLATFORM_DB_PASSWORD JWT_SECRET DB_KEY_SECRET PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD \
-            SENTRY_DSN_API SENTRY_DSN_ADMIN SENTRY_AUTH_TOKEN B2_KEY_ID B2_APPLICATION_KEY \
-            FCM_JSON_LINE FCM_KEY_LINE ANTHROPIC_API_KEY CONNECTOR_SECRET_KEY CONNECTOR_SECRET_KEY_PREVIOUS
-
-      - name: Remove the key and the env file from the runner
-        if: always()
-        run: rm -f ~/.ssh/deploy_key "$RUNNER_TEMP/staging.env"
+    # No secrets are passed: the called job declares the Environment and reads only its secrets, so a
+    # repository secret of the same name never leaks in (ADR-0144 п. 3).
+    uses: ./.github/workflows/deploy-server.yml
+    with:
+      environment: staging
+      sha: ${{ needs.resolve.outputs.sha }}
+      admin_origin: https://staging.sfa.octomatica.io
+      api_origin: https://api.staging.sfa.octomatica.io
+      deploy_dir: octosfa-staging

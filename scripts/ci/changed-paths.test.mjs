@@ -128,6 +128,20 @@ test("mobile code triggers dart, mobile-it and the flows only", () => {
   });
 });
 
+test("the deploy scripts of staging and production and their workflows trigger the staging job", () => {
+  for (const file of [
+    "infra/staging/deploy.sh",
+    "infra/staging/nginx/octosfa.conf",
+    "infra/production/backup.sh",
+    ".github/workflows/deploy-staging.yml",
+    ".github/workflows/deploy-production.yml",
+    ".github/workflows/deploy-server.yml",
+  ]) {
+    assert.equal(filters([file]).staging, "true", file);
+  }
+  assert.equal(filters(["infra/production/README.md"]).staging, "false");
+});
+
 test("a Maestro flow triggers the flows", () => {
   assert.equal(filters(["apps/mobile/maestro/s1-7.yaml"]).mobile_flows, "true");
 });

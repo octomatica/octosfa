@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Builds the env file of staging (ADR-0006, names — ADR-0010) from variables of the deploy job and
-# prints it to stdout. The caller writes it to a file with mode 600 and never prints it.
+# Builds the env file of staging (ADR-0006, names — ADR-0010) or of the pilot production (ADR-0144)
+# from variables of the deploy job and prints it to stdout. DEPLOY_ENV names the environment
+# (`staging` when unset); it becomes SENTRY_ENVIRONMENT of the API and the worker. Production also
+# needs the backup settings (BACKUP_*, B2_BUCKET_BACKUPS), which only backup.sh on the server reads.
+# The caller writes it to a file with mode 600 and never prints it.
 # Connection strings are composed here from the passwords (they are not separate secrets).
 # Errors name the variable, never its value.
 set -euo pipefail
@@ -22,9 +25,21 @@ settings=(API_LOCAL_PORT ADMIN_LOCAL_PORT ADMIN_ORIGIN)
 # Environment staging does not set it, B2 takes the default `false` (bucket in the host name).
 storage=(B2_KEY_ID B2_APPLICATION_KEY B2_BUCKET_PHOTOS B2_S3_ENDPOINT B2_REGION)
 force_path_style="${S3_FORCE_PATH_STYLE:-false}"
+deploy_env="${DEPLOY_ENV:-staging}"
+# Database backups of production (ADR-0144): a write-only key of the backup bucket of the same B2
+# account (endpoint and region of the photo bucket) and the public age key the dumps are encrypted to.
+backup=()
+[ "$deploy_env" != production ] || backup=(BACKUP_B2_KEY_ID BACKUP_B2_APPLICATION_KEY B2_BUCKET_BACKUPS BACKUP_AGE_RECIPIENT)
 
 problems=()
-for name in "${secrets[@]}" "${settings[@]}" "${storage[@]}"; do
+case "$deploy_env" in
+  staging | production) label="$deploy_env" ;;
+  *)
+    label=deploy
+    problems+=("DEPLOY_ENV must be staging or production")
+    ;;
+esac
+for name in "${secrets[@]}" "${settings[@]}" "${storage[@]}" "${backup[@]}"; do
   value="${!name-}"
   if [ -z "$value" ]; then
     problems+=("$name is not set")
@@ -95,6 +110,25 @@ fi
 if [ -n "${B2_BUCKET_PHOTOS-}" ] && ! [[ "$B2_BUCKET_PHOTOS" =~ ^[a-z0-9][a-z0-9-]{4,61}[a-z0-9]$ ]]; then
   problems+=("B2_BUCKET_PHOTOS must be a bucket name: 6-63 lowercase letters, digits and hyphens")
 fi
+if [ -n "${B2_BUCKET_BACKUPS-}" ] && ! [[ "$B2_BUCKET_BACKUPS" =~ ^[a-z0-9][a-z0-9-]{4,61}[a-z0-9]$ ]]; then
+  problems+=("B2_BUCKET_BACKUPS must be a bucket name: 6-63 lowercase letters, digits and hyphens")
+fi
+if [ -n "${B2_BUCKET_BACKUPS-}" ] && [ "${B2_BUCKET_BACKUPS-}" = "${B2_BUCKET_PHOTOS-}" ]; then
+  problems+=("B2_BUCKET_BACKUPS must not be the photo bucket")
+fi
+# The backup key goes into a curl config file (backup.sh): no quote, no backslash, no space.
+for name in BACKUP_B2_KEY_ID BACKUP_B2_APPLICATION_KEY; do
+  if [ -n "${!name-}" ] && ! [[ "${!name}" =~ ^[A-Za-z0-9+/=_.-]+$ ]]; then
+    problems+=("$name must be a B2 key: letters, digits and + / = _ . -")
+  fi
+done
+if [ -n "${BACKUP_B2_KEY_ID-}" ] && [ "${BACKUP_B2_KEY_ID-}" = "${B2_KEY_ID-}" ]; then
+  problems+=("BACKUP_B2_KEY_ID must be a key of its own, not the photo key")
+fi
+# An age public key (age-keygen -y): age1 and 58 characters of bech32.
+if [ -n "${BACKUP_AGE_RECIPIENT-}" ] && ! [[ "$BACKUP_AGE_RECIPIENT" =~ ^age1[02-9ac-hj-np-z]{58}$ ]]; then
+  problems+=("BACKUP_AGE_RECIPIENT must be an age public key like age1… (age-keygen -y)")
+fi
 # Optional (ADR-0116, ADR-0117 п. 8): the FCM service account of the worker; empty — push is off.
 # The JSON key spans lines: it is checked and written compact (jq -c), on one line.
 fcm_json=""
@@ -129,7 +163,7 @@ if [ -n "${MIN_APP_VERSION-}" ] && ! [[ "$MIN_APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[
   problems+=("MIN_APP_VERSION must be a version like 1.4.0 or 1.4.0+12")
 fi
 if [ "${#problems[@]}" -gt 0 ]; then
-  printf 'staging env: %s\n' "${problems[@]}" >&2
+  printf '%s\n' "${problems[@]/#/$label env: }" >&2
   exit 1
 fi
 
@@ -137,7 +171,8 @@ uri() { jq -rn --arg v "$1" '$v | @uri'; }
 db_url() { printf 'postgres://%s:%s@postgres:5432/sfa' "$1" "$(uri "$2")"; }
 
 line() { printf "%s='%s'\n" "$1" "$2"; }
-echo "# Written by the deploy workflow from GitHub Environment staging. Do not edit or print."
+echo "# Written by the deploy workflow from GitHub Environment $deploy_env. Do not edit or print."
+line SENTRY_ENVIRONMENT "$deploy_env"
 for name in "${secrets[@]}" "${settings[@]}"; do
   line "$name" "${!name}"
 done
@@ -158,3 +193,12 @@ line ANTHROPIC_API_KEY "${ANTHROPIC_API_KEY-}"
 line ASSISTANT_MODEL "${ASSISTANT_MODEL-}"
 line ASSISTANT_USER_DAILY_LIMIT "${ASSISTANT_USER_DAILY_LIMIT-}"
 line ASSISTANT_CLIENT_MONTHLY_LIMIT "${ASSISTANT_CLIENT_MONTHLY_LIMIT-}"
+if [ "${#backup[@]}" -gt 0 ]; then
+  line BACKUP_S3_ENDPOINT "$B2_S3_ENDPOINT"
+  line BACKUP_REGION "$B2_REGION"
+  line BACKUP_BUCKET "$B2_BUCKET_BACKUPS"
+  line BACKUP_FORCE_PATH_STYLE "$force_path_style"
+  line BACKUP_KEY_ID "$BACKUP_B2_KEY_ID"
+  line BACKUP_APPLICATION_KEY "$BACKUP_B2_APPLICATION_KEY"
+  line BACKUP_AGE_RECIPIENT "$BACKUP_AGE_RECIPIENT"
+fi

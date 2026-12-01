@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Staging deploy on the server, run as `deploy` with its rootless Docker (ADR-0010), normally by
-# .github/workflows/deploy-staging.yml. Layout of DEPLOY_DIR (default ~/octosfa-staging):
+# Deploy of staging (ADR-0010) and of the pilot production (ADR-0144) on the server, run as `deploy`
+# with its rootless Docker, normally by .github/workflows/deploy-staging.yml or deploy-production.yml
+# (both through deploy-server.yml). Layout of DEPLOY_DIR (~/octosfa-staging, ~/octosfa-production):
 #   .env                 secrets and ports, mode 600 (written by the workflow, ADR-0006)
 #   releases/<release>/  this script, compose.yaml, owner.sql of a release (<release> = commit sha)
 #   current, previous    the running release and the one before it
@@ -18,8 +19,17 @@
 # Never prints the env file or secret values.
 set -euo pipefail
 
-DEPLOY_DIR="${DEPLOY_DIR:-$HOME/octosfa-staging}"
-PROJECT="${COMPOSE_PROJECT:-octosfa-staging}"
+# The deploy directory is the one this script was uploaded to (<dir>/releases/<release>/deploy.sh),
+# so a command typed on the server acts on its own environment; elsewhere — ~/octosfa-staging.
+# The compose project is named after the directory: octosfa-staging, octosfa-production.
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ "$(basename "$(dirname "$script_dir")")" = releases ]; then
+  default_dir="$(dirname "$(dirname "$script_dir")")"
+else
+  default_dir="$HOME/octosfa-staging"
+fi
+DEPLOY_DIR="${DEPLOY_DIR:-$default_dir}"
+PROJECT="${COMPOSE_PROJECT:-$(basename "$DEPLOY_DIR")}"
 ENV_FILE="$DEPLOY_DIR/.env"
 # Releases kept on the server (directories and images) besides the current and the previous one.
 KEEP="${KEEP_RELEASES:-3}"
@@ -305,6 +315,12 @@ verify_release() {
       docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" |
       cut -d= -f1 | grep -xE 'CONNECTOR_SECRET_KEY|CONNECTOR_SECRET_KEY_PREVIOUS' >/dev/null; then
       problems+=("${service:-$container} container has a connector secret key")
+    fi
+    # The key of the database backups (ADR-0144): only backup.sh on the server reads it from the
+    # env file, no container gets it.
+    if docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" |
+      cut -d= -f1 | grep -xE 'BACKUP_KEY_ID|BACKUP_APPLICATION_KEY' >/dev/null; then
+      problems+=("${service:-$container} container has the backup key")
     fi
     # The key of the Claude API (ADR-0122): only the API asks the model.
     if docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" |

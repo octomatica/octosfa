@@ -544,7 +544,7 @@ jobs:
       - name: Install actionlint (pinned)
         run: scripts/ci/install-actionlint.sh
       # shellcheck is on GitHub's runner; its `info` notes (e.g. ssh arguments expanded locally on
-      # purpose in deploy-staging.yml) are not failures.
+      # purpose in deploy-server.yml) are not failures.
       - name: Workflows (actionlint)
         env:
           SHELLCHECK_OPTS: --severity=warning
@@ -557,9 +557,10 @@ jobs:
       - name: CHANGELOG.md and pubspec.yaml agree
         run: node scripts/release/mobile-release.mjs lint
 
-  # Task 0.9: the staging deploy scripts against the local Docker of the runner — env file, migrations,
+  # Task 0.9: the server deploy scripts against the local Docker of the runner — env file, migrations,
   # rollout, rollback on a failed health check or migration (S0-S3), checks of S0-S4, no secrets in
-  # the log. The real deploy is .github/workflows/deploy-staging.yml.
+  # the log; the database backup of production (ADR-0144). The real deploys are deploy-staging.yml
+  # and deploy-production.yml (both through deploy-server.yml).
   staging:
     name: Staging deploy scripts
     needs: changes
@@ -569,7 +570,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Shell scripts (shellcheck)
-        run: shellcheck infra/staging/*.sh infra/staging/server/*.sh
+        run: shellcheck infra/staging/*.sh infra/staging/server/*.sh infra/production/*.sh
       - name: Images
         run: |
           docker build -f apps/api/Dockerfile --build-arg "SENTRY_RELEASE=$GITHUB_SHA" -t octosfa-api:ci .
@@ -577,6 +578,12 @@ jobs:
             -t octosfa-admin:ci .
       - name: Deploy, verify, rollback (S0-S1, S0-S3, S0-S4 locally)
         run: infra/staging/test.sh octosfa-api:ci octosfa-admin:ci
+      # ADR-0144: the database backup of production (pg_dump, age, write-only key) and its restore.
+      - name: Database backup and restore (production)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age >/dev/null
+          infra/production/backup.test.sh
 
   # Gate 6 (ADR-0005): until the first release, migrations of the PR are applied on top of the
   # schema of the base commit (`main`) filled with its gate/seed.sql. After slice 7 the base

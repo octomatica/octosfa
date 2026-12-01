@@ -1,6 +1,6 @@
-# infra — локальное окружение и staging
+# infra — локальное окружение, staging и production пилота
 
-Корневой [CLAUDE.md](../CLAUDE.md) действует. Здесь локальный docker compose (RFC-3, «Окружения и доставка», local) и staging ([ниже](#staging), задача 0.9). Production — срез 7.
+Корневой [CLAUDE.md](../CLAUDE.md) действует. Здесь локальный docker compose (RFC-3, «Окружения и доставка», local), staging ([ниже](#staging), задача 0.9) и облегчённый production пилота ([ниже](#production-пилота), [ADR-0144](../docs/adr/0144-pilot-production.md)). Полный production — [#271](https://github.com/champion-automatica/octosfa/issues/271).
 
 ## Что поднимается
 
@@ -43,13 +43,13 @@ docker compose --env-file .env -f infra/compose.yaml logs -f postgres   # лог
 
 **Как устроен.**
 - Общий сервер; всё работает в rootless Docker пользователя `deploy` (без root, `sudo` и группы `docker`). Лимит памяти и CPU — на всего пользователя (`user-<uid>.slice`).
-- TLS и домены — nginx сервера (шаблон `staging/nginx/octosfa-staging.conf`): `staging.sfa.octomatica.io` → админка на `127.0.0.1:$ADMIN_LOCAL_PORT`, `api.staging.sfa.octomatica.io` → API на `127.0.0.1:$API_LOCAL_PORT`. Postgres наружу не публикуется.
+- TLS и домены — nginx сервера (шаблон `staging/nginx/octosfa.conf`, домены — параметры `ADMIN_HOST`/`API_HOST`, общий с production): `staging.sfa.octomatica.io` → админка на `127.0.0.1:$ADMIN_LOCAL_PORT`, `api.staging.sfa.octomatica.io` → API на `127.0.0.1:$API_LOCAL_PORT`. Postgres наружу не публикуется.
 - `staging/compose.yaml`: `postgres`, `valkey`, `api`, `worker`, `admin` и одноразовые `storage-check` (HEAD бакета фото, 1.13), `db-owner` (создаёт `sfa_owner`), `migrate` (миграции под `sfa_owner`, пароли `sfa_app`/`sfa_platform`), `platform-admin` (первый Platform admin, команда 0.6), `gdpr` (запросы GDPR вручную, 7.5, [ADR-0091](../docs/adr/0091-gdpr-erasure-commands.md), [runbook](../docs/runbooks/gdpr-requests.md); `deploy.sh` его не запускает). Каждый сервис получает только свои переменные: пароль `sfa_owner` есть только у `migrate` и `gdpr`, ключ хранилища фото — только у `api`, `worker` (превью, [ADR-0067](../docs/adr/0067-photo-thumbnails-and-photo-report-api.md)), `storage-check` и `gdpr`, API подключается как `sfa_app` и `sfa_platform`.
 - Образы: `apps/api/Dockerfile` (API, воркер, миграции и служебные команды — один образ) и `apps/admin/Dockerfile` (статическая сборка в nginx; адрес API вшивается при сборке, `VITE_API_BASE_URL`).
 - Воркер витрин (5.2, [ADR-0064](../docs/adr/0064-mart-worker.md)): сервис `worker` из образа API (`node apps/worker/bin/worker.ts`), `DATABASE_URL_APP` (`sfa_app`), Sentry API (тег `service=worker`), а для превью фото (5.6, ADR-0067) — `REDIS_URL` контейнера `valkey` и `S3_*` хранилища фото, как у API; порта нет, health-check — `/health` на `127.0.0.1:3001` внутри контейнера. Выкатывается и откатывается вместе с API; релиз без воркера его останавливает. При первом старте сам наполняет витрины проектов, у которых их ещё нет. Перестроить вручную: `API_IMAGE=octosfa-api:<sha> ADMIN_IMAGE=octosfa-admin:<sha> docker compose -p octosfa-staging --env-file .env -f releases/<sha>/compose.yaml run --rm --no-deps worker node apps/worker/bin/rebuild-reports.ts --project <id>` (или `--all`, `--from YYYY-MM-DD`). Превью фото без превью (фото до 5.6, потеря Valkey): та же команда с `--thumbs --all` — ставит задачи, витрины не перестраивает; один раз после выкатки 5.6. Проверочный push на телефоны пользователя (P.7, [ADR-0121](../docs/adr/0121-push-acceptance.md)): `docker exec octosfa-staging-worker-1 node apps/worker/bin/send-test-push.ts --user <email>` — работающий воркер, его окружение и ключ FCM.
 - Valkey (5.2): контейнер `valkey` (AOF, том `valkey-data`, без порта и пароля), поднимается шагом «database» `deploy.sh`; воркер работает с ним с превью фото (5.6) и выгрузок (5.9). Production — Managed Valkey (срез 7).
 - Фото (1.13) — Backblaze B2, бакет `octosfa-staging-photos`, S3-совместимый API. Ключ B2 только на этот бакет (ADR-0006). API получает `S3_*` ([apps/api/CLAUDE.md](../apps/api/CLAUDE.md), таблица переменных), их пишет `make-env.sh` из `B2_*` ниже; `S3_FORCE_PATH_STYLE=false` (бакет в имени хоста). Телефон загружает фото прямо в B2 по ссылке от API, через сервер staging файлы не идут.
-- Sentry (0.11): API получает `SENTRY_DSN` из секрета `SENTRY_DSN_API` и `SENTRY_ENVIRONMENT=staging`; версия (sha) вшита в образ. Админка — DSN, окружение и sha вшиваются при сборке образа.
+- Sentry (0.11): API получает `SENTRY_DSN` из секрета `SENTRY_DSN_API` и `SENTRY_ENVIRONMENT=staging` (строка env-файла от `make-env.sh`, `DEPLOY_ENV`; ADR-0144); версия (sha) вшита в образ. Админка — DSN, окружение и sha вшиваются при сборке образа.
 - Алерты (7.1, [ADR-0092](../docs/adr/0092-alerts-in-sentry.md)): воркер шлёт пороги и пульс монитора cron `worker` в проект API; проверку доступности `/health` и правила писем владелец ставит в Sentry по [docs/runbooks/sentry-alerts.md](../docs/runbooks/sentry-alerts.md). Что делать по письму — [docs/runbooks/](../docs/runbooks/README.md).
 
 **Sentry в Environment `staging`** (дополняют имена [ADR-0010](../docs/adr/0010-staging-shared-server.md)):
@@ -102,7 +102,7 @@ DSN мобилки в Environment `staging` не нужен: владелец п
 
 Ключ тайлов карты дня мобилки (`STADIA_MAPS_API_KEY`, [ADR-0048](../docs/adr/0048-mobile-day-map.md)) деплою staging тоже не нужен: владелец передаёт его при локальной сборке через `tool/staging.sh`. Храним его секретом `STADIA_MAPS_API_KEY` в Environment `staging` — для будущей CI-сборки мобилки (срез 7); ни один workflow его пока не читает.
 
-**Деплой** — `.github/workflows/deploy-staging.yml`, после зелёного CI на push в `main` (или вручную из `main`, с выбором коммита `main`):
+**Деплой** — `.github/workflows/deploy-staging.yml`, после зелёного CI на push в `main` (или вручную из `main`, с выбором коммита `main`); шаги — общий с production `deploy-server.yml` (`workflow_call`, ADR-0144):
 1. `staging/make-env.sh` собирает файл окружения из Environment `staging` (строки подключения — из паролей) и по SSH кладёт его в `~/octosfa-staging/.env` с правами `600`.
 2. Образы собираются на раннере и передаются `docker save | ssh … docker load` — учётных данных реестра на сервере нет.
 3. На сервере `staging/deploy.sh up <sha>`: `check-server.sh` (до этого) → все переменные релиза есть в `.env` (`docker compose config`) → бакет фото доступен с сервера (`storage-check`: HEAD бакета ключом API, `apps/api/scripts/check-photo-storage.ts`; печатает только имя бакета и итог) → Postgres и Valkey → `db-owner` → `migrate` → новый API во временном контейнере без порта должен ответить `/health` (работающий API не трогается) → выкатка `api`, `worker` и `admin` с ожиданием health-check → проверки S0-S4 → запись `current` → первый Platform admin. Файлы релиза лежат в `~/octosfa-staging/releases/<sha>/`, текущий и предыдущий — в `current`, `previous`; хранятся последние релизы (образы и файлы).
@@ -130,9 +130,11 @@ DSN мобилки в Environment `staging` не нужен: владелец п
 - С сервера (под `deploy`): `bash ~/octosfa-staging/releases/$(cat ~/octosfa-staging/current)/deploy.sh rollback` — предыдущий релиз, если его образы ещё на сервере.
 - Миграции не откатываются: схема остаётся новой.
 
+`deploy.sh` берёт каталог деплоя из своего места (`<каталог>/releases/<sha>/deploy.sh`), имя compose-проекта — имя каталога (`octosfa-staging`); `DEPLOY_DIR`/`COMPOSE_PROJECT` их переопределяют (так делает `test.sh`).
+
 **Служебное на сервере** (под `deploy`, из `~/octosfa-staging`): `export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock`, затем `docker compose -p octosfa-staging ps`, `docker logs octosfa-staging-api-1`. Не печатайте `.env` и `docker inspect` контейнеров (там значения секретов). Первый Platform admin повторно: `bash releases/<sha>/deploy.sh admin` (идемпотентно, email в вывод не попадает); подробная ошибка команды — `API_IMAGE=octosfa-api:<sha> ADMIN_IMAGE=octosfa-admin:<sha> docker compose -p octosfa-staging --env-file .env -f releases/<sha>/compose.yaml run --rm platform-admin` (печатает email).
 
-**Проверки в CI.** Job `Staging deploy scripts` в `ci.yml`: shellcheck, сборка обоих образов, `staging/test.sh` — деплой против Docker раннера: первый деплой, `verify`, повторный деплой, откат при нездоровом API и при упавшей миграции, отказ без переменной и при `.env` не `600`, настройки Sentry у API (DSN, `staging`, sha образа) и отказ `make-env.sh` на неверный DSN без печати значения, ошибка API без переменной без значений; хранилище фото против MinIO в сети теста с ключом только на один бакет: отказ `make-env.sh` без каждой `B2_*` и на неверный формат (без печати значений), проверка бакета на деплое, `S3_*` у API, ключ у постороннего контейнера ловит `verify`, отказ деплоя до изменений при неверном ключе, чужом и несуществующем бакете и недоступном endpoint (работающий релиз не тронут), релиз без `storage-check` деплоится; воркер и Valkey (5.2): Valkey здоров и без порта, воркер здоров, под `sfa_app`, с Sentry `staging`, с `REDIS_URL` и хранилищем фото (5.6), событие из `rpt_outbox` доходит до `rpt.dim_outlet`, релиз без воркера его останавливает, воркер с чужим секретом ловит `verify` и откат; отсутствие секретов в логе деплоя, API и воркера. Локально: `infra/staging/test.sh <api-image> <admin-image>`.
+**Проверки в CI.** Job `Staging deploy scripts` в `ci.yml`: shellcheck, сборка обоих образов, `staging/test.sh` — деплой против Docker раннера: первый деплой, `verify`, повторный деплой, откат при нездоровом API и при упавшей миграции, отказ без переменной и при `.env` не `600`, настройки Sentry у API (DSN, `staging`, sha образа) и отказ `make-env.sh` на неверный DSN без печати значения, ошибка API без переменной без значений; хранилище фото против MinIO в сети теста с ключом только на один бакет: отказ `make-env.sh` без каждой `B2_*` и на неверный формат (без печати значений), проверка бакета на деплое, `S3_*` у API, ключ у постороннего контейнера ловит `verify`, отказ деплоя до изменений при неверном ключе, чужом и несуществующем бакете и недоступном endpoint (работающий релиз не тронут), релиз без `storage-check` деплоится; воркер и Valkey (5.2): Valkey здоров и без порта, воркер здоров, под `sfa_app`, с Sentry `staging`, с `REDIS_URL` и хранилищем фото (5.6), событие из `rpt_outbox` доходит до `rpt.dim_outlet`, релиз без воркера его останавливает, воркер с чужим секретом ловит `verify` и откат; отсутствие секретов в логе деплоя, API и воркера; `verify` без `DEPLOY_DIR`/`COMPOSE_PROJECT` (каталог по месту скрипта), шаблон nginx с доменами staging. Затем `production/backup.test.sh` (ниже). Локально: `infra/staging/test.sh <api-image> <admin-image>`, `infra/production/backup.test.sh` (нужны Docker и `age`).
 
 **Смена секрета:** обновить значение в Environment `staging` и перезапустить деплой (ADR-0006). Пароли `sfa_app`/`sfa_platform` меняет шаг `migrate`; пароль `sfa_owner` — `db-owner`. Пароль суперпользователя Postgres меняется только в новой базе (образ берёт `POSTGRES_PASSWORD` при первом запуске).
 
@@ -169,6 +171,28 @@ b2 account clear                                                # забыть �
 **Production** — то же правило на бакете фото production при его создании (тем же скриптом или в консоли), рядом с «Keep only the last version».
 
 Локально `minio-init` ставит аналог на MinIO (`mc ilm rule import`: `Expiration.Days = 7` на `exports/`).
+
+## Production пилота
+
+[ADR-0144](../docs/adr/0144-pilot-production.md). Пошаговая инструкция владельца (Vultr, DNS, root, nginx, B2, Sentry, Firebase, Environment, первый деплой, чек-лист) — [production/README.md](production/README.md); восстановление базы — [docs/runbooks/db-restore.md](../docs/runbooks/db-restore.md).
+
+**Как устроен.** Свой VPS Vultr (Frankfurt, Ubuntu 24.04, 2 vCPU / 4 ГБ, бэкапы Vultr), устроен как staging: rootless Docker пользователя `deploy` (`staging/server/setup-root.sh`), nginx и certbot на сервере (`staging/nginx/octosfa.conf` с `sfa.octomatica.io` и `api.sfa.octomatica.io`), те же `staging/compose.yaml`, `deploy.sh`, `check-server.sh`, `make-env.sh` (с `DEPLOY_ENV=production`) и проверки S0-S4. Каталог `~/octosfa-production`, проект `octosfa-production`, контейнеры `octosfa-production-*`. Бакеты B2 `octosfa-prod-photos` и `octosfa-prod-backups`. Скрипты не перенесены из `infra/staging/` намеренно (ADR-0144 п. 2): правка в них действует на оба окружения, `staging/test.sh` проверяет обе ветки `make-env.sh`.
+
+**Деплой** — `.github/workflows/deploy-production.yml`, только вручную из `main` с обязательным sha коммита `main`, у которого зелёный CI на push в `main`; Environment `production` (обязательный ревьюер — владелец, ветка `main`). Шаги — `deploy-server.yml` с `backup: true`: то же, что у staging, плюс бэкап базы перед `deploy.sh up` (первый деплой — пропуск) и установка таймера бэкапа после `verify`. Автодеплоя нет.
+
+**Environment `production`** — те же имена, что у staging (таблицы выше и ADR-0010), свои значения; `ANTHROPIC_API_KEY` на пилоте не задаётся. Плюс:
+
+| Имя | Вид | Что |
+|---|---|---|
+| `BACKUP_B2_KEY_ID`, `BACKUP_B2_APPLICATION_KEY` | секреты, обязательны | ключ B2 типа Write Only только на `octosfa-prod-backups` → `BACKUP_KEY_ID`, `BACKUP_APPLICATION_KEY` env-файла; ни у одного контейнера (`verify`) |
+| `B2_BUCKET_BACKUPS` | переменная, обязательна | `octosfa-prod-backups` (не бакет фото) → `BACKUP_BUCKET`; endpoint и регион — от бакета фото |
+| `BACKUP_AGE_RECIPIENT` | переменная, обязательна | открытый ключ age (`age1…`); закрытый — только у владельца |
+
+`make-env.sh` с `DEPLOY_ENV=production` без них отказывает, называя переменную; на staging их не пишет.
+
+**Бэкап** — `production/backup.sh` (bash, `age`, `curl` 7.75+, `openssl`, `jq`, без новых npm-зависимостей): `run` — `pg_dump --format=custom` базы `sfa` из контейнера `postgres` проекта → `age -r $BACKUP_AGE_RECIPIENT` → PUT `db/sfa-<UTC>.dump.age` в бакет бэкапов (`curl --aws-sigv4`, ключ в конфиге curl через stdin) → `backup.last` → check-in монитора cron `db-backup` в Sentry API (HTTP check-in по DSN, расписание `30 1 * * *` UTC; Sentry недоступен — не ошибка). `run --before-deploy` — шаг деплоя: без `current` (первый деплой) пропуск, иначе остановленный Postgres — ошибка. Загрузка с `Content-MD5`: бакет бэкапов с Object Lock (Governance, 30 дней). `install` — копия в `~/octosfa-production/bin/` и юниты `octosfa-backup.service`/`.timer` пользователя (01:30 UTC, `Persistent=true`). Настройки читает из `.env` (`600`) построчно, не `source`. Хранение — правило бакета (скрыть через 30 дней, удалить через сутки) поверх блокировки на 30 дней; ключ Write Only не читает и не удаляет версии, но может добавить новую или скрыть файл. Логи: `journalctl --user -u octosfa-backup.service`.
+
+**Проверки в CI** — в джобе `staging`: shellcheck `infra/production/*.sh`, `production/backup.test.sh` против Docker раннера (`apt-get install age`), MinIO с Object Lock: env-файл production и отказы `make-env.sh` без настроек бэкапа и с неверными значениями (без печати), staging без строк `BACKUP_`, `SENTRY_ENVIRONMENT` из env-файла у API и воркера, Postgres проекта и MinIO с ключом только на запись, поддельный Sentry; дамп зашифрован и загружен, ключ не читает его обратно, восстановление в отдельную базу совпадает (данные, RLS, политика), неверный ключ, `.env` не `600`, нет Postgres, первый деплой против остановленного Postgres, блокировка дампа и отказ удалить версию, недоступный Sentry, юниты таймера, нет секретов в выводе. Фильтр `staging` в `scripts/ci/changed-paths.sh` включает `infra/production/` и `deploy-(staging|production|server).yml`.
 
 ## Нагрузочный тест
 
@@ -284,7 +308,7 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на ма
 | не задана или пустая | `ubuntu-latest`, как раньше |
 | `["self-hosted","Linux","X64","octosfa-ci"]` | Manjaro, если раннер с этими метками в сети, иначе GitHub |
 
-`e2e`, `migrations`, `staging`, `security`, `changes`, `CI result` и workflow `deploy-staging.yml` остаются на GitHub: `e2e` ставит системные пакеты Playwright через `apt` и `sudo`, `staging` занимает фиксированные порты и имена контейнеров, деплой staging получает SSH-ключ сервера, остальные короче минуты.
+`e2e`, `migrations`, `staging`, `security`, `changes`, `CI result` и workflows `deploy-staging.yml`, `deploy-production.yml` остаются на GitHub: `e2e` ставит системные пакеты Playwright через `apt` и `sudo`, `staging` занимает фиксированные порты и имена контейнеров, деплой staging получает SSH-ключ сервера, остальные короче минуты.
 
 **Безопасность** — как у раннера `mobile-it` выше: тот же пользователь `octosfa-ci` без `sudo` и групп `docker`/`wheel`/`adbusers`, rootless Docker, закрытый домашний каталог владельца. Новых секретов эти джобы не получают; на машине выполняется тот же код веток, что уже выполняет `mobile-it`.
 

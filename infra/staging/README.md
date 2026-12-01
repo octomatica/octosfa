@@ -1,6 +1,6 @@
 # Staging: подготовка сервера
 
-Инструкция для владельца и администратора общего сервера ([ADR-0010](../../docs/adr/0010-staging-shared-server.md)). Как устроен деплой и как откатить — [infra/CLAUDE.md](../CLAUDE.md#staging).
+Инструкция для владельца и администратора общего сервера ([ADR-0010](../../docs/adr/0010-staging-shared-server.md)). Production для пилота на своём сервере — [infra/production/README.md](../production/README.md). Как устроен деплой и как откатить — [infra/CLAUDE.md](../CLAUDE.md#staging).
 
 Всё ниже делается один раз. Деплой root не использует, nginx и системный Docker не трогает.
 
@@ -33,12 +33,13 @@ bash check-server.sh     # из infra/staging/
 
 1. Выберите два свободных порта (`ss -ltn`) и запишите их в переменные Environment `staging`: `API_LOCAL_PORT`, `ADMIN_LOCAL_PORT`. Контейнеры слушают их только на `127.0.0.1`.
 2. Получите сертификат Let's Encrypt `staging.sfa.octomatica.io` на оба имени, не трогая конфиги: `certbot certonly --nginx -d staging.sfa.octomatica.io -d api.staging.sfa.octomatica.io`. Шаблон ждёт его в `/etc/letsencrypt/live/staging.sfa.octomatica.io/` и файлы Certbot `options-ssl-nginx.conf`, `ssl-dhparams.pem` (их ставит пакет `certbot` с плагином nginx).
-3. Установите конфиг из шаблона `nginx/octosfa-staging.conf` (вместо `8091`/`8092` — ваши порты):
+3. Установите конфиг из шаблона `nginx/octosfa.conf` (общий с production, [ADR-0144](../../docs/adr/0144-pilot-production.md); вместо `8091`/`8092` — ваши порты). С доменами staging шаблон даёт тот же файл, что и прежний `octosfa-staging.conf`: уже установленный конфиг менять не нужно.
 
    ```sh
    sudo cp /etc/nginx/sites-available/octosfa-staging.conf ~/octosfa-staging.conf.bak 2>/dev/null
-   API_LOCAL_PORT=8091 ADMIN_LOCAL_PORT=8092 envsubst '${API_LOCAL_PORT} ${ADMIN_LOCAL_PORT}' \
-     < octosfa-staging.conf | sudo tee /etc/nginx/sites-available/octosfa-staging.conf >/dev/null
+   ADMIN_HOST=staging.sfa.octomatica.io API_HOST=api.staging.sfa.octomatica.io API_LOCAL_PORT=8091 ADMIN_LOCAL_PORT=8092 \
+     envsubst '${ADMIN_HOST} ${API_HOST} ${API_LOCAL_PORT} ${ADMIN_LOCAL_PORT}' \
+     < octosfa.conf | sudo tee /etc/nginx/sites-available/octosfa-staging.conf >/dev/null
    sudo ln -sf /etc/nginx/sites-available/octosfa-staging.conf /etc/nginx/sites-enabled/
    sudo nginx -t && sudo systemctl reload nginx
    ```
