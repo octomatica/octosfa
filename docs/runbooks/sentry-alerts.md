@@ -12,6 +12,7 @@
    - окружение `staging`, проект API, имя «API staging /health»;
    - число неудачных проверок до падения (failure tolerance / downtime threshold) — **2**; восстановление — 1;
    - Notify — вы.
+   - **С пилота (дополнение ADR-0144 от 2026-12-01)** единственная проверка бесплатного плана смотрит на production: отредактируйте монитор, URL `https://api.sfa.octomatica.io/health`, окружение `production`, имя «API production /health» (шаг 6.3 [infra/production/README.md](../../infra/production/README.md)). Staging остаётся без проверки доступности; в таблице ниже «staging» в имени письма читается как «production», команды — в каталоге `~/octosfa-production`.
 3. **Правило «новая проблема»** — Alerts → Create Alert → Issues:
    - окружение `staging`;
    - When: «A new issue is created» **или** «The issue changes state from resolved to unresolved»;

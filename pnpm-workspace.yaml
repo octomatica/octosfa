@@ -17,3 +17,8 @@ allowBuilds:
   msgpackr-extract: false
   protobufjs: false
   ssh2: false
+
+# Transitive fixes for advisories that `pnpm audit --audit-level=high` reports (CI `security`):
+# cross-spawn < 7.1.0, GHSA-ghv9-86vm-4v8m (Testcontainers → archiver → glob → foreground-child).
+overrides:
+  cross-spawn: ^7.1.0

@@ -155,15 +155,16 @@ ssh -i ~/.config/octosfa/production/deploy-key deploy@<IP> 'bash check-server.sh
 
 1. **Свои ключи DSN.** Settings → Projects → API → Client Keys (DSN) → Generate New Key, имя `production` → DSN → `SENTRY_DSN_API`. То же в проекте админки → `SENTRY_DSN_ADMIN`. Отдельный ключ можно отключить, не задевая staging.
 2. **Токен source maps (необязательно).** Settings → Auth Tokens (Organization Tokens) → Create New Token, имя `octosfa-production-sourcemaps` → `SENTRY_AUTH_TOKEN`; `SENTRY_ORG` и `SENTRY_PROJECT_ADMIN` — как у staging.
-3. **План.** Бесплатный план Developer даёт один монитор cron и одну проверку доступности, а они уже заняты staging. Production добавляет монитор `db-backup` и проверку `https://api.sfa.octomatica.io/health`. Варианты: платный план Team (рекомендую: пилот с клиентом важнее), или перенести единственную проверку доступности со staging на production и оставить бэкап без монитора (тогда проверяйте `~/octosfa-production/backup.last` раз в неделю). Решение за вами.
-4. **Алерты** — по [docs/runbooks/sentry-alerts.md](../../docs/runbooks/sentry-alerts.md) с окружением `production` и адресом `https://api.sfa.octomatica.io/health`; имена правил — `production: new issue`, `production: threshold`. Монитор `worker` получит окружение `production` после первого деплоя — в нём включите Notify для `production`. Монитор `db-backup` появится сам после первого бэкапа (шаг 9): откройте его, Notify — вы, окружение `production`; расписание `30 1 * * *` UTC он получает от сервера.
+3. **План — бесплатный Developer** (решение 2026-12-01, [ADR-0144](../../docs/adr/0144-pilot-production.md#дополнение-2026-12-01)): одна проверка доступности и один монитор cron. Проверку доступности переносим со staging на production: Insights → Uptime → монитор staging (`https://api.staging.sfa.octomatica.io/health`) → Delete, затем новый для `https://api.sfa.octomatica.io/health` (шаг 4). Монитор cron занят `worker` (один на оба окружения), поэтому монитора `db-backup` нет: бэкап работает и без него, а вы раз в неделю смотрите на сервере `cat ~/octosfa-production/backup.last` (время последнего удачного бэкапа, не старше суток) или `journalctl --user -u octosfa-backup.service -n 5`. Staging остаётся без проверки доступности: о его падении скажут ошибки API и монитор `worker`.
+4. **Алерты** — по [docs/runbooks/sentry-alerts.md](../../docs/runbooks/sentry-alerts.md) с окружением `production` и адресом `https://api.sfa.octomatica.io/health`; имена правил — `production: new issue`, `production: threshold`. Монитор `worker` получит окружение `production` после первого деплоя — в нём включите Notify для `production`. Если монитор `db-backup` всё же появится после первого бэкапа (на платном плане), откройте его: Notify — вы, окружение `production`; расписание `30 1 * * *` UTC он получает от сервера.
 
-## 7. Firebase (push для `io.octomatica.sfa`)
+## 7. Firebase (push для `ly.automatica.octosfa`)
 
-Push нужен, чтобы телефоны сразу узнавали о задачах и сообщениях; без ключа production работает, только push выключен.
+Push нужен, чтобы телефоны сразу узнавали о задачах и сообщениях; без ключа production работает, только push выключен. На пилоте сотрудники работают в легаси-приложении `ly.automatica.octosfa` со встроенным OctoSFA ([ADR-0145](../../docs/adr/0145-legacy-embed.md)), поэтому ключ — от **Firebase-проекта легаси**, а не проекта OctoSFA (решение 2026-12-01).
 
-1. Firebase Console → проект OctoSFA → Project settings → Your apps: приложения Android и iOS с идентификатором `io.octomatica.sfa` (без `.staging`). Если их нет — Add app; файлы конфигурации понадобятся сборке приложения production (отдельная задача, не этот деплой). Для iOS — тот же ключ APNs, что у staging (Cloud Messaging → Apple app configuration).
-2. Google Cloud Console того же проекта → IAM & Admin → Service accounts → Create: `fcm-sender-production`, роль **Firebase Cloud Messaging API Admin**, больше ничего → Keys → Add key → JSON. Содержимое файла целиком → секрет `FCM_SERVICE_ACCOUNT_JSON` (шаг 8). Файл после этого удалите с компьютера.
+1. Firebase Console → проект легаси → Project settings → Your apps: приложения Android и iOS `ly.automatica.octosfa` уже есть (их файлы конфигурации — в репозитории легаси). Cloud Messaging: Firebase Cloud Messaging API (V1) включён; у iOS-приложения загружен ключ APNs (Apple app configuration).
+2. Google Cloud Console того же проекта → IAM & Admin → Service accounts → Create: `fcm-sender-octosfa-production`, роль **Firebase Cloud Messaging API Admin**, больше ничего → Keys → Add key → JSON. Содержимое файла целиком → секрет `FCM_SERVICE_ACCOUNT_JSON` (шаг 8). Файл после этого удалите с компьютера. Если секрет уже задан ключом проекта OctoSFA — замените и перезапустите деплой того же sha.
+3. Проверка — после входа сотрудника в объединённое приложение: `docker exec octosfa-production-worker-1 node apps/worker/bin/send-test-push.ts --user <почта>` ([ADR-0121](../../docs/adr/0121-push-acceptance.md)).
 
 ## 8. GitHub Environment `production`
 
@@ -205,7 +206,7 @@ GitHub → репозиторий → Settings → Environments → New environm
 | `SENTRY_AUTH_TOKEN` | необязателен, шаг 6 |
 | `B2_KEY_ID`, `B2_APPLICATION_KEY` | ключ бакета фото, шаг 5 |
 | `BACKUP_B2_KEY_ID`, `BACKUP_B2_APPLICATION_KEY` | ключ Write Only бакета бэкапов, шаг 5 |
-| `FCM_SERVICE_ACCOUNT_JSON` | JSON из шага 7 (без него push выключен) |
+| `FCM_SERVICE_ACCOUNT_JSON` | JSON из шага 7 — ключ Firebase-проекта легаси (без него push выключен) |
 | `CONNECTOR_SECRET_KEY` | `openssl rand -base64 32`, если клиент будет получать заказы вебхуком ([ADR-0134](../../docs/adr/0134-order-connectors-webhook.md)); иначе не задавать |
 
 Не задавайте: `ANTHROPIC_API_KEY` (помощник на пилоте выключен), `CONNECTOR_SECRET_KEY_PREVIOUS` (только на время смены ключа), `STADIA_MAPS_API_KEY` (нужен сборке приложения, не деплою).
@@ -241,7 +242,7 @@ GitHub → репозиторий → Settings → Environments → New environm
    journalctl --user -u octosfa-backup.service -n 5        # [backup] uploaded db/sfa-….dump.age to octosfa-prod-backups
    ```
 
-   Затем проверочное восстановление по [docs/runbooks/db-restore.md](../../docs/runbooks/db-restore.md#2-проверочное-восстановление-в-отдельную-базу), раздел 2. В Sentry появится монитор `db-backup` — настройте его (шаг 6).
+   Затем проверочное восстановление по [docs/runbooks/db-restore.md](../../docs/runbooks/db-restore.md#2-проверочное-восстановление-в-отдельную-базу), раздел 2. Запомните вывод `cat ~/octosfa-production/backup.last` — так проверяете бэкап раз в неделю (шаг 6).
 6. Алерты: проверка из [sentry-alerts.md](../../docs/runbooks/sentry-alerts.md), п. 6, на production (остановить и запустить воркер и API — команды `dc` ниже). Делайте до прихода сотрудников.
 
 Дальше — обычная работа в админке: клиент, проект, шаблон визита, точки, сотрудники ([справка](../../docs/help/)). Демо-команды (`seed-demo-*`, демо-визиты) на production не запускайте.
@@ -277,11 +278,12 @@ dc ps; docker logs octosfa-production-api-1 --tail 100
 - [ ] `check-server.sh` под `deploy` — `ok`; вход на сервер по паролю невозможен.
 - [ ] Сертификат на оба имени, `certbot renew --dry-run` проходит; `nginx -t` — ok.
 - [ ] B2: `octosfa-prod-photos` с правилами «пусто → 1» и `exports/ → 7/1`; `octosfa-prod-backups` с Object Lock (Governance, 30 дней) и правилом «пусто → 30/1»; ключ фото только на свой бакет, ключ бэкапов — Write Only только на свой.
-- [ ] Sentry: свои DSN для production; план покрывает монитор `db-backup` и проверку `/health` (или выбран другой вариант из шага 6); правила `production: new issue` и `production: threshold`; Notify у мониторов `worker` и `db-backup` для `production`.
+- [ ] Sentry: свои DSN для production; проверка доступности перенесена со staging на `https://api.sfa.octomatica.io/health`; правила `production: new issue` и `production: threshold`; Notify у монитора `worker` для `production`; напоминание раз в неделю проверить `backup.last`.
 - [ ] Environment `production`: required reviewer — вы, только ветка `main`; все переменные и секреты из шага 8, ни одного значения со staging; `ANTHROPIC_API_KEY` нет.
 - [ ] Первый деплой зелёный; `/health` ok; вход Platform admin в `https://sfa.octomatica.io`.
 - [ ] WebSocket — `101 Switching Protocols`, файл 12 МБ — не `413`.
 - [ ] Таймер бэкапа включён; ручной бэкап загружен; проверочное восстановление в `sfa_restore_check` сошлось и база удалена.
 - [ ] Алерты проверены: остановка воркера и API дала письма.
-- [ ] Сборка мобильного приложения production (`io.octomatica.sfa`, адрес `https://api.sfa.octomatica.io`) раздана сотрудникам — отдельная задача; без неё сотрудники в production не войдут.
+- [ ] `FCM_SERVICE_ACCOUNT_JSON` — ключ Firebase-проекта легаси (шаг 7).
+- [ ] Сотрудники получили легаси-приложение `ly.automatica.octosfa` со встроенным OctoSFA (адрес `https://api.sfa.octomatica.io`) — план [legacy-embed.md](../../docs/scenarios/legacy-embed.md); без него сотрудники в production не войдут.
 - [ ] В календаре: проверочное восстановление раз в месяц; обновление системы раз в месяц.
