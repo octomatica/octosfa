@@ -170,7 +170,9 @@ class SyncService {
 
   void _setRunning(bool value) {
     _isRunning = value;
-    _running.add(value);
+    // A session may end after dispose: a host app takes OctoSFA off the screen while it runs
+    // (ADR-0145 p. 2). Nobody listens any more.
+    if (!_running.isClosed) _running.add(value);
   }
 
   Future<void> _session(_Request request) async {
@@ -2494,12 +2496,7 @@ SELECT
     );
   }
 
-  /// Waits for the session in progress, then closes: a host app may take OctoSFA off the screen
-  /// while a session runs (ADR-0145 p. 2), and the database closes after this.
-  Future<void> dispose() async {
-    await _active;
-    await _running.close();
-  }
+  Future<void> dispose() => _running.close();
 }
 
 class _Request {
