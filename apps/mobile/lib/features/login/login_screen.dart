@@ -56,8 +56,9 @@ class _LoginScreenState extends State<LoginScreen> {
     final login = widget.initialLogin;
     if (login == null) return;
     _email.text = login.email;
-    final password = login.password;
-    // The password does not go in its field: after a failure it is typed again.
+    // Taken from the login: one attempt only, then it is gone from memory. It does not go in its
+    // field: after a failure it is typed again.
+    final password = login.takePassword();
     if (password != null && password.isNotEmpty) {
       context.read<LoginBloc>().add(
         LoginSubmitted(email: login.email, password: password),

@@ -60,7 +60,7 @@ void main() {
     WidgetTester tester, {
     SfaMode mode = SfaMode.standalone,
     SfaLogin? initialLogin,
-    VoidCallback? onSignedOut,
+    void Function(SfaSignOutReason reason)? onSignedOut,
     SfaBackgroundTaskIds backgroundTasks = SfaBackgroundTaskIds.standalone,
   }) async => (await tester.runAsync(
     () => startSfa(
@@ -145,7 +145,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      await start(tester, initialLogin: const SfaLogin('field@example.test')),
+      await start(tester, initialLogin: SfaLogin('field@example.test')),
     );
     await until(tester, signInButton);
 
@@ -165,26 +165,27 @@ void main() {
     'initialLogin with a password signs in at once; the API sees sfaVersion; '
     '«Sign out» tells the host',
     (tester) async {
-      var signedOut = 0;
+      final signedOut = <SfaSignOutReason>[];
+      final login = SfaLogin('field@example.test', password: 'secret');
       await tester.pumpWidget(
         await start(
           tester,
-          initialLogin: const SfaLogin(
-            'field@example.test',
-            password: 'secret',
-          ),
-          onSignedOut: () => signedOut++,
+          mode: SfaMode.embedded,
+          initialLogin: login,
+          onSignedOut: signedOut.add,
         ),
       );
       await until(tester, project);
+      // The first attempt took the password: it is not kept for the rest of the work.
+      expect(login.hasPassword, isFalse);
 
       expect(api.count(loginPath), 1);
-      final login = api.requests.firstWhere((r) => r.path == loginPath);
-      expect(login.headers[appVersionHeader], sfaVersion);
-      final body = jsonEncode(api.bodies[api.requests.indexOf(login)]);
+      final request = api.requests.firstWhere((r) => r.path == loginPath);
+      expect(request.headers[appVersionHeader], sfaVersion);
+      final body = jsonEncode(api.bodies[api.requests.indexOf(request)]);
       expect(body, contains('"password":"secret"'));
       expect(body, contains('"app_version":"$sfaVersion"'));
-      expect(signedOut, 0);
+      expect(signedOut, isEmpty);
 
       await tester.tap(find.byKey(const Key('account.menu')));
       await tester.pumpAndSettle();
@@ -192,8 +193,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('signOut.confirm')));
       await until(tester, signInButton);
+      await tester.pump(const Duration(milliseconds: 20));
 
-      expect(signedOut, 1);
+      expect(signedOut, [SfaSignOutReason.userRequested]);
       // A later sign-in screen of this start does not sign in again by itself.
       expect(api.count(loginPath), 1);
       final email = tester.widget<TextField>(
@@ -211,7 +213,7 @@ void main() {
     await tester.pumpWidget(
       await start(
         tester,
-        initialLogin: const SfaLogin('field@example.test', password: 'wrong'),
+        initialLogin: SfaLogin('field@example.test', password: 'wrong'),
       ),
     );
     await until(tester, find.byKey(const Key('login.error')));
@@ -259,6 +261,84 @@ void main() {
     final login = SfaLogin(['field', 'example.test'].join('@'), password: 'pw');
     expect(login.toString(), isNot(contains('pw')));
     expect(login.toString(), isNot(contains('field@')));
-    expect(SfaLogin(login.email).password, isNull);
+    expect(SfaLogin(login.email).hasPassword, isFalse);
+    expect(login.takePassword(), 'pw');
+    expect(login.takePassword(), isNull, reason: 'given once');
+  });
+
+  testWidgets('the first start without a session does not tell the host '
+      'about a sign-out', (tester) async {
+    final signedOut = <SfaSignOutReason>[];
+    await tester.pumpWidget(
+      await start(tester, mode: SfaMode.embedded, onSignedOut: signedOut.add),
+    );
+    await until(tester, signInButton);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(signedOut, isEmpty);
+    await stop(tester);
+  });
+
+  /// Signs in through the host's login, then starts again with [refresh] as the server's answer
+  /// to the renewal of the tokens: the access token is never on disk, so a start renews it.
+  Future<List<SfaSignOutReason>> restartWith(
+    WidgetTester tester,
+    SfaMode mode,
+    FakeHandler refresh,
+  ) async {
+    await tester.pumpWidget(
+      await start(
+        tester,
+        mode: mode,
+        initialLogin: SfaLogin('field@example.test', password: 'secret'),
+      ),
+    );
+    await until(tester, project);
+    await stop(tester);
+
+    api.routes[refreshPath] = refresh;
+    final signedOut = <SfaSignOutReason>[];
+    await tester.pumpWidget(
+      await start(tester, mode: mode, onSignedOut: signedOut.add),
+    );
+    await until(
+      tester,
+      find.byWidgetPredicate(
+        (w) =>
+            w.key == const Key('login.expired') ||
+            w.key == const Key('login.revoked'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+    return signedOut;
+  }
+
+  FakeReply expired(_, _) => FakeReply(401, error(401, 'expired'));
+  FakeReply revoked(_, _) =>
+      FakeReply(403, {...error(403, 'revoked'), 'code': 'device_revoked'});
+
+  testWidgets('embedded: an expired session tells the host why', (
+    tester,
+  ) async {
+    final signedOut = await restartWith(tester, SfaMode.embedded, expired);
+    expect(signedOut, [SfaSignOutReason.sessionExpired]);
+    await stop(tester);
+  });
+
+  testWidgets('embedded: a revoked access tells the host why', (tester) async {
+    final signedOut = await restartWith(tester, SfaMode.embedded, revoked);
+    expect(signedOut, [SfaSignOutReason.accessRevoked]);
+    await stop(tester);
+  });
+
+  testWidgets('standalone: no host to tell, OctoSFA\'s own screen says why', (
+    tester,
+  ) async {
+    for (final refresh in [expired, revoked]) {
+      final signedOut = await restartWith(tester, SfaMode.standalone, refresh);
+      expect(signedOut, isEmpty);
+      await stop(tester);
+      api.routes.remove(refreshPath);
+    }
   });
 }

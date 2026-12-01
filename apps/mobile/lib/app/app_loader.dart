@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../auth/initial_login.dart';
+import '../auth/sign_out_reason.dart';
 import '../features/login/login_bloc.dart';
 import '../features/login/login_screen.dart';
 import '../l10n/language.dart';
@@ -36,7 +37,7 @@ class AppLoader extends StatefulWidget {
   final SfaLogin? initialLogin;
 
   /// As [SfaApp.onSignedOut].
-  final VoidCallback? onSignedOut;
+  final void Function(SfaSignOutReason reason)? onSignedOut;
 
   @override
   State<AppLoader> createState() => _AppLoaderState();

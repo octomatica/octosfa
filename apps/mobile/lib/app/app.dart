@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../auth/auth_repository.dart';
 import '../auth/initial_login.dart';
+import '../auth/sign_out_reason.dart';
 import '../background/background_tasks.dart';
 import '../errors/error_reporting.dart';
 import '../l10n/language.dart';
@@ -59,10 +60,12 @@ class SfaApp extends StatefulWidget {
   /// takes it; a user already signed in ignores it.
   final SfaLogin? initialLogin;
 
-  /// The user signed out with «Sign out»: a host app shows its own sign-in screen then (ADR-0145
-  /// p. 2). Not called when the session ended by itself (expired, access revoked): that screen of
-  /// OctoSFA tells why.
-  final VoidCallback? onSignedOut;
+  /// The session of a signed-in user ended, with the reason (ADR-0145 p. 2): a host app shows its
+  /// shared sign-in screen then. Also an access revoked while the app was closed, seen at start;
+  /// a start without a session is not an end. Called after the sign-out's own work on the
+  /// database, so the host may take OctoSFA off the screen at once. Null in OctoSFA's own app,
+  /// which shows its sign-in screen with the reason instead.
+  final void Function(SfaSignOutReason reason)? onSignedOut;
 
   @override
   State<SfaApp> createState() => _SfaAppState();
@@ -168,13 +171,23 @@ class _SfaAppState extends State<SfaApp> {
       _pushFlush = null;
       // After a wipe nothing waits: the reminder goes. The pushes on the screen go first, with
       // every other notification of the app (P-5).
+      // SessionSignedOut(revoked) also has expired set when it comes during the work.
+      final reason = state.revoked
+          ? SfaSignOutReason.accessRevoked
+          : state.expired
+          ? SfaSignOutReason.sessionExpired
+          : SfaSignOutReason.userRequested;
+      final tellHost = wasSignedIn || state.revoked;
       unawaited(() async {
-        await widget.push?.signedOut();
-        await widget.reminder?.update();
+        try {
+          await widget.push?.signedOut();
+          await widget.reminder?.update();
+        } finally {
+          // After the database work: the host may take OctoSFA off the screen at once, and that
+          // closes the database.
+          if (tellHost && mounted) widget.onSignedOut?.call(reason);
+        }
       }());
-      if (wasSignedIn && !state.expired && !state.revoked) {
-        widget.onSignedOut?.call();
-      }
     } else {
       _scheduler?.stop();
     }

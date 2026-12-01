@@ -95,7 +95,7 @@ void main() {
     await tester.pumpWidget(
       AppLoader(
         create: () async => throw DatabaseLockedException('db-1', recovery),
-        initialLogin: const SfaLogin('f@x.test', password: 'pw'),
+        initialLogin: SfaLogin('f@x.test', password: 'pw'),
       ),
     );
     await tester.pump();

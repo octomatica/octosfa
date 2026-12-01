@@ -100,7 +100,7 @@ docker compose --env-file .env -f infra/compose.yaml logs -f postgres   # лог
 
 DSN мобилки в Environment `staging` не нужен: владелец передаёт его при локальной сборке (`SFA_SENTRY_DSN`, [ADR-0013](../docs/adr/0013-manual-test-builds.md), `apps/mobile/CLAUDE.md`).
 
-Ключ тайлов карты дня мобилки (`SFA_STADIA_MAPS_API_KEY`, [ADR-0048](../docs/adr/0048-mobile-day-map.md)) деплою staging тоже не нужен: владелец передаёт его при локальной сборке через `tool/staging.sh`. Храним его секретом `STADIA_MAPS_API_KEY` в Environment `staging` — для будущей CI-сборки мобилки (срез 7); ни один workflow его пока не читает.
+Ключ тайлов карты дня мобилки (`SFA_STADIA_MAPS_API_KEY`, [ADR-0048](../docs/adr/0048-mobile-day-map.md)) деплою staging тоже не нужен: владелец передаёт его при локальной сборке через `tool/staging.sh`. Храним его секретом `STADIA_MAPS_API_KEY` в Environment `staging` — для будущей CI-сборки мобилки (срез 7); ни один workflow его пока не читает. Имя секрета GitHub и имя dart-define разные: такая сборка передаст секрет как `--dart-define=SFA_STADIA_MAPS_API_KEY=…` (ADR-0145 п. 6).
 
 **Деплой** — `.github/workflows/deploy-staging.yml`, после зелёного CI на push в `main` (или вручную из `main`, с выбором коммита `main`); шаги — общий с production `deploy-server.yml` (`workflow_call`, ADR-0144):
 1. `staging/make-env.sh` собирает файл окружения из Environment `staging` (строки подключения — из паролей) и по SSH кладёт его в `~/octosfa-staging/.env` с правами `600`.

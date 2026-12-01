@@ -2494,7 +2494,12 @@ SELECT
     );
   }
 
-  Future<void> dispose() => _running.close();
+  /// Waits for the session in progress, then closes: a host app may take OctoSFA off the screen
+  /// while a session runs (ADR-0145 p. 2), and the database closes after this.
+  Future<void> dispose() async {
+    await _active;
+    await _running.close();
+  }
 }
 
 class _Request {

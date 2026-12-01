@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../auth/initial_login.dart';
+import '../auth/sign_out_reason.dart';
 import '../background/background_tasks.dart';
 import '../background/os_background_tasks.dart';
 import '../config/app_config.dart';
@@ -44,7 +45,9 @@ enum SfaMode {
 /// app owns the one Sentry of the process and shows the widget where it wants.
 ///
 /// - [mode]: where the data goes and whether the flavor is OctoSFA's (see [SfaMode]).
-/// - [onSignedOut]: the user signed out with «Sign out» ([SfaApp.onSignedOut]).
+/// - [onSignedOut]: the session ended — «Sign out», an expired session or a revoked access —
+///   with the reason ([SfaApp.onSignedOut]); the host shows its shared sign-in screen. Embedded
+///   mode only: OctoSFA's own app ignores it and shows its own sign-in screen, as before.
 /// - [initialLogin]: the email (and the password) of the host's sign-in form.
 /// - [backgroundTasks]: names of the background tasks of the OS, those of `Info.plist` and
 ///   `AppDelegate` of the app (p. 10).
@@ -54,7 +57,7 @@ enum SfaMode {
 /// The API sees OctoSFA's own version [sfaVersion] (p. 8). [platform] replaces the plugins in tests.
 Future<Widget> startSfa({
   SfaMode mode = SfaMode.standalone,
-  VoidCallback? onSignedOut,
+  void Function(SfaSignOutReason reason)? onSignedOut,
   SfaLogin? initialLogin,
   SfaBackgroundTaskIds backgroundTasks = SfaBackgroundTaskIds.standalone,
   Uri? storeUrl,
@@ -79,7 +82,7 @@ Future<Widget> startSfa({
   return AppLoader(
     language: language,
     initialLogin: initialLogin,
-    onSignedOut: onSignedOut,
+    onSignedOut: mode == SfaMode.embedded ? onSignedOut : null,
     create: () => AppDependencies.create(
       app,
       store: platform.store,
