@@ -223,12 +223,12 @@ class SyncService {
     } on _Stop catch (stop) {
       if (stop.noAccess) await _setState(SyncState.noAccess, 'true');
     } catch (error, stack) {
-      _onError?.call(error, stack);
+      _report(error, stack);
     }
     try {
       await _cleanup();
     } catch (error, stack) {
-      _onError?.call(error, stack);
+      _report(error, stack);
     }
   }
 
@@ -949,7 +949,7 @@ SELECT
     try {
       parseVisitConfig(document);
     } on FormatException catch (error, stack) {
-      _onError?.call(error, stack);
+      _report(error, stack);
       return false;
     }
     await _db.transaction(() async {
@@ -1367,10 +1367,7 @@ SELECT
             await _locationRetryLater();
             return false;
           }
-          _onError?.call(
-            LocationBatchRefused(batch.length),
-            StackTrace.current,
-          );
+          _report(LocationBatchRefused(batch.length), StackTrace.current);
         }
         await (_db.delete(
           _db.locationPoints,
@@ -1379,7 +1376,7 @@ SELECT
     } on _Stop {
       rethrow;
     } catch (error, stack) {
-      _onError?.call(error, stack);
+      _report(error, stack);
       await _locationRetryLater();
       return false;
     }
@@ -1472,7 +1469,7 @@ SELECT
     } on _Stop {
       rethrow;
     } catch (error, stack) {
-      _onError?.call(error, stack);
+      _report(error, stack);
       await _retryLater(entry, 'client_error');
       return _Outcome.failed;
     }
@@ -2186,7 +2183,7 @@ SELECT
       } on _Stop {
         rethrow;
       } catch (error, stack) {
-        _onError?.call(error, stack);
+        _report(error, stack);
       }
     }
   }
@@ -2496,7 +2493,20 @@ SELECT
     );
   }
 
-  Future<void> dispose() => _running.close();
+  /// Closed by [dispose]: what a session still running does after it is not an error of the sync.
+  bool _disposed = false;
+
+  /// Reports an unexpected error of a session; none after [dispose]: a host app took OctoSFA off
+  /// the screen (ADR-0145 p. 2) and closed the database and the clients under that session, which
+  /// then fails for that reason only. The outbox stays and goes with the next session.
+  void _report(Object error, StackTrace stack) {
+    if (!_disposed) _onError?.call(error, stack);
+  }
+
+  Future<void> dispose() {
+    _disposed = true;
+    return _running.close();
+  }
 }
 
 class _Request {

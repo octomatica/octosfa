@@ -60,6 +60,23 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
+  test('ADR-0145 p. 2: a session cut by dispose (the host took OctoSFA off '
+      'the screen) is not reported as an error of the sync', () async {
+    final answer = Completer<FakeReply>();
+    h.api.routes[pullPath] = (_, _) => answer.future;
+    final running = h.sync.sync();
+    while (!h.api.requests.any((r) => r.path == pullPath)) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+
+    await h.sync.dispose();
+    await h.db.close();
+    answer.complete(FakeReply(200, pullBody()));
+    await running;
+
+    expect(h.errors, isEmpty);
+  });
+
   /// Routes accepting every visit and photo: upload-url → PUT → complete.
   void serverAcceptsAll(List<String> visitIds, List<String> photoIds) {
     for (final id in visitIds) {

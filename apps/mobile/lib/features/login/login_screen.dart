@@ -23,6 +23,7 @@ class LoginScreen extends StatefulWidget {
     this.unlock = false,
     this.onSignedIn,
     this.initialLogin,
+    this.onInitialLoginFailed,
   });
 
   /// Came here because the refresh token was rejected.
@@ -42,6 +43,9 @@ class LoginScreen extends StatefulWidget {
   /// password the screen signs in at once, and a failure shows here with the email filled in.
   final SfaLogin? initialLogin;
 
+  /// The sign-in made at once with [initialLogin]'s password failed (the error is on this screen).
+  final void Function(LoginError error)? onInitialLoginFailed;
+
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
@@ -49,6 +53,9 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+
+  /// The attempt with the host's password is running: its failure is told once.
+  bool _initialAttempt = false;
 
   @override
   void initState() {
@@ -60,6 +67,7 @@ class _LoginScreenState extends State<LoginScreen> {
     // field: after a failure it is typed again.
     final password = login.takePassword();
     if (password != null && password.isNotEmpty) {
+      _initialAttempt = true;
       context.read<LoginBloc>().add(
         LoginSubmitted(email: login.email, password: password),
       );
@@ -84,8 +92,19 @@ class _LoginScreenState extends State<LoginScreen> {
     final text = Theme.of(context).textTheme;
     final l10n = context.l10n;
     return BlocConsumer<LoginBloc, LoginState>(
-      listenWhen: (previous, current) => current.status == LoginStatus.success,
+      listenWhen: (previous, current) =>
+          current.status == LoginStatus.success ||
+          current.status == LoginStatus.failure,
       listener: (context, state) {
+        final initial = _initialAttempt;
+        _initialAttempt = false;
+        if (state.status == LoginStatus.failure) {
+          final error = state.error;
+          if (initial && error != null) {
+            widget.onInitialLoginFailed?.call(error);
+          }
+          return;
+        }
         final signedIn = widget.onSignedIn;
         if (signedIn != null) {
           signedIn(state.session!);

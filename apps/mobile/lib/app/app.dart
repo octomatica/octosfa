@@ -107,6 +107,11 @@ class _SfaAppState extends State<SfaApp> {
   late SfaLogin? _initialLogin = widget.initialLogin;
   bool _signedIn = false;
 
+  /// A revoke mark found at start while the host hands over a sign-in: the host is told only if
+  /// that sign-in is refused (403), not before — it would take OctoSFA off the screen while the
+  /// sign-in, which clears the mark, still runs.
+  bool _revokedAtStart = false;
+
   StreamSubscription<int>? _pending;
   StreamSubscription<DateTime>? _pushFlush;
   final _navigator = GlobalKey<NavigatorState>();
@@ -155,6 +160,7 @@ class _SfaAppState extends State<SfaApp> {
     _signedIn = state is SessionSignedIn;
     if (state is SessionSignedIn) {
       _initialLogin = null;
+      _revokedAtStart = false;
       _scheduler?.start();
       _followOutbox();
       unawaited(widget.push?.signedIn(state.session));
@@ -177,7 +183,11 @@ class _SfaAppState extends State<SfaApp> {
           : state.expired
           ? SfaSignOutReason.sessionExpired
           : SfaSignOutReason.userRequested;
-      final tellHost = wasSignedIn || state.revoked;
+      // A revoke seen at start (the mark stays until the next sign-in) goes to the host only when
+      // OctoSFA opened from the host's memory, without a sign-in handed over.
+      final handedOver = !wasSignedIn && state.revoked && _initialLogin != null;
+      _revokedAtStart = handedOver;
+      final tellHost = wasSignedIn || (state.revoked && !handedOver);
       unawaited(() async {
         try {
           await widget.push?.signedOut();
@@ -191,6 +201,15 @@ class _SfaAppState extends State<SfaApp> {
     } else {
       _scheduler?.stop();
     }
+  }
+
+  /// The sign-in handed over by the host failed (ADR-0145 p. 2). With a revoke mark from the start
+  /// and a refusal of the server (403), the host learns the access is revoked; other failures stay
+  /// on this screen with the email filled in (В2).
+  void _initialLoginFailed(LoginError error) {
+    if (!_revokedAtStart || error != LoginError.notAllowed) return;
+    _revokedAtStart = false;
+    if (mounted) widget.onSignedOut?.call(SfaSignOutReason.accessRevoked);
   }
 
   /// Every change of the number of waiting visits reschedules the reminder (ADR-0046).
@@ -242,6 +261,7 @@ class _SfaAppState extends State<SfaApp> {
                 sync: _controls,
                 push: widget.push,
                 initialLogin: () => _initialLogin,
+                onInitialLoginFailed: _initialLoginFailed,
               ),
             ),
           ),
@@ -257,12 +277,14 @@ class _SessionGate extends StatelessWidget {
     required this.sync,
     required this.push,
     required this.initialLogin,
+    required this.onInitialLoginFailed,
   });
 
   final FieldWork work;
   final SyncControls? sync;
   final PushService? push;
   final SfaLogin? Function() initialLogin;
+  final void Function(LoginError error) onInitialLoginFailed;
 
   @override
   Widget build(BuildContext context) {
@@ -276,6 +298,7 @@ class _SessionGate extends StatelessWidget {
             sessionExpired: expired,
             accessRevoked: revoked,
             initialLogin: initialLogin(),
+            onInitialLoginFailed: onInitialLoginFailed,
           ),
         ),
         SessionSignedIn(:final session) => HomeScreen(

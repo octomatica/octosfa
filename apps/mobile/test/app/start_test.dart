@@ -341,4 +341,65 @@ void main() {
       api.routes.remove(refreshPath);
     }
   });
+
+  group('a revoke mark from an earlier start, a sign-in handed over', () {
+    /// The access was revoked in an earlier start (the mark stays until a sign-in), then the host
+    /// hands over a new sign-in with [login] as the server's answer.
+    Future<List<SfaSignOutReason>> handOver(
+      WidgetTester tester,
+      FakeHandler login,
+      Finder shows,
+    ) async {
+      expect(await restartWith(tester, SfaMode.embedded, revoked), [
+        SfaSignOutReason.accessRevoked,
+      ]);
+      await stop(tester);
+      api.routes.remove(refreshPath);
+      api.routes[loginPath] = login;
+      final signedOut = <SfaSignOutReason>[];
+      await tester.pumpWidget(
+        await start(
+          tester,
+          mode: SfaMode.embedded,
+          initialLogin: SfaLogin('field@example.test', password: 'secret'),
+          onSignedOut: signedOut.add,
+        ),
+      );
+      await until(tester, shows);
+      await tester.pump(const Duration(milliseconds: 20));
+      return signedOut;
+    }
+
+    testWidgets('the sign-in goes through, the host is not told', (
+      tester,
+    ) async {
+      final signedOut = await handOver(
+        tester,
+        (_, _) => FakeReply(200, loginBody()),
+        project,
+      );
+      expect(signedOut, isEmpty);
+      await stop(tester);
+    });
+
+    testWidgets('a refusal of the server tells the host once', (tester) async {
+      final signedOut = await handOver(
+        tester,
+        (_, _) => FakeReply(403, error(403, 'Forbidden')),
+        find.byKey(const Key('login.error')),
+      );
+      expect(signedOut, [SfaSignOutReason.accessRevoked]);
+      await stop(tester);
+    });
+
+    testWidgets('a wrong password stays on the sign-in screen', (tester) async {
+      final signedOut = await handOver(
+        tester,
+        (_, _) => FakeReply(401, error(401, 'Invalid email or password')),
+        find.byKey(const Key('login.error')),
+      );
+      expect(signedOut, isEmpty);
+      await stop(tester);
+    });
+  });
 }
