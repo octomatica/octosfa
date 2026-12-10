@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:sfa/auth/session.dart';
+import 'package:sfa/app/version.dart';
 import 'package:sfa/config/app_config.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/errors/error_reporting.dart';
@@ -285,6 +286,15 @@ void main() {
           (event['contexts'] as Map)['os'],
           containsPair('name', isNotNull),
         );
+      },
+    );
+
+    test(
+      'ADR-0145 p. 5: events carry OctoSFA\'s version as sfa_version',
+      () async {
+        await ErrorReporting.tagVersion();
+        final event = await reported(StateError('x'));
+        expect(event['tags'], containsPair('sfa_version', sfaVersion));
       },
     );
 

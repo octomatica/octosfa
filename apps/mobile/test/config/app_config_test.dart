@@ -70,7 +70,7 @@ void main() {
         isA<StateError>().having(
           (e) => e.message,
           'message',
-          allOf(contains('SENTRY_DSN'), isNot(contains('secret-x'))),
+          allOf(contains('SFA_SENTRY_DSN'), isNot(contains('secret-x'))),
         ),
       ),
     );
@@ -96,8 +96,8 @@ void main() {
   AppConfig parseFile(String name, {String? flavor}) {
     final values = readConfig(name);
     return AppConfig.parse(
-      values['API_BASE_URL']! as String,
-      sentryEnvironment: (values['SENTRY_ENVIRONMENT'] as String?) ?? '',
+      values['SFA_API_BASE_URL']! as String,
+      sentryEnvironment: (values['SFA_SENTRY_ENVIRONMENT'] as String?) ?? '',
       flavor: flavor,
     );
   }
@@ -140,9 +140,65 @@ void main() {
       final values =
           jsonDecode(File('config/$name.json').readAsStringSync()) as Map;
       expect(
-        () => AppConfig.parse(values['API_BASE_URL'] as String),
+        () => AppConfig.parse(values['SFA_API_BASE_URL'] as String),
         returnsNormally,
       );
     });
   }
+
+  test(
+    'ADR-0145 p. 6: OctoSFA reads its dart-defines only with the SFA_ prefix',
+    () {
+      // A name without the prefix, standing alone: not SFA_SENTRY_DSN, not SENTRY_DSN_API.
+      final old = RegExp(
+        r'(?<![A-Za-z0-9_])(API_BASE_URL|SENTRY_DSN|SENTRY_ENVIRONMENT|STADIA_MAPS_API_KEY)(?![A-Za-z0-9_])',
+      );
+      final files = [
+        for (final dir in [
+          'lib',
+          'integration_test',
+          'config',
+          'tool',
+          'maestro',
+          'fastlane',
+        ])
+          ...Directory(dir)
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where(
+                (f) =>
+                    RegExp(r'\.(dart|json|sh|yaml|rb)$|Fastfile$')
+                        .hasMatch(f.path),
+              ),
+      ];
+      expect(files.map((f) => f.path), contains('lib/config/app_config.dart'));
+      for (final file in files) {
+        if (file.path.endsWith('stack.json')) continue; // written by stack.sh
+        final text = file.readAsStringSync();
+        expect(old.firstMatch(text)?[0], isNull, reason: file.path);
+      }
+      final source = File('lib/config/app_config.dart').readAsStringSync();
+      for (final name in [
+        'SFA_API_BASE_URL',
+        'SFA_SENTRY_DSN',
+        'SFA_SENTRY_ENVIRONMENT',
+        'SFA_STADIA_MAPS_API_KEY',
+      ]) {
+        expect(source, contains("String.fromEnvironment('$name')"));
+      }
+    },
+  );
+
+  test('a host build fails with the same hint: its flavor is not checked', () {
+    expect(
+      () => AppConfig.fromEnvironment(embedded: true),
+      throwsA(
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          contains('SFA_API_BASE_URL'),
+        ),
+      ),
+    );
+  });
 }

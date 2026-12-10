@@ -42,7 +42,7 @@ fvm flutter run --dart-define-from-file=config/local.json   # против ло�
 **Тестовая сборка staging** («SFA Staging», `io.octomatica.sfa.staging`, ходит в `api.staging.sfa.octomatica.io`, ставится рядом с обычной). До среза 7 собирается локально ([ADR-0013](docs/adr/0013-manual-test-builds.md)):
 
 ```sh
-read -rs SENTRY_DSN && export SENTRY_DSN   # DSN мобилки в Sentry, не в репозитории
+read -rs SFA_SENTRY_DSN && export SFA_SENTRY_DSN   # DSN мобилки в Sentry, не в репозитории
 tool/staging.sh run --release -d <device>  # собрать, поставить и запустить на телефоне (Android или iPhone)
 tool/staging.sh build apk                  # только APK для Android
 ```

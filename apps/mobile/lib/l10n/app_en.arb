@@ -501,6 +501,7 @@
   },
   "updateChecking": "Checking…",
   "updateCheckAgain": "Check again",
+  "updateOpenStore": "Update",
   "updateAvailable": "Update available · {version}",
   "@updateAvailable": {
     "placeholders": {

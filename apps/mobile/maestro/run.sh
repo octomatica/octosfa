@@ -17,11 +17,11 @@ out=build/maestro
 
 defines=integration_test/stack.json
 value() { jq -r ".$1" "$defines"; }
-port="$(value API_BASE_URL | sed -E 's#.*:([0-9]+)$#\1#')"
+port="$(value SFA_API_BASE_URL | sed -E 's#.*:([0-9]+)$#\1#')"
 s3_port="$(value E2E_S3_PORT)"
 
 adb reverse "tcp:$s3_port" "tcp:$s3_port"
-"${flutter[@]}" build apk --debug --dart-define="API_BASE_URL=http://10.0.2.2:$port"
+"${flutter[@]}" build apk --debug --dart-define="SFA_API_BASE_URL=http://10.0.2.2:$port"
 adb install -r build/app/outputs/flutter-apk/app-production-debug.apk
 
 # The picture of S2-9 (flows/05_gallery_photo.yaml) goes to the shared storage and the media index

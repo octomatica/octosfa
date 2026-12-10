@@ -21,7 +21,7 @@ void main() {
 
   test('the build goes through tool/staging.sh: flavor, config, Sentry', () {
     expect(fastfile, contains('"tool", "staging.sh"'));
-    expect(fastfile, contains('required_env("SENTRY_DSN")'));
+    expect(fastfile, contains('required_env("SFA_SENTRY_DSN")'));
   });
 
   test('the export signs with the certificate of the App Store profile', () {
@@ -90,7 +90,7 @@ void main() {
   test('Android: the lane refuses a build without the release key', () {
     final android = fastfile.substring(fastfile.indexOf('platform :android'));
     for (final name in [
-      'SENTRY_DSN',
+      'SFA_SENTRY_DSN',
       'SFA_UPLOAD_KEYSTORE',
       'FIREBASE_APP_DISTRIBUTION_CREDENTIALS_PATH',
       'RELEASE_NOTES_FILE',

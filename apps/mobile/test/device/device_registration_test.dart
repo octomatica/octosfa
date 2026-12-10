@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:sfa/app/version.dart';
 import 'package:sfa/device/device_registration.dart';
 import 'package:sfa/security/secure_store.dart';
 
@@ -22,30 +23,24 @@ void main() {
     expect(r.appVersion, '1.0.0+1');
   });
 
-  test(
-    'the platform source sends the installation id and the app version',
-    () async {
-      FlutterSecureStorage.setMockInitialValues({});
-      PackageInfo.setMockInitialValues(
-        appName: 'OctoSFA',
-        packageName: 'io.octomatica.sfa',
-        version: '1.2.3',
-        buildNumber: '45',
-        buildSignature: '',
-      );
-      final store = SecureStore(const FlutterSecureStorage());
+  test('the platform source sends the installation id and OctoSFA\'s version (ADR-0145 p. 8)', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    // A host app's version from the platform is not OctoSFA's.
+    PackageInfo.setMockInitialValues(
+      appName: 'Automatica',
+      packageName: 'ly.automatica.octosfa',
+      version: '1.15.0',
+      buildNumber: '307',
+      buildSignature: '',
+    );
+    final store = SecureStore(const FlutterSecureStorage());
 
-      final first = await PlatformDeviceRegistration(store).read();
-      final second = await PlatformDeviceRegistration(store).read();
+    final first = await PlatformDeviceRegistration(store).read();
+    final second = await PlatformDeviceRegistration(store).read();
 
-      expect(first.deviceId, await store.installationId());
-      expect(
-        second.deviceId,
-        first.deviceId,
-        reason: 'stable between launches',
-      );
-      expect(first.appVersion, '1.2.3+45');
-      expect(first.model, Platform.operatingSystem);
-    },
-  );
+    expect(first.deviceId, await store.installationId());
+    expect(second.deviceId, first.deviceId, reason: 'stable between launches');
+    expect(first.appVersion, sfaVersion);
+    expect(first.model, Platform.operatingSystem);
+  });
 }

@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 import '../api/generated/export.dart';
+import '../app/version.dart';
 import '../security/secure_store.dart';
 
 /// What the app tells the API about this device at sign-in (RFC-1 «Привязка к устройству»).
@@ -11,7 +11,8 @@ abstract interface class DeviceRegistrationSource {
   Future<DeviceRegistrationInput> read();
 }
 
-/// Device facts from the OS; `device_id` is the installation id from [SecureStore].
+/// Device facts from the OS; `device_id` is the installation id from [SecureStore], the app version
+/// is OctoSFA's own [sfaVersion], also inside a host app (ADR-0145 p. 8).
 class PlatformDeviceRegistration implements DeviceRegistrationSource {
   PlatformDeviceRegistration(this._store, [DeviceInfoPlugin? deviceInfo])
     : _deviceInfo = deviceInfo ?? DeviceInfoPlugin();
@@ -26,7 +27,7 @@ class PlatformDeviceRegistration implements DeviceRegistrationSource {
       deviceId: await _store.installationId(),
       model: model,
       osVersion: os,
-      appVersion: await installedAppVersion(),
+      appVersion: sfaVersion,
     );
   }
 
@@ -44,13 +45,6 @@ class PlatformDeviceRegistration implements DeviceRegistrationSource {
     }
     return (Platform.operatingSystem, Platform.operatingSystemVersion);
   }
-}
-
-/// Version of this app as the API sees it: `version+build` of pubspec.yaml (`1.4.0+12`), in the
-/// device registration and in `X-App-Version` of every request (ADR-0044).
-Future<String> installedAppVersion() async {
-  final package = await PackageInfo.fromPlatform();
-  return '${package.version}+${package.buildNumber}';
 }
 
 /// Builds the registration within the contract's limits: blank values become `unknown`, long ones

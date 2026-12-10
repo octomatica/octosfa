@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../auth/auth_repository.dart';
+import '../auth/initial_login.dart';
+import '../auth/sign_out_reason.dart';
 import '../background/background_tasks.dart';
 import '../errors/error_reporting.dart';
 import '../l10n/language.dart';
@@ -29,6 +31,8 @@ class SfaApp extends StatefulWidget {
     this.reminder,
     this.push,
     this.language,
+    this.initialLogin,
+    this.onSignedOut,
   });
 
   final AuthRepository auth;
@@ -51,6 +55,17 @@ class SfaApp extends StatefulWidget {
 
   /// The language of the interface (ADR-0094); null — the phone's, not kept (widget tests).
   final LanguageController? language;
+
+  /// The sign-in of a host app handed over (ADR-0145 p. 2): the first sign-in screen of this start
+  /// takes it; a user already signed in ignores it.
+  final SfaLogin? initialLogin;
+
+  /// The session of a signed-in user ended, with the reason (ADR-0145 p. 2): a host app shows its
+  /// shared sign-in screen then. Also an access revoked while the app was closed, seen at start;
+  /// a start without a session is not an end. Called after the sign-out's own work on the
+  /// database, so the host may take OctoSFA off the screen at once. Null in OctoSFA's own app,
+  /// which shows its sign-in screen with the reason instead.
+  final void Function(SfaSignOutReason reason)? onSignedOut;
 
   @override
   State<SfaApp> createState() => _SfaAppState();
@@ -87,6 +102,15 @@ class _SfaAppState extends State<SfaApp> {
                   ask: widget.reminder!.ask,
                 ),
         );
+
+  /// Taken by the first sign-in screen only: never again after a sign-in.
+  late SfaLogin? _initialLogin = widget.initialLogin;
+  bool _signedIn = false;
+
+  /// A revoke mark found at start while the host hands over a sign-in: the host is told only if
+  /// that sign-in is refused (403), not before — it would take OctoSFA off the screen while the
+  /// sign-in, which clears the mark, still runs.
+  bool _revokedAtStart = false;
 
   StreamSubscription<int>? _pending;
   StreamSubscription<DateTime>? _pushFlush;
@@ -132,7 +156,11 @@ class _SfaAppState extends State<SfaApp> {
   void _onSession(SessionState state) {
     // Error reports carry the user id and the project of the session (task 0.11).
     ErrorReporting.setSession(state is SessionSignedIn ? state.session : null);
+    final wasSignedIn = _signedIn;
+    _signedIn = state is SessionSignedIn;
     if (state is SessionSignedIn) {
+      _initialLogin = null;
+      _revokedAtStart = false;
       _scheduler?.start();
       _followOutbox();
       unawaited(widget.push?.signedIn(state.session));
@@ -149,13 +177,39 @@ class _SfaAppState extends State<SfaApp> {
       _pushFlush = null;
       // After a wipe nothing waits: the reminder goes. The pushes on the screen go first, with
       // every other notification of the app (P-5).
+      // SessionSignedOut(revoked) also has expired set when it comes during the work.
+      final reason = state.revoked
+          ? SfaSignOutReason.accessRevoked
+          : state.expired
+          ? SfaSignOutReason.sessionExpired
+          : SfaSignOutReason.userRequested;
+      // A revoke seen at start (the mark stays until the next sign-in) goes to the host only when
+      // OctoSFA opened from the host's memory, without a sign-in handed over.
+      final handedOver = !wasSignedIn && state.revoked && _initialLogin != null;
+      _revokedAtStart = handedOver;
+      final tellHost = wasSignedIn || (state.revoked && !handedOver);
       unawaited(() async {
-        await widget.push?.signedOut();
-        await widget.reminder?.update();
+        try {
+          await widget.push?.signedOut();
+          await widget.reminder?.update();
+        } finally {
+          // After the database work: the host may take OctoSFA off the screen at once, and that
+          // closes the database.
+          if (tellHost && mounted) widget.onSignedOut?.call(reason);
+        }
       }());
     } else {
       _scheduler?.stop();
     }
+  }
+
+  /// The sign-in handed over by the host failed (ADR-0145 p. 2). With a revoke mark from the start
+  /// and a refusal of the server (403), the host learns the access is revoked; other failures stay
+  /// on this screen with the email filled in (В2).
+  void _initialLoginFailed(LoginError error) {
+    if (!_revokedAtStart || error != LoginError.notAllowed) return;
+    _revokedAtStart = false;
+    if (mounted) widget.onSignedOut?.call(SfaSignOutReason.accessRevoked);
   }
 
   /// Every change of the number of waiting visits reschedules the reminder (ADR-0046).
@@ -206,6 +260,8 @@ class _SfaAppState extends State<SfaApp> {
                 work: widget.work,
                 sync: _controls,
                 push: widget.push,
+                initialLogin: () => _initialLogin,
+                onInitialLoginFailed: _initialLoginFailed,
               ),
             ),
           ),
@@ -220,11 +276,15 @@ class _SessionGate extends StatelessWidget {
     required this.work,
     required this.sync,
     required this.push,
+    required this.initialLogin,
+    required this.onInitialLoginFailed,
   });
 
   final FieldWork work;
   final SyncControls? sync;
   final PushService? push;
+  final SfaLogin? Function() initialLogin;
+  final void Function(LoginError error) onInitialLoginFailed;
 
   @override
   Widget build(BuildContext context) {
@@ -234,7 +294,12 @@ class _SessionGate extends StatelessWidget {
         SessionUnknown() => const Scaffold(),
         SessionSignedOut(:final expired, :final revoked) => BlocProvider(
           create: (context) => LoginBloc(context.read<AuthRepository>()),
-          child: LoginScreen(sessionExpired: expired, accessRevoked: revoked),
+          child: LoginScreen(
+            sessionExpired: expired,
+            accessRevoked: revoked,
+            initialLogin: initialLogin(),
+            onInitialLoginFailed: onInitialLoginFailed,
+          ),
         ),
         SessionSignedIn(:final session) => HomeScreen(
           session: session,

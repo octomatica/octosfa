@@ -66,8 +66,8 @@ ask() {
 need() { [ -n "${!1:-}" ] || fail "$1 is not set (apps/mobile/CLAUDE.md, «Релиз»)"; }
 
 if has android || has ios; then
-  ask SENTRY_DSN
-  ask STADIA_MAPS_API_KEY
+  ask SFA_SENTRY_DSN
+  ask SFA_STADIA_MAPS_API_KEY
 fi
 if has android; then
   need SFA_UPLOAD_KEYSTORE

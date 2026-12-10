@@ -4,7 +4,7 @@
 # Both are run by tool/release.sh for a release (ADR-0095); CI runs neither.
 #
 # Environment (secrets never live in the repository, ADR-0006):
-#   SENTRY_DSN - DSN of the mobile Sentry project; a build for testers without it is refused
+#   SFA_SENTRY_DSN - DSN of the mobile Sentry project; a build for testers without it is refused
 #   FLUTTER - optional Flutter command for tool/staging.sh (default `fvm flutter`)
 # iOS:
 #   APP_STORE_CONNECT_API_KEY_ID, APP_STORE_CONNECT_API_ISSUER_ID - App Store Connect API key
@@ -71,7 +71,7 @@ end
 platform :ios do
   desc "Build the staging app and upload it to TestFlight (internal testers only)"
   lane :staging do
-    required_env("SENTRY_DSN") # testers' errors must reach Sentry
+    required_env("SFA_SENTRY_DSN") # testers' errors must reach Sentry
     api_key = app_store_connect_api_key(
       key_id: required_env("APP_STORE_CONNECT_API_KEY_ID"),
       issuer_id: required_env("APP_STORE_CONNECT_API_ISSUER_ID"),
@@ -130,7 +130,7 @@ end
 platform :android do
   desc "Build the staging APK signed with the release key and send it to the App Distribution testers"
   lane :staging do
-    required_env("SENTRY_DSN") # testers' errors must reach Sentry
+    required_env("SFA_SENTRY_DSN") # testers' errors must reach Sentry
     # A build signed with a debug key does not install over the previous one: testers would have to
     # delete the app and the visits not yet sent with it.
     keystore = required_env("SFA_UPLOAD_KEYSTORE")

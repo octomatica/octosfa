@@ -1,4 +1,4 @@
 {
-  "API_BASE_URL": "https://api.staging.sfa.octomatica.io",
-  "SENTRY_ENVIRONMENT": "staging"
+  "SFA_API_BASE_URL": "https://api.staging.sfa.octomatica.io",
+  "SFA_SENTRY_ENVIRONMENT": "staging"
 }

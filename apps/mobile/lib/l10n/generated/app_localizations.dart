@@ -1390,6 +1390,12 @@ abstract class AppLocalizations {
   /// **'Check again'**
   String get updateCheckAgain;
 
+  /// No description provided for @updateOpenStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Update'**
+  String get updateOpenStore;
+
   /// No description provided for @updateAvailable.
   ///
   /// In en, this message translates to:

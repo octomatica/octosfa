@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../auth/initial_login.dart';
 import '../../auth/session.dart';
 import '../../l10n/language.dart';
 import '../../session/session_bloc.dart';
@@ -21,6 +22,8 @@ class LoginScreen extends StatefulWidget {
     this.accessRevoked = false,
     this.unlock = false,
     this.onSignedIn,
+    this.initialLogin,
+    this.onInitialLoginFailed,
   });
 
   /// Came here because the refresh token was rejected.
@@ -36,6 +39,13 @@ class LoginScreen extends StatefulWidget {
   /// Called on success instead of telling the [SessionBloc] (there is none before the data opens).
   final void Function(Session session)? onSignedIn;
 
+  /// What the host app's sign-in form had (ADR-0145 p. 2): the email goes in its field; with a
+  /// password the screen signs in at once, and a failure shows here with the email filled in.
+  final SfaLogin? initialLogin;
+
+  /// The sign-in made at once with [initialLogin]'s password failed (the error is on this screen).
+  final void Function(LoginError error)? onInitialLoginFailed;
+
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
@@ -43,6 +53,26 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+
+  /// The attempt with the host's password is running: its failure is told once.
+  bool _initialAttempt = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final login = widget.initialLogin;
+    if (login == null) return;
+    _email.text = login.email;
+    // Taken from the login: one attempt only, then it is gone from memory. It does not go in its
+    // field: after a failure it is typed again.
+    final password = login.takePassword();
+    if (password != null && password.isNotEmpty) {
+      _initialAttempt = true;
+      context.read<LoginBloc>().add(
+        LoginSubmitted(email: login.email, password: password),
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -62,8 +92,19 @@ class _LoginScreenState extends State<LoginScreen> {
     final text = Theme.of(context).textTheme;
     final l10n = context.l10n;
     return BlocConsumer<LoginBloc, LoginState>(
-      listenWhen: (previous, current) => current.status == LoginStatus.success,
+      listenWhen: (previous, current) =>
+          current.status == LoginStatus.success ||
+          current.status == LoginStatus.failure,
       listener: (context, state) {
+        final initial = _initialAttempt;
+        _initialAttempt = false;
+        if (state.status == LoginStatus.failure) {
+          final error = state.error;
+          if (initial && error != null) {
+            widget.onInitialLoginFailed?.call(error);
+          }
+          return;
+        }
         final signedIn = widget.onSignedIn;
         if (signedIn != null) {
           signedIn(state.session!);

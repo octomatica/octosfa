@@ -209,7 +209,7 @@ GitHub → репозиторий → Settings → Environments → New environm
 | `FCM_SERVICE_ACCOUNT_JSON` | JSON из шага 7 — ключ Firebase-проекта легаси (без него push выключен) |
 | `CONNECTOR_SECRET_KEY` | `openssl rand -base64 32`, если клиент будет получать заказы вебхуком ([ADR-0134](../../docs/adr/0134-order-connectors-webhook.md)); иначе не задавать |
 
-Не задавайте: `ANTHROPIC_API_KEY` (помощник на пилоте выключен), `CONNECTOR_SECRET_KEY_PREVIOUS` (только на время смены ключа), `STADIA_MAPS_API_KEY` (нужен сборке приложения, не деплою).
+Не задавайте: `ANTHROPIC_API_KEY` (помощник на пилоте выключен), `CONNECTOR_SECRET_KEY_PREVIOUS` (только на время смены ключа), `SFA_STADIA_MAPS_API_KEY` (dart-define сборки мобилки, не деплою).
 
 Все пароли и ключи сохраните и в менеджере паролей (раздел «OctoSFA production»): GitHub их потом не показывает.
 

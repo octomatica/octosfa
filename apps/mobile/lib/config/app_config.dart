@@ -5,10 +5,12 @@ import 'package:flutter/services.dart' show appFlavor;
 /// Set at build time from a file in `config/`:
 /// `fvm flutter run --dart-define-from-file=config/local.json`. The Sentry DSN and the map tile key
 /// are secrets of the environment (ADR-0006, ADR-0048), not in `config/`: the build adds
-/// `--dart-define=SENTRY_DSN=…` and `--dart-define=STADIA_MAPS_API_KEY=…`.
+/// `--dart-define=SFA_SENTRY_DSN=…` and `--dart-define=SFA_STADIA_MAPS_API_KEY=…`. Every name has
+/// the `SFA_` prefix (ADR-0145 p. 6): a host app that embeds OctoSFA has its own Sentry names.
 ///
 /// The flavor (`--flavor`) is the app's identity: `production` (default) is `io.octomatica.sfa`,
-/// `staging` is the test build `io.octomatica.sfa.staging` (ADR-0013).
+/// `staging` is the test build `io.octomatica.sfa.staging` (ADR-0013). Inside a host app the flavor
+/// is the host's and means nothing here.
 class AppConfig {
   const AppConfig({
     required this.apiBaseUrl,
@@ -19,12 +21,13 @@ class AppConfig {
   });
 
   /// Reads the build's `--dart-define` values. Fails fast on a build without a configuration.
-  factory AppConfig.fromEnvironment() => AppConfig.parse(
-    const String.fromEnvironment('API_BASE_URL'),
-    sentryDsn: const String.fromEnvironment('SENTRY_DSN'),
-    sentryEnvironment: const String.fromEnvironment('SENTRY_ENVIRONMENT'),
-    flavor: appFlavor,
-    stadiaMapsApiKey: const String.fromEnvironment('STADIA_MAPS_API_KEY'),
+  /// [embedded]: OctoSFA inside a host app, whose flavor is not OctoSFA's (ADR-0145 p. 3).
+  factory AppConfig.fromEnvironment({bool embedded = false}) => AppConfig.parse(
+    const String.fromEnvironment('SFA_API_BASE_URL'),
+    sentryDsn: const String.fromEnvironment('SFA_SENTRY_DSN'),
+    sentryEnvironment: const String.fromEnvironment('SFA_SENTRY_ENVIRONMENT'),
+    flavor: embedded ? null : appFlavor,
+    stadiaMapsApiKey: const String.fromEnvironment('SFA_STADIA_MAPS_API_KEY'),
   );
 
   /// The flavor of the test build that must talk to staging.
@@ -50,7 +53,7 @@ class AppConfig {
         !(uri.scheme == 'http' || uri.scheme == 'https') ||
         uri.host.isEmpty) {
       throw StateError(
-        'API_BASE_URL is not set or invalid ("$apiBaseUrl"): '
+        'SFA_API_BASE_URL is not set or invalid ("$apiBaseUrl"): '
         'build with --dart-define-from-file=config/<env>.json',
       );
     }
@@ -58,7 +61,7 @@ class AppConfig {
     if (sentryDsn.isNotEmpty &&
         (dsn == null || dsn.scheme != 'https' || dsn.host.isEmpty)) {
       // The value is not printed: it is a secret of the environment.
-      throw StateError('SENTRY_DSN is not a Sentry DSN (https://…)');
+      throw StateError('SFA_SENTRY_DSN is not a Sentry DSN (https://…)');
     }
     if (flavor == stagingFlavor && sentryEnvironment != 'staging') {
       throw StateError(

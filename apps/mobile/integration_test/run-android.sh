@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 read -r -a flutter <<<"${FLUTTER:-fvm flutter}"
 
-port="$(jq -r '.API_BASE_URL' integration_test/stack.json | sed -E 's#.*:([0-9]+)$#\1#')"
+port="$(jq -r '.SFA_API_BASE_URL' integration_test/stack.json | sed -E 's#.*:([0-9]+)$#\1#')"
 s3_port="$(jq -r '.E2E_S3_PORT' integration_test/stack.json)"
 # The app calls http://localhost:<port> on the device: forward it to the API on the host, and the
 # photo storage port of the upload links (task 1.8).

@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../auth/initial_login.dart';
+import '../auth/sign_out_reason.dart';
 import '../features/login/login_bloc.dart';
 import '../features/login/login_screen.dart';
 import '../l10n/language.dart';
@@ -13,14 +17,27 @@ import 'dependencies.dart';
 /// Opens the app's dependencies, then shows [SfaApp]. If the secure storage of the OS cannot be
 /// read, it says so and offers to try again: nothing is deleted and no new key is made
 /// (ADR-0012 p. 1, S1-M3). If the data is there but its key is not, it asks to sign in and brings
-/// the key back from the server (ADR-0042 p. 8, S3-9), then opens the app signed in.
+/// the key back from the server (ADR-0042 p. 8, S3-9), then opens the app signed in. Taken off the
+/// screen (a host app switching to its own screens, ADR-0145 p. 2), it closes the dependencies.
 class AppLoader extends StatefulWidget {
-  const AppLoader({super.key, required this.create, this.language});
+  const AppLoader({
+    super.key,
+    required this.create,
+    this.language,
+    this.initialLogin,
+    this.onSignedOut,
+  });
 
   final Future<AppDependencies> Function() create;
 
   /// The language of the interface (ADR-0094); null — the phone's.
   final LanguageController? language;
+
+  /// As [SfaApp.initialLogin]; the unlock sign-in takes it too.
+  final SfaLogin? initialLogin;
+
+  /// As [SfaApp.onSignedOut].
+  final void Function(SfaSignOutReason reason)? onSignedOut;
 
   @override
   State<AppLoader> createState() => _AppLoaderState();
@@ -36,6 +53,16 @@ class _AppLoaderState extends State<AppLoader> {
     setState(() {
       _dependencies = _create();
     });
+  }
+
+  @override
+  void dispose() {
+    // The database, the sync and the clients go with the screen: a host app may start OctoSFA
+    // again later, over the same files.
+    unawaited(
+      _dependencies.then((deps) => deps.dispose(), onError: (Object _) {}),
+    );
+    super.dispose();
   }
 
   /// The screens before the app opens follow the chosen language too.
@@ -67,6 +94,8 @@ class _AppLoaderState extends State<AppLoader> {
           reminder: deps.reminder,
           push: deps.push,
           language: widget.language,
+          initialLogin: widget.initialLogin,
+          onSignedOut: widget.onSignedOut,
         );
       }
       final error = snapshot.error;
@@ -76,7 +105,11 @@ class _AppLoaderState extends State<AppLoader> {
         return _app(
           BlocProvider(
             create: (_) => LoginBloc.using(recovery.signIn),
-            child: LoginScreen(unlock: true, onSignedIn: (_) => _retry()),
+            child: LoginScreen(
+              unlock: true,
+              onSignedIn: (_) => _retry(),
+              initialLogin: widget.initialLogin,
+            ),
           ),
         );
       }

@@ -221,4 +221,52 @@ void main() {
       expect(manifest, isNot(contains('SCHEDULE_EXACT_ALARM')));
     },
   );
+
+  test('ADR-0145 p. 3: the package entry point runs no app and starts no '
+      'Sentry; the own app goes through it', () {
+    final start = File('lib/app/start.dart').readAsStringSync();
+    for (final call in [
+      'runApp(',
+      'SentryFlutter.init',
+      'Sentry.init',
+      'ErrorReporting.run',
+    ]) {
+      expect(start, isNot(contains(call)), reason: call);
+    }
+    final runners = [
+      for (final f in Directory(
+        'lib',
+      ).listSync(recursive: true).whereType<File>())
+        if (f.path.endsWith('.dart') &&
+            f.readAsStringSync().contains('runApp('))
+          f.path.replaceAll(r'\', '/'),
+    ];
+    expect(runners, ['lib/main.dart']);
+    final main = File('lib/main.dart').readAsStringSync();
+    expect(main, contains('ErrorReporting.run('));
+    expect(main, contains('startSfa('));
+    expect(main, isNot(contains('AppDependencies')));
+    final library = File('lib/sfa.dart').readAsStringSync();
+    for (final name in [
+      'startSfa',
+      'SfaMode',
+      'SfaLogin',
+      'SfaBackgroundTaskIds',
+      'sfaVersion',
+      'scrubEvent',
+      'scrubBreadcrumb',
+    ]) {
+      expect(library, contains(name), reason: name);
+    }
+  });
+
+  test(
+    'ADR-0145 p. 8: the API gets sfaVersion, never the platform\'s version',
+    () {
+      // package_info names the release of the own app's events only (the SDK's format).
+      expect(importersOf('package_info_plus'), [
+        'lib/errors/error_reporting.dart',
+      ]);
+    },
+  );
 }

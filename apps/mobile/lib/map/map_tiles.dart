@@ -13,7 +13,7 @@ import 'package:http/retry.dart';
 class MapTiles {
   const MapTiles({required this.apiKey, required this.cacheDirectory});
 
-  /// The Stadia Maps key from the build (`STADIA_MAPS_API_KEY`); never logged.
+  /// The Stadia Maps key from the build (`SFA_STADIA_MAPS_API_KEY`); never logged.
   final String apiKey;
 
   /// Directory of the tile cache: in the app's support directory, which the OS does not clear on
