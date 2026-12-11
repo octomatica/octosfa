@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:firebase_core_platform_interface/test.dart';
 import 'package:firebase_messaging_platform_interface/firebase_messaging_platform_interface.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/background/background_tasks.dart';
+import 'package:sfa/config/app_config.dart';
 import 'package:sfa/push/firebase_push.dart';
 import 'package:workmanager/workmanager.dart';
 
@@ -135,13 +138,53 @@ void main() {
     );
   });
 
-  test('a push in the background on Android schedules the sync task', () async {
-    Workmanager(); // Picks its own platform once; the fake replaces it after.
-    final tasks = _Tasks();
-    WorkmanagerPlatform.instance = tasks;
-    await firebaseBackgroundPush(RemoteMessage(data: syncPush()));
-    await firebaseBackgroundPush(RemoteMessage(data: chatPush('c1')));
-    expect(tasks.initialized, 1);
-    expect(tasks.oneOff, ['$pushSyncTask $syncTask']);
+  group('a push in the background on Android', () {
+    late _Tasks tasks;
+    late Directory dataRoot;
+
+    setUp(() {
+      Workmanager(); // Picks its own platform once; the fake replaces it after.
+      tasks = _Tasks();
+      WorkmanagerPlatform.instance = tasks;
+      dataRoot = Directory.systemTemp.createTempSync('sfa_push_');
+      FlutterSecureStorage.setMockInitialValues({'auth.refresh_token': 'r'});
+    });
+
+    tearDown(() => dataRoot.deleteSync(recursive: true));
+
+    Future<void> receive(Map<String, Object?> data) => handleBackgroundPush(
+      data,
+      ios: false,
+      dataRoot: () async => dataRoot,
+      config: AppConfig.parse('https://api.example.test'),
+    );
+
+    test('schedules the sync task under OctoSFA\'s own names', () async {
+      await receive(syncPush());
+      await receive(chatPush('c1'));
+      expect(tasks.initialized, 1);
+      expect(tasks.oneOff, ['$pushSyncTask $syncTask']);
+    });
+
+    test(
+      'ADR-0145 p. 10: under the names the host started OctoSFA with',
+      () async {
+        const ids = SfaBackgroundTaskIds.withPrefix('ly.automatica.octosfa');
+        await ids.save(dataRoot);
+        await receive(syncPush());
+        expect(tasks.oneOff, [
+          'ly.automatica.octosfa.sync.push ly.automatica.octosfa.sync',
+        ]);
+      },
+    );
+
+    test('ADR-0145 p. 11: a push of the host app or one without a session of '
+        'OctoSFA does nothing', () async {
+      await receive({'notification_id': '42', 'screen': 'news'});
+      FlutterSecureStorage.setMockInitialValues({});
+      await receive(syncPush());
+      expect(tasks.initialized, 0);
+      expect(tasks.oneOff, isEmpty);
+    });
   });
 }

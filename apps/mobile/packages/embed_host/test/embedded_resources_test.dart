@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sfa/app/mode.dart' show buildMode;
 import 'package:sfa/app/package_resources.dart';
 import 'package:sfa/app/start.dart' show checkSfaBuild;
 import 'package:sfa/sfa.dart';
@@ -48,6 +51,15 @@ void main() {
       ),
     );
   });
+
+  test(
+    'ADR-0145 p. 9: a background task of the host build opens <support>/sfa, '
+    'where startSfa keeps the data',
+    () {
+      expect(buildMode, SfaMode.embedded);
+      expect(buildMode.dataRoot(Directory('/support')).path, '/support/sfa');
+    },
+  );
 
   packageResourceTests();
 }

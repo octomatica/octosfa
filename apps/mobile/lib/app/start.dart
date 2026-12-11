@@ -20,26 +20,10 @@ import '../reminders/local_notifications.dart';
 import '../security/secure_store.dart';
 import '../sync/process_ports.dart';
 import 'app_loader.dart';
+import 'mode.dart';
 import 'package_resources.dart';
 import 'dependencies.dart';
 import 'version.dart';
-
-/// How OctoSFA runs (ADR-0145): as its own app or inside a host app.
-enum SfaMode {
-  /// OctoSFA's own app (`lib/main.dart`): its data in the support directory of the app, as always.
-  standalone,
-
-  /// Inside a host app (field1.pro): its data in `<support>/sfa`, apart from the host's files
-  /// (p. 9); the flavor of the build is the host's, not OctoSFA's.
-  embedded;
-
-  /// The directory of OctoSFA's data in [support], the support directory of the app. A fixed rule,
-  /// not a free path: a background task finds the same directory without the host's code.
-  Directory dataRoot(Directory support) => switch (this) {
-    SfaMode.standalone => support,
-    SfaMode.embedded => Directory('${support.path}/sfa'),
-  };
-}
 
 /// Starts OctoSFA and returns its root widget (ADR-0145 p. 3): what `lib/main.dart` does, without
 /// `runApp` and without starting Sentry. OctoSFA's own app runs the widget under its Sentry; a host
@@ -84,6 +68,12 @@ Future<Widget> startSfa({
   await platform.initializeBackground();
   final dataRoot = mode.dataRoot(await platform.supportDirectory());
   await dataRoot.create(recursive: true);
+  // For a push in the background, which starts without these parameters (ADR-0145 p. 10).
+  try {
+    await backgroundTasks.save(dataRoot);
+  } catch (error, stack) {
+    await ErrorReporting.report(error, stack);
+  }
   // Before the first screen: even a start-up error is in the chosen language (ADR-0094).
   final language = LanguageController.load(
     LanguageStore(dataRoot),

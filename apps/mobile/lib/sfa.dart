@@ -7,7 +7,8 @@
 /// Android small icon of OctoSFA's notifications: `--dart-define=SFA_NOTIFICATION_ICON=@drawable/<name>`.
 library;
 
-export 'app/start.dart' show SfaMode, startSfa;
+export 'app/mode.dart' show SfaMode;
+export 'app/start.dart' show startSfa;
 export 'app/version.dart' show sfaVersion;
 export 'auth/initial_login.dart' show SfaLogin;
 export 'auth/sign_out_reason.dart' show SfaSignOutReason;

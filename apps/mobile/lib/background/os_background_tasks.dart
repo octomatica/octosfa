@@ -1,11 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:workmanager/workmanager.dart';
 
-import '../config/app_config.dart';
+import '../app/mode.dart';
 import '../app/version.dart';
+import '../config/app_config.dart';
 import '../errors/error_reporting.dart';
 import '../l10n/language.dart';
 import '../reminders/end_of_day_reminder.dart';
@@ -109,20 +109,28 @@ void backgroundDispatcher() =>
 
 /// A task of the background isolate under Sentry (ADR-0022 p. 5): true when the OS may forget it,
 /// false to run it again (p. 2).
+///
+/// The isolate starts without the host's code: the configuration and the data root are those of the
+/// build ([buildMode], ADR-0145 p. 7, p. 9).
 Future<bool> runSyncTask({
   AppConfig? config,
   Future<bool> Function(AppConfig config) sync = _sync,
 }) async {
   WidgetsFlutterBinding.ensureInitialized();
-  final app = config ?? AppConfig.fromEnvironment();
+  final app =
+      config ??
+      AppConfig.fromEnvironment(embedded: buildMode == SfaMode.embedded);
   var done = false;
   await ErrorReporting.runBackground(app, () async => done = await sync(app));
   return done;
 }
 
 Future<bool> _sync(AppConfig config) async {
+  // `<support>/sfa` inside a host app, as the app's own isolate (ADR-0145 p. 9).
+  final dataRoot = await buildDataRoot();
   return backgroundSync(
     config,
+    dataDirectory: dataRoot,
     onSkipped: ErrorReporting.backgroundSkipped,
     onError: ErrorReporting.report,
     // OctoSFA's own version, also inside a host app (ADR-0145 p. 8).
@@ -130,7 +138,7 @@ Future<bool> _sync(AppConfig config) async {
     afterSession: (deps) async {
       // The language the user chose in the app, read again: it may have changed since.
       final language = LanguageController.load(
-        LanguageStore(await getApplicationSupportDirectory()),
+        LanguageStore(dataRoot),
         onError: ErrorReporting.report,
       );
       await EndOfDayReminder(

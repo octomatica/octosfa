@@ -4,7 +4,7 @@
 
 | Путь | Что |
 |---|---|
-| `test/embedded_resources_test.dart` | Сборка хоста: `sfaEmbedded`, иконки Lucide и ассеты под `packages/sfa/` (общие проверки — `apps/mobile/test/helpers/package_resources.dart`), иконка уведомлений хоста `SFA_NOTIFICATION_ICON` и проверка `startSfa` (`checkSfaBuild`) |
+| `test/embedded_resources_test.dart` | Сборка хоста: `sfaEmbedded`, иконки Lucide и ассеты под `packages/sfa/` (общие проверки — `apps/mobile/test/helpers/package_resources.dart`), иконка уведомлений хоста `SFA_NOTIFICATION_ICON` и проверка `startSfa` (`checkSfaBuild`); фоновый изолят хоста открывает `<support>/sfa` (`buildMode`) |
 | `pubspec.yaml` | Как корневой `pubspec.yaml` хоста: `hooks.user_defines.sqlite3` (pub читает их только у корневого пакета) |
 
 ## Правила

@@ -126,6 +126,7 @@ void main() {
 
     expect(File('${support.path}/sfa.db').existsSync(), isTrue);
     expect(Directory('${support.path}/sfa').existsSync(), isFalse);
+    expect(SfaBackgroundTaskIds.load(support), SfaBackgroundTaskIds.standalone);
     await stop(tester);
   });
 
@@ -141,6 +142,8 @@ void main() {
       expect(File('${support.path}/sfa/sfa.db').existsSync(), isTrue);
       expect(File('${support.path}/sfa.db').existsSync(), isFalse);
       expect(ids, same(host));
+      // For a push in the background, which starts without the host (ADR-0145 p. 10).
+      expect(SfaBackgroundTaskIds.load(Directory('${support.path}/sfa')), host);
       await stop(tester);
     },
   );

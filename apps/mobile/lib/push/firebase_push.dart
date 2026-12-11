@@ -2,10 +2,14 @@ import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../app/mode.dart';
 import '../background/background_tasks.dart';
 import '../background/os_background_tasks.dart';
+import '../config/app_config.dart';
 import '../errors/error_reporting.dart';
+import '../security/secure_store.dart';
 import '../sync/process_ports.dart';
 import 'push_background.dart';
 import 'push_messaging.dart';
@@ -72,15 +76,32 @@ class FirebasePush implements PushMessaging {
 }
 
 /// Entry point of a push received in the background: on Android FlutterFire runs it on its own
-/// engine, on iOS while the push keeps the app awake (ADR-0120).
+/// engine, on iOS while the push keeps the app awake (ADR-0120). Inside a host app it is the one
+/// background handler of the process and gets the host's pushes too (ADR-0145 p. 11).
 @pragma('vm:entry-point')
-Future<void> firebaseBackgroundPush(RemoteMessage message) => backgroundPush(
-  message.data,
-  ios: Platform.isIOS,
+Future<void> firebaseBackgroundPush(RemoteMessage message) =>
+    handleBackgroundPush(message.data);
+
+/// [firebaseBackgroundPush] without the plugin's message. The isolate starts without the host's
+/// code: the build tells the data root ([dataRoot]), the configuration and so the names of the
+/// tasks the app started with (ADR-0145 p. 10). [ios] and [config] stand for the platform and the
+/// dart-defines in tests.
+@visibleForTesting
+Future<void> handleBackgroundPush(
+  Map<String, Object?> data, {
+  bool? ios,
+  Future<Directory> Function() dataRoot = buildDataRoot,
+  AppConfig? config,
+}) => backgroundPush(
+  data,
+  ios: ios ?? Platform.isIOS,
+  // A session of OctoSFA: a user of the host, or one signed out, gets nothing done.
+  signedIn: () async => await SecureStore().readRefreshToken() != null,
   schedule: () async {
     // The dispatcher of the tasks, as at the start of the app: this engine may be the first.
     await OsBackgroundTasks.initialize();
-    await const OsBackgroundTasks().schedulePushSync();
+    final ids = SfaBackgroundTaskIds.load(await dataRoot());
+    await OsBackgroundTasks(ids: ids).schedulePushSync();
   },
   runNow: () async {
     // The app alive in the background syncs itself, under its own Sentry (ADR-0022 p. 3); only
@@ -94,5 +115,11 @@ Future<void> firebaseBackgroundPush(RemoteMessage message) => backgroundPush(
     if (delegated is! PortUnavailable) return;
     await runSyncTask();
   },
+  // Android: this engine has no Sentry yet (ADR-0145 p. 5).
+  guard: (work) => ErrorReporting.runBackground(
+    config ??
+        AppConfig.fromEnvironment(embedded: buildMode == SfaMode.embedded),
+    work,
+  ),
   onError: ErrorReporting.report,
 );
