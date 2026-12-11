@@ -159,8 +159,14 @@ function server(rules = RULES) {
     })
     .on(`GET ${BASE}/plan`, (r) => {
       const date = new URL(r.url).searchParams.get("date") ?? "";
-      return json(200, day(date, date > "2026-12-01"));
+      // A preview beyond today + 7 (ADR-0039); relative to the clock, so the test does not age.
+      return json(200, day(date, date > inDays(7)));
     });
+}
+
+/** The project's date [days] after today. */
+function inDays(days: number): string {
+  return localDate(new Date(Date.now() + days * 86_400_000), PROJECT.timezone);
 }
 
 async function open(
@@ -225,11 +231,11 @@ describe("plan for a day", () => {
     expect(screen.queryByText(/Preview from the rules/)).toBeNull();
 
     const plan = region("Plan for a day");
-    fireEvent.change(within(plan).getByLabelText("Date"), { target: { value: "2026-12-15" } });
+    fireEvent.change(within(plan).getByLabelText("Date"), { target: { value: inDays(30) } });
     await userEvent.selectOptions(within(plan).getByLabelText("Employee"), BORIS.id);
     await waitFor(() => {
       const last = urls(fake, `GET ${BASE}/plan`).at(-1);
-      expect(last?.searchParams.get("date")).toBe("2026-12-15");
+      expect(last?.searchParams.get("date")).toBe(inDays(30));
       expect(last?.searchParams.get("user_id")).toBe(BORIS.id);
     });
     expect(
