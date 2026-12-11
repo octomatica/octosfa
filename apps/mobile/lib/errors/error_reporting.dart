@@ -46,8 +46,14 @@ abstract final class ErrorReporting {
     @visibleForTesting Transport? transport,
     @visibleForTesting SfaMode mode = buildMode,
   }) async {
-    if (config.sentryDsn == null || Sentry.isEnabled) {
+    if (config.sentryDsn == null) {
       await task();
+      return;
+    }
+    if (Sentry.isEnabled) {
+      // The isolate's Sentry stays open; only what this task reported goes before iOS freezes it.
+      await task();
+      await flush();
       return;
     }
     final package = await _package();

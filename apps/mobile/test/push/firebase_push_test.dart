@@ -178,6 +178,14 @@ void main() {
       },
     );
 
+    test('the plugin\'s entry point: a push of the host app stops before the build\'s '
+        'data root and configuration are read', () async {
+      await firebaseBackgroundPush(
+        const RemoteMessage(data: {'notification_id': '42', 'screen': 'news'}),
+      );
+      expect(tasks.oneOff, isEmpty);
+    });
+
     test('ADR-0145 p. 11: a push of the host app or one without a session of '
         'OctoSFA does nothing', () async {
       await receive({'notification_id': '42', 'screen': 'news'});

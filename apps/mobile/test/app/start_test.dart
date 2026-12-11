@@ -120,6 +120,18 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('the task names that cannot be kept do not stop the start', (
+    tester,
+  ) async {
+    // A directory where the file goes: writing it fails.
+    Directory('${support.path}/${SfaBackgroundTaskIds.fileName}')
+        .createSync(recursive: true);
+    await tester.pumpWidget(await start(tester));
+    await until(tester, signInButton);
+    expect(SfaBackgroundTaskIds.load(support), SfaBackgroundTaskIds.standalone);
+    await stop(tester);
+  });
+
   testWidgets('standalone: the data stays in the support directory', (
     tester,
   ) async {

@@ -28,5 +28,7 @@ enum SfaMode {
 const SfaMode buildMode = sfaEmbedded ? SfaMode.embedded : SfaMode.standalone;
 
 /// The directory of OctoSFA's data in this build ([buildMode]): what a background isolate opens.
-Future<Directory> buildDataRoot() async =>
-    buildMode.dataRoot(await getApplicationSupportDirectory());
+/// [support] stands for `path_provider` in tests.
+Future<Directory> buildDataRoot({
+  Future<Directory> Function() support = getApplicationSupportDirectory,
+}) async => buildMode.dataRoot(await support());

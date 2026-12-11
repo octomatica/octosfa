@@ -10,6 +10,7 @@ import '../errors/error_reporting.dart';
 import '../l10n/language.dart';
 import '../reminders/end_of_day_reminder.dart';
 import '../reminders/local_notifications.dart';
+import '../security/secure_store.dart';
 import 'background_sync.dart';
 import 'background_tasks.dart';
 
@@ -125,13 +126,24 @@ Future<bool> runSyncTask({
   return done;
 }
 
-Future<bool> _sync(AppConfig config) async {
-  // `<support>/sfa` inside a host app, as the app's own isolate (ADR-0145 p. 9).
-  final dataRoot = await buildDataRoot();
+Future<bool> _sync(AppConfig config) async =>
+    // `<support>/sfa` inside a host app, as the app's own isolate (ADR-0145 p. 9).
+    syncTaskSession(config, await buildDataRoot());
+
+/// The session of [runSyncTask] on the data in [dataRoot]. [onSkipped] and [store] stand for
+/// Sentry and the secure storage in tests.
+@visibleForTesting
+Future<bool> syncTaskSession(
+  AppConfig config,
+  Directory dataRoot, {
+  void Function(String reason) onSkipped = ErrorReporting.backgroundSkipped,
+  SecureStore? store,
+}) {
   return backgroundSync(
     config,
     dataDirectory: dataRoot,
-    onSkipped: ErrorReporting.backgroundSkipped,
+    store: store,
+    onSkipped: onSkipped,
     onError: ErrorReporting.report,
     // OctoSFA's own version, also inside a host app (ADR-0145 p. 8).
     appVersion: sfaVersion,
