@@ -1,0 +1,29 @@
+# A host app that depends on OctoSFA as the package `sfa`, as field1.pro does (ADR-0145 p. 1, 7).
+# Only its test runs: fonts and assets of `sfa` resolve under `packages/sfa/` when the host is built
+# with `--dart-define=SFA_EMBEDDED=true` (README.md).
+name: sfa_embed_host
+description: "Test host that embeds OctoSFA (package sfa)"
+publish_to: 'none'
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+  sfa:
+    path: ../..
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+# As in the host's root pubspec.yaml (ADR-0145 p. 1): pub reads user_defines of the root package only.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlcipher
+
+flutter:
+  uses-material-design: true

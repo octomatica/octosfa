@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../app/package_resources.dart';
 import 'order_document.dart';
 
 /// The font of the order PDF: Noto Sans (Latin and Cyrillic, SIL OFL 1.1) from the assets of the
@@ -24,8 +25,8 @@ class OrderPdfFonts {
       });
 
   static Future<OrderPdfFonts> _load() async => OrderPdfFonts(
-    pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSans-Regular.ttf')),
-    pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSans-Bold.ttf')),
+    pw.Font.ttf(await rootBundle.load(SfaAssets.notoSansRegular)),
+    pw.Font.ttf(await rootBundle.load(SfaAssets.notoSansBold)),
   );
 }
 

@@ -11,7 +11,7 @@ The section of a version is the release note testers get with the build. CI warn
 
 ### Added
 
-- OctoSFA can run inside the company's field app: you sign in there with your email, and OctoSFA opens with that email already entered, or signs you in at once. «Sign out» takes you back to the sign-in screen of that app, and «Update the app» there has an «Update» button that opens its store page. The OctoSFA app itself works as before.
+- OctoSFA can run inside the company's field app: you sign in there with your email, and OctoSFA opens with that email already entered, or signs you in at once. «Sign out» takes you back to the sign-in screen of that app, and «Update the app» there has an «Update» button that opens its store page. Icons and order PDFs look the same there as in the OctoSFA app. The OctoSFA app itself works as before.
 
 ## [1.7.0] - 2026-11-12
 

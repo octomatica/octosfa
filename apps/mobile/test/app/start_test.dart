@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:sfa/app/app_loader.dart';
+import 'package:sfa/app/package_resources.dart';
 import 'package:sfa/app/start.dart';
 import 'package:sfa/background/os_background_tasks.dart';
 import 'package:sfa/config/app_config.dart';
@@ -38,7 +39,8 @@ void main() {
 
   tearDown(() => support.deleteSync(recursive: true));
 
-  SfaPlatform platform() => SfaPlatform(
+  /// The plugins of a build that matches [mode] (`SFA_EMBEDDED`, ADR-0145 p. 7).
+  SfaPlatform platform({SfaMode mode = SfaMode.standalone}) => SfaPlatform(
     supportDirectory: () async => support,
     initializeBackground: () async => calls.add('background'),
     startPush: () async {
@@ -54,6 +56,8 @@ void main() {
     ports: FakePorts(),
     store: SecureStore(const FlutterSecureStorage()),
     http: api,
+    embeddedBuild: mode == SfaMode.embedded,
+    notificationIconSet: mode == SfaMode.embedded,
   );
 
   Future<Widget> start(
@@ -69,7 +73,7 @@ void main() {
       onSignedOut: onSignedOut,
       backgroundTasks: backgroundTasks,
       config: const AppConfig(apiBaseUrl: 'http://api.test'),
-      platform: platform(),
+      platform: platform(mode: mode),
     ),
   ))!;
 
@@ -230,7 +234,10 @@ void main() {
     Object? error;
     await tester.runAsync(() async {
       try {
-        await startSfa(mode: SfaMode.embedded, platform: platform());
+        await startSfa(
+          mode: SfaMode.embedded,
+          platform: platform(mode: SfaMode.embedded),
+        );
       } catch (e) {
         error = e;
       }
@@ -243,6 +250,125 @@ void main() {
         contains('SFA_API_BASE_URL'),
       ),
     );
+  });
+
+  group('the mode must match the build (SFA_EMBEDDED)', () {
+    Future<Object?> startError(
+      SfaMode mode, {
+      required bool embeddedBuild,
+      bool notificationIcon = true,
+    }) async {
+      try {
+        await startSfa(
+          mode: mode,
+          config: const AppConfig(apiBaseUrl: 'http://api.test'),
+          platform: SfaPlatform(
+            supportDirectory: () async => support,
+            initializeBackground: () async => calls.add('background'),
+            embeddedBuild: embeddedBuild,
+            notificationIconSet: notificationIcon,
+          ),
+        );
+      } catch (e) {
+        return e;
+      }
+      return null;
+    }
+
+    test(
+      'embedded in a build without SFA_EMBEDDED=true fails loudly',
+      () async {
+        final error = await startError(SfaMode.embedded, embeddedBuild: false);
+        expect(
+          error,
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains('SfaMode.embedded'),
+              contains('--dart-define=SFA_EMBEDDED=true'),
+            ),
+          ),
+        );
+        expect(calls, isEmpty, reason: 'nothing starts');
+      },
+    );
+
+    test('standalone in a build with SFA_EMBEDDED=true fails loudly', () async {
+      final error = await startError(SfaMode.standalone, embeddedBuild: true);
+      expect(
+        error,
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          allOf(
+            contains('SfaMode.standalone'),
+            contains('--dart-define=SFA_EMBEDDED=true'),
+          ),
+        ),
+      );
+      expect(calls, isEmpty, reason: 'nothing starts');
+    });
+
+    test('embedded without the host\'s notification icon fails loudly: '
+        'OctoSFA\'s mipmap is not in the host\'s APK', () async {
+      final error = await startError(
+        SfaMode.embedded,
+        embeddedBuild: true,
+        notificationIcon: false,
+      );
+      expect(
+        error,
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          allOf(
+            contains('SfaMode.embedded'),
+            contains('--dart-define=SFA_NOTIFICATION_ICON='),
+            contains(standaloneNotificationIcon),
+          ),
+        ),
+      );
+      expect(calls, isEmpty, reason: 'nothing starts');
+    });
+
+    test(
+      'standalone needs no notification icon: its own mipmap is the default',
+      () {
+        expect(
+          () => checkSfaBuild(
+            SfaMode.standalone,
+            embeddedBuild: false,
+            notificationIcon: false,
+          ),
+          returnsNormally,
+        );
+        expect(sfaNotificationIconSet, isFalse);
+        expect(sfaNotificationIcon, standaloneNotificationIcon);
+        expect(const SfaPlatform().notificationIconSet, sfaNotificationIconSet);
+      },
+    );
+
+    test('the matching pairs pass; the platform takes the build constant', () {
+      expect(
+        () => checkSfaBuild(
+          SfaMode.embedded,
+          embeddedBuild: true,
+          notificationIcon: true,
+        ),
+        returnsNormally,
+      );
+      expect(
+        () => checkSfaBuild(SfaMode.standalone, embeddedBuild: false),
+        returnsNormally,
+      );
+      expect(const SfaPlatform().embeddedBuild, sfaEmbedded);
+      expect(
+        () => checkSfaBuild(SfaMode.standalone),
+        returnsNormally,
+        reason: 'the tests of the app run without SFA_EMBEDDED',
+      );
+    });
   });
 
   test('the platform by default: the OS tasks under the given names, no push '

@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sfa/app/package_resources.dart';
 import 'package:sfa/push/push_messaging.dart';
 import 'package:sfa/reminders/local_notifications.dart';
 
@@ -12,6 +15,7 @@ void main() {
   const channel = MethodChannel('dexterous.com/flutter/local_notifications');
   final calls = <MethodCall>[];
   Map<String, Object?>? launch;
+  MethodCall? initialize;
 
   setUpAll(() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -19,6 +23,7 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           calls.add(call);
+          if (call.method == 'initialize') initialize = call;
           return switch (call.method) {
             'initialize' => true,
             'getNotificationAppLaunchDetails' => launch,
@@ -73,6 +78,23 @@ void main() {
     final android = show['platformSpecifics'] as Map;
     expect(android['channelId'], 'messages');
     expect(android['tag'], 'c1');
+  });
+
+  test('the small icon is the build\'s (ADR-0145 p. 7): in OctoSFA\'s own app '
+      'its mipmap, the same as the default icon of push', () async {
+    await notices.clearAll();
+    expect((initialize!.arguments as Map)['defaultIcon'], sfaNotificationIcon);
+    expect(sfaNotificationIcon, standaloneNotificationIcon);
+    const name = 'ic_launcher_monochrome';
+    expect(standaloneNotificationIcon, '@mipmap/$name');
+    for (final density in ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
+      final png = 'android/app/src/main/res/mipmap-$density/$name.png';
+      expect(File(png).existsSync(), isTrue, reason: png);
+    }
+    expect(
+      File('android/app/src/main/AndroidManifest.xml').readAsStringSync(),
+      contains('android:resource="$standaloneNotificationIcon"'),
+    );
   });
 
   test('taps and the notification that started the app give the payload; '
