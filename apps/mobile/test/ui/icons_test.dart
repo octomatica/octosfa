@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sfa/app/package_resources.dart';
 import 'package:sfa/ui/icons/lucide.g.dart';
 import 'package:sfa/ui/tokens/tokens.dart';
 
@@ -49,6 +50,27 @@ void main() {
     final pubspec = File('pubspec.yaml').readAsStringSync();
     expect(pubspec, contains('- family: Lucide'));
     expect(pubspec, contains('- asset: assets/fonts/Lucide.ttf'));
+  });
+
+  test('every generated glyph carries the font package of the build', () {
+    // ADR-0145 p. 7: in a host app the font is `packages/sfa/Lucide`; tool/lucide.sh writes it.
+    final generated = File('lib/ui/icons/lucide.g.dart').readAsStringSync();
+    final glyphs = RegExp(r'IconData\(').allMatches(generated).length;
+    expect(glyphs, greaterThan(1000));
+    expect(
+      RegExp(r'fontFamily: _f,\s*fontPackage: _p,?\s*\)')
+          .allMatches(generated)
+          .length,
+      glyphs,
+    );
+    expect(generated, contains('static const _p = sfaPackage;'));
+    expect(
+      File('tool/lucide.sh').readAsStringSync(),
+      contains('fontFamily: _f, fontPackage: _p'),
+    );
+    for (final icon in [SfaIcons.myDay, Lucide.aArrowDown, Lucide.zoomOut]) {
+      expect(icon.fontPackage, sfaPackage);
+    }
   });
 
   test('icons are glyphs of the Lucide font', () {

@@ -44,7 +44,7 @@ const lines = Object.keys(codepoints)
   .sort()
   .map((name) => {
     const hex = codepoints[name].toString(16);
-    return `  static const IconData ${camel(name)} = IconData(0x${hex}, fontFamily: _f);`;
+    return `  static const IconData ${camel(name)} = IconData(0x${hex}, fontFamily: _f, fontPackage: _p);`;
   });
 process.stdout.write(`// GENERATED CODE - DO NOT MODIFY BY HAND
 // tool/lucide.sh from lucide-static@${version} (ISC, assets/fonts/Lucide-LICENSE.txt).
@@ -52,6 +52,8 @@ process.stdout.write(`// GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: constant_identifier_names
 
 import 'package:flutter/widgets.dart';
+
+import '../../app/package_resources.dart';
 
 /// The Lucide version of the font; the admin's \`lucide-react\` has the same one.
 const lucideVersion = '${version}';
@@ -63,6 +65,10 @@ const lucideFontSha256 = '${sha}';
 /// is \`circleCheck\`); a name that is a Dart keyword or starts with a digit ends in \`Icon\`.
 abstract final class Lucide {
   static const _f = 'Lucide';
+
+  /// \`sfa\` when OctoSFA is built into a host app, so the family is \`packages/sfa/Lucide\`
+  /// (ADR-0145 p. 7).
+  static const _p = sfaPackage;
 
 ${lines.join('\n')}
 }
