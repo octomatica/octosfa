@@ -33,6 +33,8 @@ import 'version.dart';
 /// - [onSignedOut]: the session ended — «Sign out», an expired session or a revoked access —
 ///   with the reason ([SfaApp.onSignedOut]); the host shows its shared sign-in screen. Embedded
 ///   mode only: OctoSFA's own app ignores it and shows its own sign-in screen, as before.
+/// - [onSignedIn]: a user is signed in, by a sign-in or a kept session ([SfaApp.onSignedIn]); the
+///   host remembers OctoSFA as the app of the phone only then. Embedded mode only.
 /// - [initialLogin]: the email (and the password) of the host's sign-in form.
 /// - [backgroundTasks]: names of the background tasks of the OS, those of `Info.plist` and
 ///   `AppDelegate` of the app (p. 10).
@@ -49,6 +51,7 @@ import 'version.dart';
 Future<Widget> startSfa({
   SfaMode mode = SfaMode.standalone,
   void Function(SfaSignOutReason reason)? onSignedOut,
+  void Function()? onSignedIn,
   SfaLogin? initialLogin,
   SfaBackgroundTaskIds backgroundTasks = SfaBackgroundTaskIds.standalone,
   Uri? storeUrl,
@@ -85,6 +88,7 @@ Future<Widget> startSfa({
     language: language,
     initialLogin: initialLogin,
     onSignedOut: mode == SfaMode.embedded ? onSignedOut : null,
+    onSignedIn: mode == SfaMode.embedded ? onSignedIn : null,
     create: () => AppDependencies.create(
       app,
       store: platform.store,

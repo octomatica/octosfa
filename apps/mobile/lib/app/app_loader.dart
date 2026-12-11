@@ -26,6 +26,7 @@ class AppLoader extends StatefulWidget {
     this.language,
     this.initialLogin,
     this.onSignedOut,
+    this.onSignedIn,
   });
 
   final Future<AppDependencies> Function() create;
@@ -38,6 +39,9 @@ class AppLoader extends StatefulWidget {
 
   /// As [SfaApp.onSignedOut].
   final void Function(SfaSignOutReason reason)? onSignedOut;
+
+  /// As [SfaApp.onSignedIn].
+  final void Function()? onSignedIn;
 
   @override
   State<AppLoader> createState() => _AppLoaderState();
@@ -96,6 +100,7 @@ class _AppLoaderState extends State<AppLoader> {
           language: widget.language,
           initialLogin: widget.initialLogin,
           onSignedOut: widget.onSignedOut,
+          onSignedIn: widget.onSignedIn,
         );
       }
       final error = snapshot.error;

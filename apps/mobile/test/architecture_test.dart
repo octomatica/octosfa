@@ -255,6 +255,7 @@ void main() {
       'sfaVersion',
       'scrubEvent',
       'scrubBreadcrumb',
+      'firebaseBackgroundPush',
     ]) {
       expect(library, contains(name), reason: name);
     }

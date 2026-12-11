@@ -65,12 +65,14 @@ void main() {
     SfaMode mode = SfaMode.standalone,
     SfaLogin? initialLogin,
     void Function(SfaSignOutReason reason)? onSignedOut,
+    void Function()? onSignedIn,
     SfaBackgroundTaskIds backgroundTasks = SfaBackgroundTaskIds.standalone,
   }) async => (await tester.runAsync(
     () => startSfa(
       mode: mode,
       initialLogin: initialLogin,
       onSignedOut: onSignedOut,
+      onSignedIn: onSignedIn,
       backgroundTasks: backgroundTasks,
       config: const AppConfig(apiBaseUrl: 'http://api.test'),
       platform: platform(mode: mode),
@@ -173,6 +175,7 @@ void main() {
     '«Sign out» tells the host',
     (tester) async {
       final signedOut = <SfaSignOutReason>[];
+      var signedIn = 0;
       final login = SfaLogin('field@example.test', password: 'secret');
       await tester.pumpWidget(
         await start(
@@ -180,9 +183,12 @@ void main() {
           mode: SfaMode.embedded,
           initialLogin: login,
           onSignedOut: signedOut.add,
+          onSignedIn: () => signedIn++,
         ),
       );
       await until(tester, project);
+      // The host remembers OctoSFA only now (ADR-0145 p. 2).
+      expect(signedIn, 1);
       // The first attempt took the password: it is not kept for the rest of the work.
       expect(login.hasPassword, isFalse);
 
@@ -217,13 +223,18 @@ void main() {
       'with the email filled in (В2)', (tester) async {
     api.routes[loginPath] = (_, _) =>
         FakeReply(401, error(401, 'Invalid email or password'));
+    var signedIn = 0;
     await tester.pumpWidget(
       await start(
         tester,
+        mode: SfaMode.embedded,
         initialLogin: SfaLogin('field@example.test', password: 'wrong'),
+        onSignedIn: () => signedIn++,
       ),
     );
     await until(tester, find.byKey(const Key('login.error')));
+    // Not signed in: the host does not remember OctoSFA (ADR-0145 p. 2).
+    expect(signedIn, 0);
 
     final email = tester.widget<TextField>(
       find.byKey(const Key('login.email')),

@@ -33,6 +33,7 @@ class SfaApp extends StatefulWidget {
     this.language,
     this.initialLogin,
     this.onSignedOut,
+    this.onSignedIn,
   });
 
   final AuthRepository auth;
@@ -66,6 +67,11 @@ class SfaApp extends StatefulWidget {
   /// database, so the host may take OctoSFA off the screen at once. Null in OctoSFA's own app,
   /// which shows its sign-in screen with the reason instead.
   final void Function(SfaSignOutReason reason)? onSignedOut;
+
+  /// A user is signed in: by a sign-in or a session kept from an earlier start (ADR-0145 p. 2). A
+  /// host app remembers OctoSFA as the app of the phone only then: a first sign-in that failed
+  /// must not open OctoSFA's sign-in screen at the next start. Null in OctoSFA's own app.
+  final void Function()? onSignedIn;
 
   @override
   State<SfaApp> createState() => _SfaAppState();
@@ -161,6 +167,7 @@ class _SfaAppState extends State<SfaApp> {
     if (state is SessionSignedIn) {
       _initialLogin = null;
       _revokedAtStart = false;
+      if (!wasSignedIn) widget.onSignedIn?.call();
       _scheduler?.start();
       _followOutbox();
       unawaited(widget.push?.signedIn(state.session));
