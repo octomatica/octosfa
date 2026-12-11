@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/app/package_resources.dart';
+import 'package:sfa/sfa.dart';
 
 // The same checks as the app's own build (apps/mobile/test/app/package_resources_test.dart).
 import '../../../test/helpers/package_resources.dart';
@@ -15,6 +16,19 @@ void main() {
     );
     expect(sfaPackage, 'sfa');
     expect(lucideFamily, 'packages/sfa/Lucide');
+  });
+
+  test('the build of the host does not start OctoSFA standalone', () {
+    expect(
+      () => startSfa(),
+      throwsA(
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          contains('--dart-define=SFA_EMBEDDED=true'),
+        ),
+      ),
+    );
   });
 
   packageResourceTests();

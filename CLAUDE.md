@@ -39,6 +39,7 @@ apps/worker/               @sfa/worker: витрины из rpt_outbox, прев
 apps/admin/                @sfa/admin: React-админка и отчёты
 apps/mobile/               Flutter-приложение (pub, не pnpm)
 apps/mobile/packages/sfa_config/   Dart-аналог @sfa/config
+apps/mobile/packages/embed_host/   хост-заглушка: OctoSFA как пакет sfa, ресурсы при SFA_EMBEDDED=true (ADR-0145)
 infra/                     docker compose для локальной работы, деплой staging (infra/staging/, скрипты общие с production)
 infra/production/          production пилота: инструкция владельца, бэкап базы (ADR-0144)
 assets/brand/              иконка продукта: исходный SVG, производные — pnpm brand

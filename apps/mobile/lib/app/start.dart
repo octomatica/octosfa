@@ -20,6 +20,7 @@ import '../reminders/local_notifications.dart';
 import '../security/secure_store.dart';
 import '../sync/process_ports.dart';
 import 'app_loader.dart';
+import 'package_resources.dart';
 import 'dependencies.dart';
 import 'version.dart';
 
@@ -55,6 +56,10 @@ enum SfaMode {
 /// - [config]: the build configuration; by default the `SFA_*` dart-defines (p. 6).
 ///
 /// The API sees OctoSFA's own version [sfaVersion] (p. 8). [platform] replaces the plugins in tests.
+///
+/// Throws [StateError] when [mode] does not match the build (ADR-0145 p. 7): [SfaMode.embedded]
+/// needs `--dart-define=SFA_EMBEDDED=true`, [SfaMode.standalone] a build without it. Otherwise the
+/// icons and assets of OctoSFA would silently not resolve.
 Future<Widget> startSfa({
   SfaMode mode = SfaMode.standalone,
   void Function(SfaSignOutReason reason)? onSignedOut,
@@ -64,6 +69,7 @@ Future<Widget> startSfa({
   AppConfig? config,
   @visibleForTesting SfaPlatform platform = const SfaPlatform(),
 }) async {
+  checkSfaBuild(mode, embeddedBuild: platform.embeddedBuild);
   WidgetsFlutterBinding.ensureInitialized();
   final app =
       config ?? AppConfig.fromEnvironment(embedded: mode == SfaMode.embedded);
@@ -104,6 +110,29 @@ Future<Widget> startSfa({
   );
 }
 
+/// Fails when [mode] does not match the build: whether it was built with `SFA_EMBEDDED=true`
+/// ([embeddedBuild], by default [sfaEmbedded]). The fonts and assets of OctoSFA are taken under
+/// `packages/sfa/` only in such a build (ADR-0145 p. 7).
+@visibleForTesting
+void checkSfaBuild(SfaMode mode, {bool embeddedBuild = sfaEmbedded}) {
+  switch ((mode, embeddedBuild)) {
+    case (SfaMode.embedded, false):
+      throw StateError(
+        'OctoSFA runs embedded (SfaMode.embedded), but the host app is built without '
+        '--dart-define=SFA_EMBEDDED=true: the icons and assets of OctoSFA would not resolve. '
+        'Build every flavor of the host with --dart-define=SFA_EMBEDDED=true.',
+      );
+    case (SfaMode.standalone, true):
+      throw StateError(
+        'OctoSFA runs standalone (SfaMode.standalone), but the app is built with '
+        '--dart-define=SFA_EMBEDDED=true: the icons and assets of OctoSFA would not resolve. '
+        'Build OctoSFA\'s own app without --dart-define=SFA_EMBEDDED=true.',
+      );
+    case (SfaMode.embedded, true) || (SfaMode.standalone, false):
+      return;
+  }
+}
+
 /// The plugins [startSfa] runs on; tests replace them. Each default is the real one.
 class SfaPlatform {
   const SfaPlatform({
@@ -117,6 +146,7 @@ class SfaPlatform {
     this.store,
     this.device,
     this.http,
+    this.embeddedBuild = sfaEmbedded,
   });
 
   /// The support directory of the app (`path_provider`).
@@ -144,6 +174,9 @@ class SfaPlatform {
   final SecureStore? store;
   final DeviceRegistrationSource? device;
   final HttpClientAdapter? http;
+
+  /// Whether the build has `SFA_EMBEDDED=true` ([sfaEmbedded]); tests run both modes in one build.
+  final bool embeddedBuild;
 }
 
 Future<PushMessaging?> _firebasePush() =>

@@ -185,9 +185,12 @@ jobs:
         working-directory: apps/mobile
         run: $FLUTTER test --coverage
       # ADR-0145 p. 7: fonts and assets of OctoSFA resolve in a host that depends on `sfa`.
+      # The versions of the app's pubspec.lock: a new release on pub.dev does not turn this step red.
       - name: embed_host - pub get
         working-directory: apps/mobile/packages/embed_host
-        run: $FLUTTER pub get
+        run: |
+          cp ../../pubspec.lock pubspec.lock
+          $FLUTTER pub get
       - name: embed_host - analyze
         working-directory: apps/mobile/packages/embed_host
         run: $FLUTTER analyze
