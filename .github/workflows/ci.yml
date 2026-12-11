@@ -196,7 +196,7 @@ jobs:
         run: $FLUTTER analyze
       - name: embed_host - resources of the package (SFA_EMBEDDED=true)
         working-directory: apps/mobile/packages/embed_host
-        run: $FLUTTER test --dart-define=SFA_EMBEDDED=true
+        run: $FLUTTER test --dart-define=SFA_EMBEDDED=true --dart-define=SFA_NOTIFICATION_ICON=@drawable/ic_stat_host
       - name: sfa_config - pub get
         working-directory: apps/mobile/packages/sfa_config
         run: $DART pub get

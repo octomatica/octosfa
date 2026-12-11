@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { analyzeCommand } from "./command-parse.mjs";
-import { packageOf, pnpm, readInput, root, run } from "./lib.mjs";
+import { dartTestArgs, packageOf, pnpm, prepareDart, readInput, root, run } from "./lib.mjs";
 
 const command = readInput().tool_input?.command ?? "";
 const info = analyzeCommand(command);
@@ -42,8 +42,12 @@ for (const pkg of packages.values()) {
   } else {
     const tool = pkg.kind === "flutter" ? "flutter" : "dart";
     ok = run("fvm", ["dart", "format", "--set-exit-if-changed", "."], pkg.dir) && ok;
+    if (!prepareDart(pkg)) {
+      ok = false;
+      continue;
+    }
     ok = run("fvm", [tool, "analyze"], pkg.dir) && ok;
-    ok = run("fvm", [tool, "test"], pkg.dir) && ok;
+    ok = run("fvm", [tool, "test", ...dartTestArgs(pkg)], pkg.dir) && ok;
   }
 }
 if (!ok) process.stderr.write("pre-commit hook: lint/tests failed, fix before committing\n");

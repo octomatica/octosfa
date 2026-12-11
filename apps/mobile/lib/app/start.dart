@@ -58,8 +58,10 @@ enum SfaMode {
 /// The API sees OctoSFA's own version [sfaVersion] (p. 8). [platform] replaces the plugins in tests.
 ///
 /// Throws [StateError] when [mode] does not match the build (ADR-0145 p. 7): [SfaMode.embedded]
-/// needs `--dart-define=SFA_EMBEDDED=true`, [SfaMode.standalone] a build without it. Otherwise the
-/// icons and assets of OctoSFA would silently not resolve.
+/// needs `--dart-define=SFA_EMBEDDED=true` and the host's notification icon
+/// `--dart-define=SFA_NOTIFICATION_ICON=@drawable/<name>`, [SfaMode.standalone] a build without
+/// `SFA_EMBEDDED`. Otherwise the icons and assets of OctoSFA would silently not resolve and its
+/// notifications would not start.
 Future<Widget> startSfa({
   SfaMode mode = SfaMode.standalone,
   void Function(SfaSignOutReason reason)? onSignedOut,
@@ -69,7 +71,11 @@ Future<Widget> startSfa({
   AppConfig? config,
   @visibleForTesting SfaPlatform platform = const SfaPlatform(),
 }) async {
-  checkSfaBuild(mode, embeddedBuild: platform.embeddedBuild);
+  checkSfaBuild(
+    mode,
+    embeddedBuild: platform.embeddedBuild,
+    notificationIcon: platform.notificationIconSet,
+  );
   WidgetsFlutterBinding.ensureInitialized();
   final app =
       config ?? AppConfig.fromEnvironment(embedded: mode == SfaMode.embedded);
@@ -112,9 +118,15 @@ Future<Widget> startSfa({
 
 /// Fails when [mode] does not match the build: whether it was built with `SFA_EMBEDDED=true`
 /// ([embeddedBuild], by default [sfaEmbedded]). The fonts and assets of OctoSFA are taken under
-/// `packages/sfa/` only in such a build (ADR-0145 p. 7).
+/// `packages/sfa/` only in such a build (ADR-0145 p. 7). An embedded build also names the host's
+/// notification icon ([notificationIcon], by default [sfaNotificationIconSet]): OctoSFA's own
+/// [standaloneNotificationIcon] is not in the host's APK.
 @visibleForTesting
-void checkSfaBuild(SfaMode mode, {bool embeddedBuild = sfaEmbedded}) {
+void checkSfaBuild(
+  SfaMode mode, {
+  bool embeddedBuild = sfaEmbedded,
+  bool notificationIcon = sfaNotificationIconSet,
+}) {
   switch ((mode, embeddedBuild)) {
     case (SfaMode.embedded, false):
       throw StateError(
@@ -127,6 +139,13 @@ void checkSfaBuild(SfaMode mode, {bool embeddedBuild = sfaEmbedded}) {
         'OctoSFA runs standalone (SfaMode.standalone), but the app is built with '
         '--dart-define=SFA_EMBEDDED=true: the icons and assets of OctoSFA would not resolve. '
         'Build OctoSFA\'s own app without --dart-define=SFA_EMBEDDED=true.',
+      );
+    case (SfaMode.embedded, true) when !notificationIcon:
+      throw StateError(
+        'OctoSFA runs embedded (SfaMode.embedded), but the host app is built without '
+        '--dart-define=SFA_NOTIFICATION_ICON: OctoSFA\'s own $standaloneNotificationIcon is not '
+        'in the host\'s APK and its notifications would not start. Build every flavor of the host '
+        'with --dart-define=SFA_NOTIFICATION_ICON=@drawable/<the host\'s status bar icon>.',
       );
     case (SfaMode.embedded, true) || (SfaMode.standalone, false):
       return;
@@ -147,6 +166,7 @@ class SfaPlatform {
     this.device,
     this.http,
     this.embeddedBuild = sfaEmbedded,
+    this.notificationIconSet = sfaNotificationIconSet,
   });
 
   /// The support directory of the app (`path_provider`).
@@ -177,6 +197,9 @@ class SfaPlatform {
 
   /// Whether the build has `SFA_EMBEDDED=true` ([sfaEmbedded]); tests run both modes in one build.
   final bool embeddedBuild;
+
+  /// Whether the build names the notification icon ([sfaNotificationIconSet]).
+  final bool notificationIconSet;
 }
 
 Future<PushMessaging?> _firebasePush() =>

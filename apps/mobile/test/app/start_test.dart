@@ -57,6 +57,7 @@ void main() {
     store: SecureStore(const FlutterSecureStorage()),
     http: api,
     embeddedBuild: mode == SfaMode.embedded,
+    notificationIconSet: mode == SfaMode.embedded,
   );
 
   Future<Widget> start(
@@ -255,6 +256,7 @@ void main() {
     Future<Object?> startError(
       SfaMode mode, {
       required bool embeddedBuild,
+      bool notificationIcon = true,
     }) async {
       try {
         await startSfa(
@@ -264,6 +266,7 @@ void main() {
             supportDirectory: () async => support,
             initializeBackground: () async => calls.add('background'),
             embeddedBuild: embeddedBuild,
+            notificationIconSet: notificationIcon,
           ),
         );
       } catch (e) {
@@ -307,9 +310,52 @@ void main() {
       expect(calls, isEmpty, reason: 'nothing starts');
     });
 
+    test('embedded without the host\'s notification icon fails loudly: '
+        'OctoSFA\'s mipmap is not in the host\'s APK', () async {
+      final error = await startError(
+        SfaMode.embedded,
+        embeddedBuild: true,
+        notificationIcon: false,
+      );
+      expect(
+        error,
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          allOf(
+            contains('SfaMode.embedded'),
+            contains('--dart-define=SFA_NOTIFICATION_ICON='),
+            contains(standaloneNotificationIcon),
+          ),
+        ),
+      );
+      expect(calls, isEmpty, reason: 'nothing starts');
+    });
+
+    test(
+      'standalone needs no notification icon: its own mipmap is the default',
+      () {
+        expect(
+          () => checkSfaBuild(
+            SfaMode.standalone,
+            embeddedBuild: false,
+            notificationIcon: false,
+          ),
+          returnsNormally,
+        );
+        expect(sfaNotificationIconSet, isFalse);
+        expect(sfaNotificationIcon, standaloneNotificationIcon);
+        expect(const SfaPlatform().notificationIconSet, sfaNotificationIconSet);
+      },
+    );
+
     test('the matching pairs pass; the platform takes the build constant', () {
       expect(
-        () => checkSfaBuild(SfaMode.embedded, embeddedBuild: true),
+        () => checkSfaBuild(
+          SfaMode.embedded,
+          embeddedBuild: true,
+          notificationIcon: true,
+        ),
         returnsNormally,
       );
       expect(
