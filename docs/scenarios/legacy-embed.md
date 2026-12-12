@@ -139,7 +139,7 @@
 
 ### E.6 Легаси: оболочка и подключение OctoSFA
 Репозиторий: field1.pro. Зависимости: E.2, E.3, E.5.
-- Git-зависимость `sfa` на закреплённую ревизию `main` octosfa (ADR-0145 п. 1), `hooks.user_defines.sqlite3.source: sqlcipher` в корневом `pubspec.yaml`; ключ развёртывания octosfa только на чтение — секретом CI field1.pro.
+- Git-зависимость `sfa` на закреплённую ревизию `main` octosfa (ADR-0145 п. 1), `hooks.user_defines.sqlite3.source: sqlcipher` в корневом `pubspec.yaml`; fine-grained токен к octosfa только на чтение — секретом CI field1.pro.
 - `AppShell` и `AppTargetStore` из спайка, в `main_production.dart` и `main_development.dart` (без отдельного `main_shell.dart`); маршрут по `@` в форме входа, запоминание, выход OctoSFA → экран входа легаси, вход по [В2](#q2).
 - Sentry хоста: `beforeSend`/`beforeBreadcrumb` — `scrubEvent`/`scrubBreadcrumb` OctoSFA, тег `system` при запуске и переключении (п. 5); dart-define `SFA_*` в сборках хоста (файл для `--dart-define-from-file` без секретов в репозитории); регистрация фонового обработчика push OctoSFA при каждом запуске.
 - Тест имён на пересечения (ключи `shared_preferences` и `flutter_secure_storage`, каналы уведомлений и платформы, порты изолятов).
@@ -175,7 +175,7 @@
   2. **Firebase-проект легаси:** включить Firebase Cloud Messaging API (если выключен); Google Cloud того же проекта → IAM & Admin → Service accounts → `fcm-sender-octosfa-production`, роль «Firebase Cloud Messaging API Admin» → ключ JSON → секрет `FCM_SERVICE_ACCOUNT_JSON` Environment `production` octosfa (заменяет ключ проекта OctoSFA, если он уже задан) → деплой того же sha. Проверить, что у приложения iOS `ly.automatica.octosfa` в этом проекте загружен ключ APNs. Подробно — [infra/production/README.md](../../infra/production/README.md#7-firebase-push-для-lyautomaticaoctosfa).
   3. **Sentry:** проверку доступности staging удалить и создать для `https://api.sfa.octomatica.io/health` (бесплатный план — одна проверка); `backup.last` на сервере production — раз в неделю. В проекте Sentry легаси (DSN хоста) — правило письма на новые события с тегом `system=octosfa`. Уточнить организацию и регион Sentry легаси: туда пойдут ошибки OctoSFA с данными BowlWow — нужна строка в [реестре субобработчиков](../gdpr/subprocessors.md).
   4. **Stadia Maps:** в ограничениях ключа production добавить bundle id и package `ly.automatica.octosfa`; ключ — в сборку хоста (`SFA_STADIA_MAPS_API_KEY`).
-  5. **GitHub:** ключ развёртывания octosfa только на чтение (Settings → Deploy keys, без записи), закрытая часть — секрет CI field1.pro (E.6).
+  5. **GitHub:** fine-grained токен только на чтение `contents` репозитория octosfa — секрет `OCTOSFA_TOKEN` field1.pro (E.6; сделано 2026-12-11, ADR-0145 п. 1). Перевыпускать до истечения срока.
   6. **Аккаунты BowlWow в production OctoSFA:** клиент, проект, шаблон визита, точки, десять сотрудников по почте ([infra/production/README.md](../../infra/production/README.md#10-проверка), «Дальше — обычная работа»).
   7. **Раздача и сторы:** тестовая сборка легаси в TestFlight и Firebase App Distribution (вы и сотрудники BowlWow), затем публикация по [В5](#q5), формы Data safety и App Privacy.
 - Приёмка по L-1–L-11.

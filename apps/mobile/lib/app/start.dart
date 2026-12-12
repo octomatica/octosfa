@@ -20,26 +20,10 @@ import '../reminders/local_notifications.dart';
 import '../security/secure_store.dart';
 import '../sync/process_ports.dart';
 import 'app_loader.dart';
+import 'mode.dart';
 import 'package_resources.dart';
 import 'dependencies.dart';
 import 'version.dart';
-
-/// How OctoSFA runs (ADR-0145): as its own app or inside a host app.
-enum SfaMode {
-  /// OctoSFA's own app (`lib/main.dart`): its data in the support directory of the app, as always.
-  standalone,
-
-  /// Inside a host app (field1.pro): its data in `<support>/sfa`, apart from the host's files
-  /// (p. 9); the flavor of the build is the host's, not OctoSFA's.
-  embedded;
-
-  /// The directory of OctoSFA's data in [support], the support directory of the app. A fixed rule,
-  /// not a free path: a background task finds the same directory without the host's code.
-  Directory dataRoot(Directory support) => switch (this) {
-    SfaMode.standalone => support,
-    SfaMode.embedded => Directory('${support.path}/sfa'),
-  };
-}
 
 /// Starts OctoSFA and returns its root widget (ADR-0145 p. 3): what `lib/main.dart` does, without
 /// `runApp` and without starting Sentry. OctoSFA's own app runs the widget under its Sentry; a host
@@ -49,6 +33,8 @@ enum SfaMode {
 /// - [onSignedOut]: the session ended — «Sign out», an expired session or a revoked access —
 ///   with the reason ([SfaApp.onSignedOut]); the host shows its shared sign-in screen. Embedded
 ///   mode only: OctoSFA's own app ignores it and shows its own sign-in screen, as before.
+/// - [onSignedIn]: a user is signed in, by a sign-in or a kept session ([SfaApp.onSignedIn]); the
+///   host remembers OctoSFA as the app of the phone only then. Embedded mode only.
 /// - [initialLogin]: the email (and the password) of the host's sign-in form.
 /// - [backgroundTasks]: names of the background tasks of the OS, those of `Info.plist` and
 ///   `AppDelegate` of the app (p. 10).
@@ -65,6 +51,7 @@ enum SfaMode {
 Future<Widget> startSfa({
   SfaMode mode = SfaMode.standalone,
   void Function(SfaSignOutReason reason)? onSignedOut,
+  void Function()? onSignedIn,
   SfaLogin? initialLogin,
   SfaBackgroundTaskIds backgroundTasks = SfaBackgroundTaskIds.standalone,
   Uri? storeUrl,
@@ -84,6 +71,12 @@ Future<Widget> startSfa({
   await platform.initializeBackground();
   final dataRoot = mode.dataRoot(await platform.supportDirectory());
   await dataRoot.create(recursive: true);
+  // For a push in the background, which starts without these parameters (ADR-0145 p. 10).
+  try {
+    await backgroundTasks.save(dataRoot);
+  } catch (error, stack) {
+    await ErrorReporting.report(error, stack);
+  }
   // Before the first screen: even a start-up error is in the chosen language (ADR-0094).
   final language = LanguageController.load(
     LanguageStore(dataRoot),
@@ -95,6 +88,7 @@ Future<Widget> startSfa({
     language: language,
     initialLogin: initialLogin,
     onSignedOut: mode == SfaMode.embedded ? onSignedOut : null,
+    onSignedIn: mode == SfaMode.embedded ? onSignedIn : null,
     create: () => AppDependencies.create(
       app,
       store: platform.store,

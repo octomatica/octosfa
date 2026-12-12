@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
+import '../app/mode.dart';
 import '../app/version.dart';
 import '../auth/session.dart';
 import '../config/app_config.dart';
@@ -34,13 +35,25 @@ abstract final class ErrorReporting {
   /// Runs [task] of a background isolate under Sentry, its events tagged `background`
   /// (ADR-0022 p. 5); without a DSN just runs it. Only the Dart SDK of this isolate: the native
   /// SDK belongs to the whole process, the app's isolate included, and stays untouched.
+  ///
+  /// Its events carry [versionTag] and, inside a host app ([mode] of the build), `system=octosfa`
+  /// as the host's events of OctoSFA (ADR-0145 p. 5). An isolate whose Sentry already runs (on iOS a
+  /// push in the background comes to the app's isolate: Sentry of OctoSFA's own app, or the host's)
+  /// keeps it: a second init would replace, and closing it would end, the process's Sentry.
   static Future<void> runBackground(
     AppConfig config,
     Future<void> Function() task, {
     @visibleForTesting Transport? transport,
+    @visibleForTesting SfaMode mode = buildMode,
   }) async {
     if (config.sentryDsn == null) {
       await task();
+      return;
+    }
+    if (Sentry.isEnabled) {
+      // The isolate's Sentry stays open; only what this task reported goes before iOS freezes it.
+      await task();
+      await flush();
       return;
     }
     final package = await _package();
@@ -51,7 +64,11 @@ abstract final class ErrorReporting {
         ..dist = package?.buildNumber;
       if (transport != null) options.transport = transport;
     });
-    await Sentry.configureScope((scope) => scope.setTag('background', 'true'));
+    await Sentry.configureScope((scope) async {
+      await scope.setTag('background', 'true');
+      await scope.setTag(versionTag, sfaVersion);
+      if (mode == SfaMode.embedded) await scope.setTag(systemTag, 'octosfa');
+    });
     try {
       await task();
     } finally {
@@ -113,6 +130,10 @@ abstract final class ErrorReporting {
 
   /// Name of the tag of [tagVersion].
   static const versionTag = 'sfa_version';
+
+  /// Name of the tag of the system of an event inside a host app: `octosfa` or `legacy`; the host
+  /// sets it in its isolate, a background isolate of OctoSFA sets it itself (ADR-0145 p. 5).
+  static const systemTag = 'system';
 
   /// The user id and the `project` tag of [session] on the events that follow; null clears them.
   static Future<void> setSession(Session? session) async =>

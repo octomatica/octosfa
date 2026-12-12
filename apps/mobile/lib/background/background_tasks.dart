@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 /// Name of the background task of the OS that sends the outbox after the app goes to the
 /// background (ADR-0022): the WorkManager unique name on Android, the BGTaskScheduler identifier
 /// on iOS (listed in `Info.plist`, registered in `AppDelegate.swift`).
@@ -44,6 +47,50 @@ class SfaBackgroundTaskIds {
 
   /// The one-off sync after a push (as [pushSyncTask]).
   final String pushSync;
+
+  /// The file in the data root of OctoSFA with the ids the app started with: a push in the
+  /// background runs without the host's code and [load]s them (ADR-0145 p. 10).
+  static const fileName = 'background_tasks.json';
+
+  /// Keeps these ids in [dataRoot] for [load].
+  Future<void> save(Directory dataRoot) => File('${dataRoot.path}/$fileName')
+      .writeAsString(
+        jsonEncode({'upload': upload, 'sync': sync, 'push_sync': pushSync}),
+      );
+
+  /// The ids [save]d in [dataRoot]; [standalone] when there are none or they cannot be read (the
+  /// app never started since, or an older version): a task under OctoSFA's own name still runs.
+  static SfaBackgroundTaskIds load(Directory dataRoot) {
+    try {
+      final json = jsonDecode(
+        File('${dataRoot.path}/$fileName').readAsStringSync(),
+      );
+      if (json case {
+        'upload': final String upload,
+        'sync': final String sync,
+        'push_sync': final String pushSync,
+      }) {
+        return SfaBackgroundTaskIds(
+          upload: upload,
+          sync: sync,
+          pushSync: pushSync,
+        );
+      }
+    } on Object {
+      // Falls through: no file, or not ours.
+    }
+    return standalone;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is SfaBackgroundTaskIds &&
+      other.upload == upload &&
+      other.sync == sync &&
+      other.pushSync == pushSync;
+
+  @override
+  int get hashCode => Object.hash(upload, sync, pushSync);
 }
 
 /// Name of the port the app's isolate serves while a user is signed in: a background task asks it

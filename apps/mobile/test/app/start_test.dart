@@ -65,12 +65,14 @@ void main() {
     SfaMode mode = SfaMode.standalone,
     SfaLogin? initialLogin,
     void Function(SfaSignOutReason reason)? onSignedOut,
+    void Function()? onSignedIn,
     SfaBackgroundTaskIds backgroundTasks = SfaBackgroundTaskIds.standalone,
   }) async => (await tester.runAsync(
     () => startSfa(
       mode: mode,
       initialLogin: initialLogin,
       onSignedOut: onSignedOut,
+      onSignedIn: onSignedIn,
       backgroundTasks: backgroundTasks,
       config: const AppConfig(apiBaseUrl: 'http://api.test'),
       platform: platform(mode: mode),
@@ -118,6 +120,18 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('the task names that cannot be kept do not stop the start', (
+    tester,
+  ) async {
+    // A directory where the file goes: writing it fails.
+    Directory('${support.path}/${SfaBackgroundTaskIds.fileName}')
+        .createSync(recursive: true);
+    await tester.pumpWidget(await start(tester));
+    await until(tester, signInButton);
+    expect(SfaBackgroundTaskIds.load(support), SfaBackgroundTaskIds.standalone);
+    await stop(tester);
+  });
+
   testWidgets('standalone: the data stays in the support directory', (
     tester,
   ) async {
@@ -126,6 +140,7 @@ void main() {
 
     expect(File('${support.path}/sfa.db').existsSync(), isTrue);
     expect(Directory('${support.path}/sfa').existsSync(), isFalse);
+    expect(SfaBackgroundTaskIds.load(support), SfaBackgroundTaskIds.standalone);
     await stop(tester);
   });
 
@@ -141,6 +156,8 @@ void main() {
       expect(File('${support.path}/sfa/sfa.db').existsSync(), isTrue);
       expect(File('${support.path}/sfa.db').existsSync(), isFalse);
       expect(ids, same(host));
+      // For a push in the background, which starts without the host (ADR-0145 p. 10).
+      expect(SfaBackgroundTaskIds.load(Directory('${support.path}/sfa')), host);
       await stop(tester);
     },
   );
@@ -170,6 +187,7 @@ void main() {
     '«Sign out» tells the host',
     (tester) async {
       final signedOut = <SfaSignOutReason>[];
+      var signedIn = 0;
       final login = SfaLogin('field@example.test', password: 'secret');
       await tester.pumpWidget(
         await start(
@@ -177,9 +195,12 @@ void main() {
           mode: SfaMode.embedded,
           initialLogin: login,
           onSignedOut: signedOut.add,
+          onSignedIn: () => signedIn++,
         ),
       );
       await until(tester, project);
+      // The host remembers OctoSFA only now (ADR-0145 p. 2).
+      expect(signedIn, 1);
       // The first attempt took the password: it is not kept for the rest of the work.
       expect(login.hasPassword, isFalse);
 
@@ -214,13 +235,18 @@ void main() {
       'with the email filled in (В2)', (tester) async {
     api.routes[loginPath] = (_, _) =>
         FakeReply(401, error(401, 'Invalid email or password'));
+    var signedIn = 0;
     await tester.pumpWidget(
       await start(
         tester,
+        mode: SfaMode.embedded,
         initialLogin: SfaLogin('field@example.test', password: 'wrong'),
+        onSignedIn: () => signedIn++,
       ),
     );
     await until(tester, find.byKey(const Key('login.error')));
+    // Not signed in: the host does not remember OctoSFA (ADR-0145 p. 2).
+    expect(signedIn, 0);
 
     final email = tester.widget<TextField>(
       find.byKey(const Key('login.email')),

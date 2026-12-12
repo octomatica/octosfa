@@ -1,8 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+import 'package:sfa/app/mode.dart';
+import 'package:sfa/app/version.dart';
 import 'package:sfa/background/background_tasks.dart';
 import 'package:sfa/background/os_background_tasks.dart';
 import 'package:sfa/config/app_config.dart';
@@ -286,6 +290,175 @@ void main() {
         expect(Sentry.isEnabled, isFalse);
       },
     );
+
+    test('ADR-0145 p. 5: inside a host app its events carry system=octosfa and '
+        'sfa_version', () async {
+      final transport = _Transport();
+      final config = AppConfig.parse(
+        'https://api.example.test',
+        sentryDsn: 'https://public@sentry.example.test/1',
+      );
+
+      await ErrorReporting.runBackground(
+        config,
+        () => ErrorReporting.report(StateError('x'), StackTrace.empty),
+        transport: transport,
+        mode: SfaMode.embedded,
+      );
+      await ErrorReporting.runBackground(
+        config,
+        () => ErrorReporting.report(StateError('y'), StackTrace.empty),
+        transport: transport,
+      );
+
+      final [embedded, standalone] = transport.events;
+      expect(embedded['tags'], containsPair('system', 'octosfa'));
+      expect(embedded['tags'], containsPair('sfa_version', sfaVersion));
+      expect(embedded['tags'], containsPair('background', 'true'));
+      expect(standalone['tags'], isNot(contains('system')));
+      expect(standalone['tags'], containsPair('sfa_version', sfaVersion));
+    });
+
+    test('ADR-0145 p. 5: an isolate whose Sentry runs keeps it (iOS: a push '
+        'comes to the app\'s isolate, the host\'s Sentry)', () async {
+      final host = _Transport();
+      await Sentry.init((options) {
+        options
+          ..dsn = 'https://public@sentry.example.test/2'
+          ..transport = host;
+      });
+      addTearDown(Sentry.close);
+      final own = _Transport();
+      final config = AppConfig.parse(
+        'https://api.example.test',
+        sentryDsn: 'https://public@sentry.example.test/1',
+      );
+
+      await ErrorReporting.runBackground(
+        config,
+        () => ErrorReporting.report(StateError('x'), StackTrace.empty),
+        transport: own,
+      );
+
+      expect(Sentry.isEnabled, isTrue, reason: 'not closed');
+      expect(own.events, isEmpty);
+      expect(host.events, hasLength(1));
+    });
+
+    test(
+      'ADR-0145 p. 9: the data root of the build; standalone here',
+      () async {
+        expect(buildMode, SfaMode.standalone);
+        final support = Directory('/support');
+        expect(buildMode.dataRoot(support).path, '/support');
+        expect(
+          (await buildDataRoot(support: () async => support)).path,
+          '/support',
+        );
+      },
+    );
+
+    group(
+      'ADR-0145 p. 9: the session of the task opens the data root it is given',
+      () {
+        late Directory root;
+        setUp(() {
+          root = Directory.systemTemp.createTempSync('sfa_root_');
+          FlutterSecureStorage.setMockInitialValues({});
+        });
+        tearDown(() => root.deleteSync(recursive: true));
+
+        Future<List<String>> skipped() async {
+          final reasons = <String>[];
+          expect(
+            await syncTaskSession(noSentry, root, onSkipped: reasons.add),
+            isTrue,
+            reason: 'nothing a task may do: the OS forgets it',
+          );
+          return reasons;
+        }
+
+        test('no database there: skipped as missing', () async {
+          expect(await skipped(), ['database_missing']);
+        });
+
+        test(
+          'the database there, its key not: it was looked for in this root',
+          () async {
+            File('${root.path}/sfa.db').writeAsStringSync('');
+            expect(await skipped(), ['key_missing']);
+            expect(
+              File('${root.path}/sfa.db').existsSync(),
+              isTrue,
+              reason: 'never deleted',
+            );
+          },
+        );
+      },
+    );
+
+    test(
+      'a running Sentry still sends what the task reported before it returns',
+      () async {
+        final transport = _Transport(delay: const Duration(milliseconds: 50));
+        await Sentry.init((options) {
+          options
+            ..dsn = 'https://public@sentry.example.test/2'
+            ..transport = transport;
+        });
+        addTearDown(Sentry.close);
+        // ignore: prefer_function_declarations_over_variables
+        void Function(Object error, StackTrace stack) onError = (e, s) =>
+            ErrorReporting.report(e, s);
+
+        await ErrorReporting.runBackground(
+          AppConfig.parse(
+            'https://api.example.test',
+            sentryDsn: 'https://public@sentry.example.test/1',
+          ),
+          () async => onError(StateError('x'), StackTrace.empty),
+        );
+
+        expect(transport.events, hasLength(1));
+      },
+    );
+
+    group('SfaBackgroundTaskIds kept for a push in the background', () {
+      late Directory root;
+      setUp(() => root = Directory.systemTemp.createTempSync('sfa_ids_'));
+      tearDown(() => root.deleteSync(recursive: true));
+
+      test('come back as saved', () async {
+        const host = SfaBackgroundTaskIds.withPrefix('ly.automatica.octosfa');
+        await host.save(root);
+        expect(SfaBackgroundTaskIds.load(root), host);
+        expect(SfaBackgroundTaskIds.load(root).hashCode, host.hashCode);
+        expect(host, isNot(SfaBackgroundTaskIds.standalone));
+        expect(
+          SfaBackgroundTaskIds.load(root).pushSync,
+          'ly.automatica.octosfa.sync.push',
+        );
+      });
+
+      test('none or broken: OctoSFA\'s own', () {
+        expect(
+          SfaBackgroundTaskIds.load(root),
+          SfaBackgroundTaskIds.standalone,
+        );
+        File('${root.path}/${SfaBackgroundTaskIds.fileName}')
+            .writeAsStringSync('{"upload": 1}');
+        expect(
+          SfaBackgroundTaskIds.load(root),
+          SfaBackgroundTaskIds.standalone,
+        );
+        File('${root.path}/${SfaBackgroundTaskIds.fileName}')
+            .writeAsStringSync('not json');
+        expect(
+          SfaBackgroundTaskIds.load(root),
+          SfaBackgroundTaskIds.standalone,
+        );
+      });
+    });
 
     test('#123: a report nobody awaits (the sync\'s onError) still goes before Sentry closes', () async {
       final transport = _Transport(delay: const Duration(milliseconds: 50));

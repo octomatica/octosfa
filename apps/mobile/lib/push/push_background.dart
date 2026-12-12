@@ -9,19 +9,29 @@ import 'push_data.dart';
 /// - iOS: the push wakes the app for about 30 seconds and a task scheduled now would run much
 ///   later, so the same session of the background task runs at once ([runNow]).
 ///
-/// Unknown or broken data is skipped.
+/// Unknown or broken data is skipped: inside a host app (ADR-0145 p. 11) that is every push of the
+/// host, whose data has no OctoSFA `type` (`notification_id`, `screen`). Without a session of
+/// OctoSFA ([signedIn] false: a user of the host, or signed out) nothing is done either. The work
+/// runs under [guard] (Sentry of the background isolate), which a skipped push never starts.
 Future<void> backgroundPush(
   Map<String, Object?> data, {
   required bool ios,
+  required Future<bool> Function() signedIn,
   required Future<void> Function() schedule,
   required Future<void> Function() runNow,
+  Future<void> Function(Future<void> Function() work) guard = _direct,
   void Function(Object error, StackTrace stack)? onError,
 }) async {
   final push = parsePush(data);
   if (push == null || !asksSync(push)) return;
-  try {
-    await (ios ? runNow() : schedule());
-  } catch (error, stack) {
-    onError?.call(error, stack);
-  }
+  await guard(() async {
+    try {
+      if (!await signedIn()) return;
+      await (ios ? runNow() : schedule());
+    } catch (error, stack) {
+      onError?.call(error, stack);
+    }
+  });
 }
+
+Future<void> _direct(Future<void> Function() work) => work();

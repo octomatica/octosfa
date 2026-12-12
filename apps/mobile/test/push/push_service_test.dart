@@ -261,6 +261,19 @@ void main() {
       expect(errors, isEmpty);
     });
 
+    test('ADR-0145 p. 11: a push of the host app (no OctoSFA type) is not '
+        'shown and syncs nothing', () async {
+      messaging.receive(
+        {'notification_id': '42', 'screen': 'news'},
+        title: 'Legacy',
+        body: 'x',
+      );
+      await settle();
+      expect(syncs, 0);
+      expect(notices.shown, isEmpty);
+      expect(errors, isEmpty);
+    });
+
     test(
       'signed out: nothing is shown or synced, the shown ones go (P-5)',
       () async {
@@ -292,6 +305,19 @@ void main() {
       final chat = push.takePending()! as OpenChat;
       expect(chat.chatId, 'c1');
       expect(chat.projectId, pushProject);
+      await sub.cancel();
+    });
+
+    test('ADR-0145 p. 11: a tap on a push of the host app opens nothing (the '
+        'day, as an unknown one)', () async {
+      await push.start();
+      await push.signedIn(userA);
+      final targets = <PushTarget>[];
+      final sub = push.targets.listen(targets.add);
+      messaging.tap({'notification_id': '42', 'screen': 'news'});
+      await settle();
+      expect(targets, isEmpty);
+      expect(push.takePending(), isNull);
       await sub.cancel();
     });
 
