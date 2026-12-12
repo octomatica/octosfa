@@ -149,7 +149,7 @@
 ### E.7 Легаси: нативная часть OctoSFA в Android и iOS
 Репозиторий: field1.pro. Зависимости: E.6.
 - Android: канал файлов в `MainActivity`, `ChatFileProvider`, манифест — `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, ресиверы `flutter_local_notifications`, `allowBackup` по [В4](#q4).
-- iOS: `AppDelegate` (регистрация workmanager, делегат `UNUserNotificationCenter`), `Info.plist` — `BGTaskSchedulerPermittedIdentifiers` `ly.automatica.octosfa.upload`, `.sync`, `.sync.push`, фоновые режимы `processing`, `fetch`, `remote-notification`, ключи геолокации, камеры и галереи с текстами; entitlements `aps-environment`.
+- iOS: `AppDelegate` (регистрация workmanager, делегат `UNUserNotificationCenter`), `Info.plist` — `BGTaskSchedulerPermittedIdentifiers` `ly.automatica.octosfa.upload`, `.sync` (`.sync.push` — только Android: на iOS синхронизация по push сразу, ADR-0120), фоновые режимы `processing`, `fetch`, `remote-notification`, ключи геолокации, камеры и галереи с текстами; entitlements `aps-environment`.
 - Тесты: тест манифеста, `Info.plist` и entitlements (как `flavors_test` OctoSFA); сборка в CI. Сценарий [L-6](#l-background).
 - Чувствительное изменение: **да** (`allowBackup` меняет судьбу данных легаси на телефоне, В4). 1 день.
 
