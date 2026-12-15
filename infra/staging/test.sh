@@ -332,6 +332,14 @@ fi
 step "worker: healthy, as sfa_app, Sentry as staging; a committed event reaches the marts"
 [ "$(docker inspect -f '{{.State.Health.Status}}' "$PROJECT-valkey-1")" = healthy ] || fail "valkey is not healthy"
 [ -z "$(docker port "$PROJECT-valkey-1")" ] || fail "valkey publishes a port"
+# A restart over its own data (a reboot of the server): the entrypoint must get through appendonlydir.
+docker restart "$PROJECT-valkey-1" >/dev/null
+for _ in $(seq 1 30); do
+  [ "$(docker inspect -f '{{.State.Health.Status}}' "$PROJECT-valkey-1")" = healthy ] && break
+  sleep 2
+done
+[ "$(docker inspect -f '{{.State.Health.Status}}' "$PROJECT-valkey-1")" = healthy ] ||
+  fail "valkey is not healthy after a restart: $(docker logs --tail 3 "$PROJECT-valkey-1" 2>&1)"
 [ "$(running_worker)" = octosfa-api:good ] || fail "worker of the release is not running"
 [ "$(docker inspect -f '{{.State.Health.Status}}' "$PROJECT-worker-1")" = healthy ] || fail "worker is not healthy"
 sentry="$(docker exec "$PROJECT-worker-1" node -e \
