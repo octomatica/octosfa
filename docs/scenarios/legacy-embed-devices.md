@@ -8,7 +8,7 @@
 
 | Шаг владельца ([legacy-embed.md](legacy-embed.md#что-нужно-от-владельца)) | Статус | Примечание |
 |---|---|---|
-| Секреты Environment `staging` и `production` в octomatica/octosfa после переезда репозитория (деплой staging красный с 2026-12-12) | | |
+| Секреты Environment `staging` и `production` в octomatica/octosfa после переезда репозитория (деплой staging красный с 2026-12-12) | ✅ | 2026-12-15. Значения staging на месте (перезаписаны прежними из `.env` сервера, ключа деплоя и known_hosts); деплой падал с 2026-11-27 из-за вызова `deploy-server.yml` без `secrets: inherit` ([#475](https://github.com/octomatica/octosfa/pull/475), ADR-0146), затем на Valkey после перезагрузки сервера ([#476](https://github.com/octomatica/octosfa/pull/476)). Секреты `production` заводятся в строке ниже (шаг 8 инструкции) |
 | Production по [infra/production/README.md](../../infra/production/README.md), `/health` отвечает | | |
 | 2. FCM: ключ сервисного аккаунта проекта легаси — `FCM_SERVICE_ACCOUNT_JSON` production; ключ APNs у iOS-приложения в Firebase легаси | | |
 | 3. Sentry: проверка доступности на production; правило письма `system=octosfa` в проекте легаси; регион Sentry легаси — EU, строка в [субобработчиках](../gdpr/subprocessors.md) | | |
