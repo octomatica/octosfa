@@ -48,8 +48,11 @@ services:
       - valkey-data:/data
     read_only: true
     cap_drop: [ALL]
-    # The entrypoint hands /data to the valkey user and drops root.
-    cap_add: [CHOWN, SETUID, SETGID]
+    # The entrypoint hands /data to the valkey user and drops root. Its `find` runs as root and must
+    # read appendonlydir (valkey, 0700) on every restart after the first: DAC_READ_SEARCH, or the
+    # container loops on "find: ./appendonlydir: Permission denied" (staging after the reboot of
+    # 2026-12-01).
+    cap_add: [CHOWN, SETUID, SETGID, DAC_READ_SEARCH]
     security_opt: [no-new-privileges:true]
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]
