@@ -62,9 +62,12 @@ jobs:
   deploy:
     name: Deploy
     needs: resolve
-    # No secrets are passed: the called job declares the Environment and reads only its secrets, so a
-    # repository secret of the same name never leaks in (ADR-0144 п. 3).
+    # `secrets: inherit` is required: without it the called workflow gets an empty `secrets` context,
+    # Environment secrets included (every deploy failed on the name check from 2026-11-27). A secret
+    # of the Environment wins over a repository secret of the same name; deploy names must not be
+    # repository secrets (ADR-0146).
     uses: ./.github/workflows/deploy-server.yml
+    secrets: inherit
     with:
       environment: production
       sha: ${{ needs.resolve.outputs.sha }}
