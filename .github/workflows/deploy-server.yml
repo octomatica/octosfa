@@ -3,8 +3,9 @@ name: Deploy to a server
 # The deploy job of staging (task 0.9, ADR-0010) and of the pilot production (ADR-0144), called by
 # deploy-staging.yml and deploy-production.yml with an already resolved commit of main. Secrets and
 # variables come from the GitHub Environment named by `environment` (ADR-0006): the job declares it.
-# The callers pass no secrets (no `secrets: inherit`), so only Environment secrets are read: a
-# repository secret of the same name cannot stand in for one the Environment lacks. The server is prepared by hand (infra/staging/README.md,
+# The callers pass `secrets: inherit`: without it this job sees no secrets at all, Environment ones
+# included. The Environment wins over a repository secret of the same name, so the deploy names
+# are kept out of repository secrets (ADR-0146). The server is prepared by hand (infra/staging/README.md,
 # infra/production/README.md); this workflow never touches nginx or root. Images go to the server
 # over SSH (docker save | docker load): no registry credentials live on the server.
 
