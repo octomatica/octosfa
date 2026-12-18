@@ -11,6 +11,11 @@
 
 Делайте шаги по порядку. Где нужен «свой компьютер» — это ваш ноутбук с клоном репозитория (команды из его корня). Значения секретов никуда не вставляйте, кроме полей GitHub и менеджера паролей.
 
+## Статус
+
+- [x] Свой сервер, домены `sfa.octomatica.io` (админка) и `api.sfa.octomatica.io` (API) — готово.
+- Вход на сервер production: `ssh webmaster@77.105.182.45` (`<IP>` в шагах ниже — `77.105.182.45`).
+
 ## 0. Подготовьте на своём компьютере
 
 ```sh
@@ -29,7 +34,7 @@ age-keygen -o ~/.config/octosfa/backup-age.key && chmod 600 ~/.config/octosfa/ba
 1. Vultr → **Deploy +** → **Deploy New Server** → **Cloud Compute – Shared CPU** (Regular или High Performance).
 2. **Location:** Frankfurt. **Image:** Ubuntu 24.04 LTS x64. **Plan:** 2 vCPU / 4 GB RAM (около 80 ГБ диска).
 3. **Automatic Backups:** включить (снимок всего диска, вторая страховка к бэкапу базы).
-4. **SSH Keys:** ваш личный ключ (для входа под `root` при подготовке). Ключ деплоя из шага 0 сюда не добавляйте — он будет только у пользователя `deploy`.
+4. **SSH Keys:** ваш личный ключ (для входа при подготовке; дальше вы входите своим пользователем `webmaster` с `sudo`, см. «Статус»). Ключ деплоя из шага 0 сюда не добавляйте — он будет только у пользователя `deploy`.
 5. **Server Hostname / Label:** `octosfa-production`. IPv6 — по желанию.
 6. **Firewall:** Network → Firewall → Add Firewall Group `octosfa-production`, входящие правила для IPv4 (и IPv6, если включён): SSH 22 — Anywhere, HTTP 80 — Anywhere, HTTPS 443 — Anywhere; всё остальное закрыто. Привяжите группу к серверу. SSH открыт всем, потому что деплой идёт с серверов GitHub с меняющимися адресами; вход только по ключу (шаг 3).
 7. Deploy Now. Запишите IPv4 сервера (дальше `<IP>`).
@@ -46,25 +51,28 @@ age-keygen -o ~/.config/octosfa/backup-age.key && chmod 600 ~/.config/octosfa/ba
 
 Проверка: `dig +short sfa.octomatica.io` и `dig +short api.sfa.octomatica.io` отвечают `<IP>` (бывает до часа).
 
-## 3. Подготовка сервера (root, один раз)
+## 3. Подготовка сервера (`webmaster` через `sudo`, один раз)
 
-Скопируйте файлы со своего компьютера и войдите:
+Скопируйте файлы со своего компьютера, войдите своим пользователем `webmaster` и станьте `root` через `sudo`:
 
 ```sh
 scp infra/staging/server/setup-root.sh infra/staging/check-server.sh infra/staging/nginx/octosfa.conf \
-  ~/.config/octosfa/production/deploy-key.pub root@<IP>:/root/
-ssh root@<IP>
+  ~/.config/octosfa/production/deploy-key.pub webmaster@<IP>:~/
+ssh webmaster@<IP>
+sudo mv ~/setup-root.sh ~/check-server.sh ~/octosfa.conf ~/deploy-key.pub /root/
+sudo -i
 ```
 
-Дальше всё на сервере под `root`:
+Дальше всё на сервере под `root` (в оболочке `sudo -i`):
 
 ```sh
 # Обновления, nginx, certbot, age (бэкапы), envsubst
 apt-get update && apt-get -y full-upgrade
 apt-get -y install nginx certbot python3-certbot-nginx age gettext-base curl jq openssl ufw unattended-upgrades
 
-# Вход только по ключу
-printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin prohibit-password\n' \
+# Вход только по ключу, root по SSH не входит (администрирование — webmaster через sudo).
+# Перед этим убедитесь, что `ssh webmaster@<IP>` и `sudo -i` работают: иначе останется только консоль Vultr.
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\n' \
   > /etc/ssh/sshd_config.d/60-octosfa.conf
 sshd -t && systemctl reload ssh
 
@@ -100,9 +108,9 @@ ssh -i ~/.config/octosfa/production/deploy-key deploy@<IP> 'bash check-server.sh
 
 Ожидается `[check-server] ok: rootless Docker, linger, user-<uid>.slice memory limit … bytes, CPU …`.
 
-Отпечаток ключа сервера для GitHub (шаг 8) — **на сервере** под `root`: `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Запишите его.
+Отпечаток ключа сервера для GitHub (шаг 8) — **на сервере** под `root` (`sudo -i`): `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Запишите его.
 
-## 4. Сертификат и nginx (root)
+## 4. Сертификат и nginx (`root` через `sudo -i`)
 
 1. Сертификат Let's Encrypt на оба имени (DNS из шага 2 уже должен отвечать):
 
@@ -268,7 +276,7 @@ dc ps; docker logs octosfa-production-api-1 --tail 100
 - **Откатить приложение:** тот же Run workflow с прежним sha (sha работающего релиза — в `~/octosfa-production/current`, прежнего — в `previous`). Быстрее, с сервера: `bash ~/octosfa-production/releases/$(cat ~/octosfa-production/current)/deploy.sh rollback`. Миграции не откатываются: схема остаётся новой, старый код с ней работает (миграции только расширяющие).
 - **Вернуть данные** (удалили лишнее, база испорчена, сервер умер) — [docs/runbooks/db-restore.md](../../docs/runbooks/db-restore.md#3-аварийное-восстановление), раздел 3. Потеря — до суток данных, переданных после последнего бэкапа.
 - **Сменить секрет:** новое значение в Environment `production` и деплой того же sha. Порядок для каждого ключа — [staging-secrets.md](../../docs/runbooks/staging-secrets.md) (то же для production). `DB_KEY_SECRET` не меняется.
-- **Обновления системы:** Ubuntu ставит обновления безопасности сам (`unattended-upgrades`). Раз в месяц, вечером: `ssh root@<IP> 'apt-get update && apt-get -y upgrade && reboot'` — контейнеры поднимутся сами. `docker-ce` закреплён: обновлять только вместе с `docker-ce-rootless-extras`, затем `bash setup-root.sh deploy 3G 200%`.
+- **Обновления системы:** Ubuntu ставит обновления безопасности сам (`unattended-upgrades`). Раз в месяц, вечером: `ssh -t webmaster@<IP> 'sudo sh -c "apt-get update && apt-get -y upgrade && reboot"'` — контейнеры поднимутся сами. `docker-ce` закреплён: обновлять только вместе с `docker-ce-rootless-extras`, затем `sudo bash /root/setup-root.sh deploy 3G 200%`.
 
 ## Чек-лист «готово к пилоту»
 
