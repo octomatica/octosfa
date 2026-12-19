@@ -14,7 +14,7 @@ sudo bash setup-root.sh deploy 3G 200%
 
 Скрипт идемпотентный. Он:
 
-- ставит `uidmap`, `dbus-user-session` и `docker-ce-rootless-extras` той же версии, что установленный `docker-ce`, и закрепляет extras (`apt-mark hold`). Обновлять `docker-ce` — только вместе с extras;
+- ставит `uidmap`, `dbus-user-session` и `docker-ce-rootless-extras` той же версии, что установленный `docker-ce`, и закрепляет extras (`apt-mark hold`). Обновлять `docker-ce` — только вместе с extras. На сервере с Docker Ubuntu (`docker.io`, production пилота) — статический архив extras Docker той же версии в `/usr/bin` и `slirp4netns`, см. [production/README.md](../production/README.md#3-подготовка-сервера-webmaster-через-sudo-один-раз);
 - включает `loginctl enable-linger deploy`: контейнеры работают без открытой SSH-сессии;
 - задаёт лимит всему пользователю: `systemctl set-property user-<uid>.slice MemoryLimit=3G CPUQuota=200%` (на cgroup v2 — `MemoryMax`). Значения можно поменять повторным запуском;
 - ставит и запускает rootless Docker пользователя, если он ещё не запущен.
