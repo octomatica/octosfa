@@ -24,6 +24,19 @@ elif [[ "$security" != *rootless* ]]; then
 fi
 docker compose version >/dev/null 2>&1 || problems+=("docker compose plugin is missing")
 
+# Ubuntu's docker.io with Docker's static rootless extras (setup-root.sh): an update of docker.io does
+# not update them. A warning, not a failure: the running daemon still has the pair it started with;
+# the next restart of it (reboot) gets the new dockerd with the old extras.
+extras_file="${EXTRAS_VERSION_FILE:-/usr/local/share/octosfa/docker-rootless-extras.version}"
+if [ -r "$extras_file" ]; then
+  extras="$(cat "$extras_file")"
+  dockerd_version="$(dockerd --version 2>/dev/null | sed -n 's/^Docker version \([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')"
+  if [ "$extras" != "$dockerd_version" ]; then
+    printf '[check-server] warning: rootless extras %s differ from dockerd %s (docker.io was updated): as root, bash /root/setup-root.sh %s <memory> <cpu> again\n' \
+      "$extras" "${dockerd_version:-unknown}" "$(id -un)" >&2
+  fi
+fi
+
 [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = yes ] ||
   problems+=("linger is off: containers stop when the last SSH session ends (setup-root.sh)")
 

@@ -591,6 +591,9 @@ jobs:
             -t octosfa-admin:ci .
       - name: Deploy, verify, rollback (S0-S1, S0-S3, S0-S4 locally)
         run: infra/staging/test.sh octosfa-api:ci octosfa-admin:ci
+      # ADR-0144 addendum 2026-12-19: rootless extras on Ubuntu's docker.io (shared production server).
+      - name: Server setup on docker.io (Ubuntu 22.04)
+        run: infra/staging/server/setup-root.test.sh
       # ADR-0144: the database backup of production (pg_dump, age, write-only key) and its restore.
       - name: Database backup and restore (production)
         run: |

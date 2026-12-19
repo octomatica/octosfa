@@ -1,9 +1,9 @@
 # Production для пилота: развёртывание по шагам
 
-Инструкция для владельца. Решение и его границы — [ADR-0144](../../docs/adr/0144-pilot-production.md): отдельный VPS в Vultr только под OctoSFA, всё устроено как на staging (rootless Docker пользователя `deploy`, nginx и сертификат на сервере, те же скрипты деплоя и проверки), плюс ежедневный зашифрованный бэкап базы. Полный production (управляемая база с восстановлением на момент времени, инфраструктура кодом, деплой без простоя) — [#271](https://github.com/champion-automatica/octosfa/issues/271), после пилота.
+Инструкция для владельца. Решение и его границы — [ADR-0144](../../docs/adr/0144-pilot-production.md): общий сервер легаси-бэкенда `champ` ([дополнение 2026-12-19](../../docs/adr/0144-pilot-production.md#дополнение-2026-12-19-общий-сервер-легаси-вместо-своего-vps); исходно — отдельный VPS Vultr), всё устроено как на staging (rootless Docker пользователя `deploy`, nginx и сертификат на сервере, те же скрипты деплоя и проверки), плюс ежедневный зашифрованный бэкап базы. Полный production (управляемая база с восстановлением на момент времени, инфраструктура кодом, деплой без простоя) — [#271](https://github.com/champion-automatica/octosfa/issues/271), после пилота.
 
 Чем отличается от staging:
-- свой сервер, домены `sfa.octomatica.io` (админка) и `api.sfa.octomatica.io` (API);
+- свой сервер (общий с легаси, не со staging), домены `sfa.octomatica.io` (админка) и `api.sfa.octomatica.io` (API);
 - свой GitHub Environment `production` со своими паролями и ключами — **ничего не копируйте со staging**;
 - деплой **только вручную**: Actions → «Deploy production» → нужный коммит `main` → ваше подтверждение. Сам по себе production не обновляется;
 - перед каждым деплоем и каждую ночь — бэкап базы в отдельный бакет B2;
@@ -13,8 +13,10 @@
 
 ## Статус
 
-- [x] Свой сервер, домены `sfa.octomatica.io` (админка) и `api.sfa.octomatica.io` (API) — готово.
+- [x] Сервер, домены `sfa.octomatica.io` (админка) и `api.sfa.octomatica.io` (API) — готово.
+- Сервер — `champ`, общий с легаси-бэкендом: Ubuntu 22.04, Docker из пакета Ubuntu `docker.io` (на нём работают Appwrite и другие сервисы), nginx и certbot с сайтами легаси, `ufw` включён, вход по паролю выключен.
 - Вход на сервер production: `ssh webmaster@77.105.182.45` (`<IP>` в шагах ниже — `77.105.182.45`).
+- [x] Пользователь `deploy` создан.
 
 ## 0. Подготовьте на своём компьютере
 
@@ -29,15 +31,21 @@ age-keygen -o ~/.config/octosfa/backup-age.key && chmod 600 ~/.config/octosfa/ba
 
 **Закрытый ключ `backup-age.key` — единственный способ прочитать бэкапы.** Сразу положите его копию в менеджер паролей и вторую — офлайн (флешка). На сервер и в GitHub он не попадает. Потеряете — бэкапы станут бесполезны ([runbook](../../docs/runbooks/db-restore.md#ключ-age)).
 
-## 1. Сервер в Vultr
+## 1. Общий сервер: что не трогать и что проверить
 
-1. Vultr → **Deploy +** → **Deploy New Server** → **Cloud Compute – Shared CPU** (Regular или High Performance).
-2. **Location:** Frankfurt. **Image:** Ubuntu 24.04 LTS x64. **Plan:** 2 vCPU / 4 GB RAM (около 80 ГБ диска).
-3. **Automatic Backups:** включить (снимок всего диска, вторая страховка к бэкапу базы).
-4. **SSH Keys:** ваш личный ключ (для входа при подготовке; дальше вы входите своим пользователем `webmaster` с `sudo`, см. «Статус»). Ключ деплоя из шага 0 сюда не добавляйте — он будет только у пользователя `deploy`.
-5. **Server Hostname / Label:** `octosfa-production`. IPv6 — по желанию.
-6. **Firewall:** Network → Firewall → Add Firewall Group `octosfa-production`, входящие правила для IPv4 (и IPv6, если включён): SSH 22 — Anywhere, HTTP 80 — Anywhere, HTTPS 443 — Anywhere; всё остальное закрыто. Привяжите группу к серверу. SSH открыт всем, потому что деплой идёт с серверов GitHub с меняющимися адресами; вход только по ключу (шаг 3).
-7. Deploy Now. Запишите IPv4 сервера (дальше `<IP>`).
+Сервер уже есть и обслуживает легаси. Поэтому на нём **не выполняйте** общесерверное: `apt-get full-upgrade`, включение и правила `ufw`, настройки `sshd`, установку или замену Docker (`docker.io` не заменять на `docker-ce`, не останавливать `docker.service`), удаление `/etc/nginx/sites-enabled/default` — в нём сайты легаси. Всё OctoSFA живёт под пользователем `deploy`, в его rootless Docker, и в одном своём файле nginx.
+
+Проверьте один раз (под `webmaster`):
+
+```sh
+sudo ufw status | grep -E '^(22|80|443|OpenSSH|Nginx)'    # 22 открыт всем: деплой идёт с меняющихся адресов GitHub; 80 и 443 — тоже
+sudo ss -ltn | grep -E ':(8091|8092)\b'                   # пусто: порты API и админки свободны
+dpkg-query -W docker.io docker-compose-v2                 # Docker и плагин compose из Ubuntu
+```
+
+Если 22 закрыт для всех адресов — решайте с тем, кто ведёт сервер: деплою нужен SSH с серверов GitHub. Порт занят — возьмите другой выше 1024 и используйте его в шагах 4 и 8.
+
+Снимков диска (как у Vultr) у этого сервера нет: восстановление — только из бэкапа базы в B2 (шаг 5, [runbook](../../docs/runbooks/db-restore.md)).
 
 ## 2. DNS
 
@@ -63,42 +71,25 @@ sudo mv ~/setup-root.sh ~/check-server.sh ~/octosfa.conf ~/deploy-key.pub /root/
 sudo -i
 ```
 
-Дальше всё на сервере под `root` (в оболочке `sudo -i`):
+Дальше всё на сервере под `root` (в оболочке `sudo -i`). Только своё: пакеты, которых не хватает бэкапу и шаблону nginx, ключ и скрипт пользователя `deploy`, его rootless Docker.
 
 ```sh
-# Обновления, nginx, certbot, age (бэкапы), envsubst
-apt-get update && apt-get -y full-upgrade
-apt-get -y install nginx certbot python3-certbot-nginx age gettext-base curl jq openssl ufw unattended-upgrades
+# age (бэкапы), envsubst (шаблон nginx), jq, curl, openssl; nginx и certbot уже стоят.
+# --no-upgrade: уже установленные (curl, openssl) не обновляются, ставятся только недостающие.
+apt-get update && apt-get -y install --no-upgrade age gettext-base curl jq openssl
 
-# Вход только по ключу, root по SSH не входит (администрирование — webmaster через sudo).
-# Перед этим убедитесь, что `ssh webmaster@<IP>` и `sudo -i` работают: иначе останется только консоль Vultr.
-printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\n' \
-  > /etc/ssh/sshd_config.d/60-octosfa.conf
-sshd -t && systemctl reload ssh
-
-# Второй слой к firewall Vultr
-ufw allow OpenSSH && ufw allow 'Nginx Full' && ufw --force enable
-
-# Docker из официального репозитория Docker (нужны docker-ce и плагин compose; сам системный Docker не используется)
-install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
-  > /etc/apt/sources.list.d/docker.list
-apt-get update && apt-get -y install docker-ce docker-ce-cli containerd.io docker-compose-plugin
-systemctl disable --now docker.service docker.socket
-apt-mark hold docker-ce docker-ce-cli    # обновлять только вместе с rootless extras (ADR-0010)
-
-# Пользователь деплоя: без пароля, без sudo, вход только ключом деплоя
-adduser --disabled-password --gecos '' deploy
+# Пользователь деплоя уже создан (без пароля, без sudo). Ключ деплоя и скрипт проверки — повторять безопасно:
 install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
 install -m 600 -o deploy -g deploy /root/deploy-key.pub /home/deploy/.ssh/authorized_keys
 install -m 755 -o deploy -g deploy /root/check-server.sh /home/deploy/check-server.sh
 
-# Rootless Docker пользователя deploy, linger, лимит памяти и CPU (3 ГБ из 4 и оба ядра)
+# Rootless Docker пользователя deploy, linger, лимит памяти и CPU (3 ГБ и 2 ядра из 10)
 bash /root/setup-root.sh deploy 3G 200%
 ```
 
-`setup-root.sh` тот же, что у staging ([staging/README.md](../staging/README.md#1-пользователь-и-docker-root)); на Ubuntu 24.04 он ещё ставит профиль AppArmor для `rootlesskit`. Повторный запуск безопасен.
+`authorized_keys` перезаписывается: в нём останется только ключ деплоя. Если у `deploy` там есть другие нужные ключи — вместо этой строки допишите ключ: `cat /root/deploy-key.pub >> /home/deploy/.ssh/authorized_keys`.
+
+`setup-root.sh` тот же, что у staging ([staging/README.md](../staging/README.md#1-пользователь-и-docker-root)), с отличием для `docker.io`: пакета rootless extras у Ubuntu нет, поэтому скрипт скачивает официальный архив Docker `docker-rootless-extras-<версия>.tgz` той же версии, что `dockerd`, и кладёт файлы в `/usr/bin` рядом с `dockerd` (в выводе — `sha256 of the archive: …`). `docker.io` не трогает и не закрепляет. Системный Docker и его контейнеры продолжают работать. Повторный запуск безопасен.
 
 Проверка со своего компьютера (заодно проверяет ключ деплоя):
 
@@ -126,9 +117,10 @@ ssh -i ~/.config/octosfa/production/deploy-key deploy@<IP> 'bash check-server.sh
      envsubst '${ADMIN_HOST} ${API_HOST} ${API_LOCAL_PORT} ${ADMIN_LOCAL_PORT}' \
      < /root/octosfa.conf > /etc/nginx/sites-available/octosfa-production.conf
    ln -sf /etc/nginx/sites-available/octosfa-production.conf /etc/nginx/sites-enabled/
-   rm -f /etc/nginx/sites-enabled/default
    nginx -t && systemctl reload nginx
    ```
+
+   `sites-enabled/default` **не удаляйте**: в нём сайты легаси. Если `nginx -t` пишет `duplicate listen options for [::]:443` (у другого сайта появился `ipv6only=on`), уберите `ipv6only=on` из своего файла: `sed -i 's/ ipv6only=on//' /etc/nginx/sites-available/octosfa-production.conf`, затем снова `nginx -t`. Пока `nginx -t` не прошёл, nginx не перезагружается и сайты легаси работают как прежде.
 
    До первого деплоя сайты отвечают 502 — это нормально. Что в шаблоне и зачем (WebSocket чатов, лимит файлов) — [staging/README.md](../staging/README.md#3-порты-и-nginx-root), всё то же.
 
@@ -276,15 +268,16 @@ dc ps; docker logs octosfa-production-api-1 --tail 100
 - **Откатить приложение:** тот же Run workflow с прежним sha (sha работающего релиза — в `~/octosfa-production/current`, прежнего — в `previous`). Быстрее, с сервера: `bash ~/octosfa-production/releases/$(cat ~/octosfa-production/current)/deploy.sh rollback`. Миграции не откатываются: схема остаётся новой, старый код с ней работает (миграции только расширяющие).
 - **Вернуть данные** (удалили лишнее, база испорчена, сервер умер) — [docs/runbooks/db-restore.md](../../docs/runbooks/db-restore.md#3-аварийное-восстановление), раздел 3. Потеря — до суток данных, переданных после последнего бэкапа.
 - **Сменить секрет:** новое значение в Environment `production` и деплой того же sha. Порядок для каждого ключа — [staging-secrets.md](../../docs/runbooks/staging-secrets.md) (то же для production). `DB_KEY_SECRET` не меняется.
-- **Обновления системы:** Ubuntu ставит обновления безопасности сам (`unattended-upgrades`). Раз в месяц, вечером: `ssh -t webmaster@<IP> 'sudo sh -c "apt-get update && apt-get -y upgrade && reboot"'` — контейнеры поднимутся сами. `docker-ce` закреплён: обновлять только вместе с `docker-ce-rootless-extras`, затем `sudo bash /root/setup-root.sh deploy 3G 200%`.
+- **Обновления системы** — общие с легаси: когда и как обновлять и перезагружать сервер, решает тот, кто его ведёт. После перезагрузки контейнеры production поднимутся сами (linger, rootless Docker пользователя `deploy`).
+- **Обновился `docker.io`** — деплой пишет в шаге проверки сервера `warning: rootless extras … differ from dockerd …` (не останавливается). Вечером: `ssh -t webmaster@<IP> 'sudo bash /root/setup-root.sh deploy 3G 200%'` (extras новой версии), затем под `deploy`: `systemctl --user restart docker` — контейнеры production недоступны около минуты и поднимутся сами. Перезагрузка сервера вместо рестарта тоже подходит.
 
 ## Чек-лист «готово к пилоту»
 
 - [ ] Ключ бэкапов `backup-age.key` — в менеджере паролей и офлайн-копии; ключ деплоя и все пароли — в менеджере паролей.
-- [ ] Vultr: Frankfurt, Ubuntu 24.04, 2 vCPU / 4 ГБ, Automatic Backups включены, firewall — только 22, 80, 443.
+- [ ] Общий сервер: 22, 80, 443 открыты (`ufw status`), 8091/8092 свободны; общесерверное (шаг 1) не трогали, сайты легаси работают.
 - [ ] `dig` отвечает `<IP>` для `sfa.octomatica.io` и `api.sfa.octomatica.io`.
-- [ ] `check-server.sh` под `deploy` — `ok`; вход на сервер по паролю невозможен.
-- [ ] Сертификат на оба имени, `certbot renew --dry-run` проходит; `nginx -t` — ok.
+- [ ] `check-server.sh` под `deploy` — `ok`, без `warning`; вход на сервер по паролю невозможен.
+- [ ] Сертификат на оба имени, `certbot renew --dry-run` проходит; `nginx -t` — ok; `sites-enabled/default` на месте.
 - [ ] B2: `octosfa-prod-photos` с правилами «пусто → 1» и `exports/ → 7/1`; `octosfa-prod-backups` с Object Lock (Governance, 30 дней) и правилом «пусто → 30/1»; ключ фото только на свой бакет, ключ бэкапов — Write Only только на свой.
 - [ ] Sentry: свои DSN для production; проверка доступности перенесена со staging на `https://api.sfa.octomatica.io/health`; правила `production: new issue` и `production: threshold`; Notify у монитора `worker` для `production`; напоминание раз в неделю проверить `backup.last`.
 - [ ] Environment `production`: required reviewer — вы, только ветка `main`; все переменные и секреты из шага 8, ни одного значения со staging; `ANTHROPIC_API_KEY` нет.
