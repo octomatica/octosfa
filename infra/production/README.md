@@ -75,8 +75,8 @@ sudo -i
 
 ```sh
 # age (бэкапы), envsubst (шаблон nginx), jq, curl, openssl; nginx и certbot уже стоят.
-# install не обновляет остальные пакеты сервера.
-apt-get update && apt-get -y install age gettext-base curl jq openssl
+# --no-upgrade: уже установленные (curl, openssl) не обновляются, ставятся только недостающие.
+apt-get update && apt-get -y install --no-upgrade age gettext-base curl jq openssl
 
 # Пользователь деплоя уже создан (без пароля, без sudo). Ключ деплоя и скрипт проверки — повторять безопасно:
 install -d -m 700 -o deploy -g deploy /home/deploy/.ssh

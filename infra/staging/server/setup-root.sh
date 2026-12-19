@@ -23,7 +23,8 @@ EXTRAS_VERSION_FILE="${EXTRAS_VERSION_FILE:-/usr/local/share/octosfa/docker-root
 EXTRAS_URL="${EXTRAS_URL:-https://download.docker.com/linux/static/stable}"
 
 installed_version() { # package → its version if installed, else nothing (removed packages keep one)
-  dpkg-query -W -f='${Status} ${Version}' "$1" 2>/dev/null | sed -n 's/^install ok installed //p'
+  # Any selection (install, hold after apt-mark hold, ...): only the installed state matters.
+  dpkg-query -W -f='${Status} ${Version}' "$1" 2>/dev/null | sed -n 's/^[a-z]* ok installed //p'
 }
 
 # docker.io (Ubuntu) has no rootless extras package: Docker publishes the same files as a static
@@ -92,9 +93,10 @@ if docker_version="$(installed_version docker-ce)" && [ -n "$docker_version" ]; 
 elif [ -n "$(installed_version docker.io)" ]; then
   # Shared server with Ubuntu's Docker (ADR-0144 addendum 2026-12-19): docker.io stays as it is and is
   # not held, the other services of the server need its updates. slirp4netns: network of rootless Docker.
+  # --no-upgrade: packages of the server that are already there are not upgraded by this script.
   say "docker.io: installing uidmap, dbus-user-session, slirp4netns"
   apt-get update -qq
-  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq uidmap dbus-user-session slirp4netns
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-upgrade uidmap dbus-user-session slirp4netns
   static_extras
 else
   die "neither docker-ce nor docker.io is installed"

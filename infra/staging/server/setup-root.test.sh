@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Test of the docker.io branch of setup-root.sh (ADR-0144 addendum 2026-12-19) in a container of
 # Ubuntu 22.04 with Ubuntu's docker.io, as on the shared production server: Docker's static rootless
-# extras of the dockerd version land next to dockerd, a second run keeps them, a failed download stops
-# the script, and check-server.sh warns when docker.io and the extras differ. The rest of setup-root.sh
-# (linger, slice limit, the user's systemd service) needs a real systemd: it is checked by hand on the
-# server (check-server.sh). Needs Docker and the network (Ubuntu archive, download.docker.com).
+# extras of the dockerd version land next to dockerd, a second run keeps them, a held docker.io counts,
+# a failed download stops the script, and check-server.sh warns when docker.io and the extras differ.
+# The rest of setup-root.sh (linger, slice limit, the user's systemd service) needs a real systemd:
+# it is checked by hand on the server (check-server.sh). Needs Docker and the network (Ubuntu archive,
+# download.docker.com).
 # Usage (repository root): infra/staging/server/setup-root.test.sh
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -38,6 +39,12 @@ grep -q 'sha256 of the archive: [0-9a-f]\{64\}' <<<"$out" || fail "no sha256 in 
 step "second run: already installed, nothing downloaded"
 out="$(EXTRAS_URL=https://127.0.0.1:9 bash /src/server/setup-root.sh --extras-only 2>&1)" || fail "rerun: $out"
 grep -q 'already installed' <<<"$out" || fail "rerun downloaded: $out"
+
+step "a held docker.io (apt-mark hold) counts as installed"
+apt-mark hold docker.io >/dev/null
+out="$(EXTRAS_URL=https://127.0.0.1:9 bash /src/server/setup-root.sh --extras-only 2>&1)" || fail "held docker.io: $out"
+grep -q 'already installed' <<<"$out" || fail "held docker.io: $out"
+apt-mark unhold docker.io >/dev/null
 
 step "a failed download stops the script"
 echo 0.0.1 >/usr/local/share/octosfa/docker-rootless-extras.version
