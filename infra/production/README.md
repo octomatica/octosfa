@@ -133,7 +133,48 @@ ssh -i ~/.config/octosfa/production/deploy-key deploy@<IP> 'bash check-server.sh
 
 ## 5. Backblaze B2: два бакета и два ключа
 
-Тот же аккаунт B2, что у staging (регион EU Central). Ключи — новые, только для production.
+Тот же аккаунт B2, что у staging (регион EU Central). Ключи — новые, только для production. Два способа, результат одинаковый: CLI (быстрее, ниже) или консоль B2 (за ним). Что задают правила и ключи и почему — в описании консоли.
+
+### Через CLI
+
+Нужен [`b2` CLI](https://www.backblaze.com/docs/cloud-storage-command-line-interface) версии 4+ (`brew install b2-tools` или `pip install b2`) и ключ с правом создавать бакеты и ключи: основной вход или Application Key с доступом «All» (`b2 account authorize`). Со своего компьютера, из корня репозитория:
+
+```sh
+b2 account authorize                    # спросит keyID и applicationKey
+b2 bucket list | grep octosfa-prod      # пусто: бакетов production ещё нет
+
+# Бакет фото: Private, SSE-B2, без Object Lock; правила — «Keep only the last version» и exports/ через 7 дней
+b2 bucket create --default-server-side-encryption SSE-B2 \
+  --lifecycle-rule '{"fileNamePrefix":"","daysFromUploadingToHiding":null,"daysFromHidingToDeleting":1}' \
+  --lifecycle-rule '{"fileNamePrefix":"exports/","daysFromUploadingToHiding":7,"daysFromHidingToDeleting":1}' \
+  octosfa-prod-photos allPrivate
+infra/staging/b2-lifecycle.sh octosfa-prod-photos     # сухой прогон: «already set»
+
+# Бакет бэкапов: Object Lock включается только при создании; блокировка Governance на 30 дней; правило 30/1
+b2 bucket create --file-lock-enabled --default-server-side-encryption SSE-B2 \
+  --lifecycle-rule '{"fileNamePrefix":"","daysFromUploadingToHiding":30,"daysFromHidingToDeleting":1}' \
+  octosfa-prod-backups allPrivate
+b2 bucket update --default-retention-mode governance --default-retention-period "30 days" octosfa-prod-backups
+b2 bucket get octosfa-prod-backups      # file lock включён, retention governance 30 days, одно правило, SSE-B2
+```
+
+Имена бакетов B2 уникальны на весь B2: если `bucket create` отвечает, что имя занято, возьмите другое и запишите его в `B2_BUCKET_PHOTOS` / `B2_BUCKET_BACKUPS` (шаг 8).
+
+Ключи. Каждый `key create` печатает `keyID` и `applicationKey` **один раз** — сразу в менеджер паролей, затем в шаг 8; больше никуда не вставляйте.
+
+```sh
+# Ключ фото → B2_KEY_ID, B2_APPLICATION_KEY (как «Read and Write» staging; deleteFiles нужен API, ADR-0020)
+b2 key create --bucket octosfa-prod-photos octosfa-prod-photos \
+  listBuckets,readBuckets,listFiles,readFiles,writeFiles,deleteFiles
+# Ключ бэкапов → BACKUP_B2_KEY_ID, BACKUP_B2_APPLICATION_KEY: только запись (listBuckets — лишь имена бакетов)
+b2 key create --bucket octosfa-prod-backups octosfa-prod-backup-writer listBuckets,writeFiles
+
+b2 account clear                        # не оставлять ключ с полными правами на компьютере
+```
+
+Endpoint и регион для шага 8 — от аккаунта: `b2 account get | jq -r .s3endpoint` (до `account clear`) печатает `https://s3.eu-central-003.backblazeb2.com` → `B2_S3_ENDPOINT`, регион `eu-central-003` → `B2_REGION`. Сам `b2 account get` целиком не печатайте: в нём токен сессии.
+
+### Через консоль B2
 
 **Бакет фото `octosfa-prod-photos`.** Buckets → Create a Bucket: Private, Default Encryption — Enable (SSE-B2), Object Lock — Disable. Затем Lifecycle Settings → «Use custom lifecycle rules», два правила (как у staging, [infra/CLAUDE.md](../CLAUDE.md#выгрузки-правило-жизненного-цикла-exports)):
 
@@ -154,7 +195,7 @@ ssh -i ~/.config/octosfa/production/deploy-key deploy@<IP> 'bash check-server.sh
 
 Что этот ключ может и чего не может. Дампы он не читает, удалить их или снять блокировку не может. Но он может загрузить файл под тем же именем (новая версия) и скрыть файл. Поэтому взломщик сервера может засорить бакет, а уничтожить уже снятые дампы не сможет: каждая версия заблокирована на 30 дней от загрузки. Скрытые и прежние версии видны в консоли B2 (Browse Files → «Show all versions» / скрытые файлы) и скачиваются оттуда. Ваш основной вход в B2 может снять блокировку Governance, если дамп нужно удалить раньше (например, по запросу GDPR).
 
-Если первый бэкап (шаг 9) падает с `upload to the backup bucket … failed` при верных значениях — пересоздайте ключ через CLI с правом видеть список бакетов (имена бакетов, не файлы): `b2 key create --bucket octosfa-prod-backups octosfa-prod-backup-writer listBuckets,writeFiles`.
+Если ключ создан в консоли и первый бэкап (шаг 9) падает с `upload to the backup bucket … failed` при верных значениях — пересоздайте ключ через CLI с правом видеть список бакетов (имена бакетов, не файлы): `b2 key create --bucket octosfa-prod-backups octosfa-prod-backup-writer listBuckets,writeFiles`.
 
 ## 6. Sentry
 
