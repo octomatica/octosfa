@@ -49,7 +49,7 @@ dpkg-query -W docker.io docker-compose-v2                 # Docker и плаги
 
 ## 2. DNS
 
-У регистратора домена `octomatica.io` создайте записи (TTL 300):
+В DNS домена `octomatica.io` создайте записи (TTL 300), у обоих провайдеров (ниже):
 
 | Имя | Тип | Значение |
 | --- | --- | --- |
@@ -57,7 +57,14 @@ dpkg-query -W docker.io docker-compose-v2                 # Docker и плаги
 | `api.sfa` | A | `<IP>` |
 | (если включён IPv6) `sfa`, `api.sfa` | AAAA | IPv6 сервера |
 
-Проверка: `dig +short sfa.octomatica.io` и `dig +short api.sfa.octomatica.io` отвечают `<IP>` (бывает до часа).
+Домен `octomatica.io` обслуживают **два DNS-провайдера сразу**: регистратор указывает серверы имён Vultr (`ns1`/`ns2.vultr.com`) и Selectel (`a`–`d.ns.selectel.ru`), у каждого своя копия зоны. Записи добавляйте **в обеих панелях**, иначе примерно 2 запроса из 3 получат «имени нет» (NXDOMAIN), и Let's Encrypt откажет в сертификате (`secondary validation: NXDOMAIN`).
+
+Проверка — у каждого провайдера, а не через свой резолвер (он может попасть на того, где записи есть):
+
+```sh
+dig +short @ns1.vultr.com sfa.octomatica.io api.sfa.octomatica.io       # дважды <IP>
+dig +short @a.ns.selectel.ru sfa.octomatica.io api.sfa.octomatica.io    # дважды <IP>
+```
 
 ## 3. Подготовка сервера (`webmaster` через `sudo`, один раз)
 
@@ -101,26 +108,26 @@ ssh -i ~/.config/octosfa/production/deploy-key deploy@<IP> 'bash check-server.sh
 
 Отпечаток ключа сервера для GitHub (шаг 8) — **на сервере** под `root` (`sudo -i`): `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Запишите его.
 
-## 4. Сертификат и nginx (`root` через `sudo -i`)
+## 4. Сертификат и nginx
 
-1. Сертификат Let's Encrypt на оба имени (DNS из шага 2 уже должен отвечать):
+1. Сертификат Let's Encrypt на оба имени, под `root` (`sudo -i`; DNS из шага 2 уже должен отвечать):
 
    ```sh
    certbot certonly --nginx -d sfa.octomatica.io -d api.sfa.octomatica.io -m <ваш email> --agree-tos -n
    ```
 
    Сертификат ляжет в `/etc/letsencrypt/live/sfa.octomatica.io/`, продление — сам (`systemctl list-timers certbot.timer`; проверка `certbot renew --dry-run`).
-2. Конфиг из шаблона (порты `8091`/`8092` — те же, что вы запишете в `API_LOCAL_PORT`/`ADMIN_LOCAL_PORT` в шаге 8; на своём сервере любые свободные выше 1024):
+2. Конфиг из шаблона (порты `8091`/`8092` — те же, что вы запишете в `API_LOCAL_PORT`/`ADMIN_LOCAL_PORT` в шаге 8; любые свободные выше 1024). Конфиги сайтов этого сервера лежат в `/home/webmaster/nginx/` по одному на домен: `nginx.conf` подключает их строкой `include /home/webmaster/nginx/*.conf;`. Наш — туда же, симлинк в `sites-enabled` не нужен. Под `webmaster` (не в `sudo -i`):
 
    ```sh
-   ADMIN_HOST=sfa.octomatica.io API_HOST=api.sfa.octomatica.io API_LOCAL_PORT=8091 ADMIN_LOCAL_PORT=8092 \
+   sudo cat /root/octosfa.conf | ADMIN_HOST=sfa.octomatica.io API_HOST=api.sfa.octomatica.io \
+     API_LOCAL_PORT=8091 ADMIN_LOCAL_PORT=8092 \
      envsubst '${ADMIN_HOST} ${API_HOST} ${API_LOCAL_PORT} ${ADMIN_LOCAL_PORT}' \
-     < /root/octosfa.conf > /etc/nginx/sites-available/octosfa-production.conf
-   ln -sf /etc/nginx/sites-available/octosfa-production.conf /etc/nginx/sites-enabled/
-   nginx -t && systemctl reload nginx
+     > ~/nginx/sfa.octomatica.io.conf
+   sudo nginx -t && sudo systemctl reload nginx
    ```
 
-   `sites-enabled/default` **не удаляйте**: в нём сайты легаси. Если `nginx -t` пишет `duplicate listen options for [::]:443` (у другого сайта появился `ipv6only=on`), уберите `ipv6only=on` из своего файла: `sed -i 's/ ipv6only=on//' /etc/nginx/sites-available/octosfa-production.conf`, затем снова `nginx -t`. Пока `nginx -t` не прошёл, nginx не перезагружается и сайты легаси работают как прежде.
+   `sites-enabled/default` **не удаляйте** и не кладите туда второй экземпляр конфига: nginx загрузит его дважды (`conflicting server name`). Если `nginx -t` пишет `duplicate listen options for [::]:443` (у другого сайта появился `ipv6only=on`), уберите `ipv6only=on` из своего файла: `sed -i 's/ ipv6only=on//' ~/nginx/sfa.octomatica.io.conf`, затем снова `sudo nginx -t`. Пока `nginx -t` не прошёл, nginx не перезагружается и сайты легаси работают как прежде.
 
    До первого деплоя сайты отвечают 502 — это нормально. Что в шаблоне и зачем (WebSocket чатов, лимит файлов) — [staging/README.md](../staging/README.md#3-порты-и-nginx-root), всё то же.
 
@@ -275,9 +282,9 @@ dc ps; docker logs octosfa-production-api-1 --tail 100
 
 - [ ] Ключ бэкапов `backup-age.key` — в менеджере паролей и офлайн-копии; ключ деплоя и все пароли — в менеджере паролей.
 - [ ] Общий сервер: 22, 80, 443 открыты (`ufw status`), 8091/8092 свободны; общесерверное (шаг 1) не трогали, сайты легаси работают.
-- [ ] `dig` отвечает `<IP>` для `sfa.octomatica.io` и `api.sfa.octomatica.io`.
+- [ ] `dig @ns1.vultr.com` и `dig @a.ns.selectel.ru` отвечают `<IP>` для `sfa.octomatica.io` и `api.sfa.octomatica.io`.
 - [ ] `check-server.sh` под `deploy` — `ok`, без `warning`; вход на сервер по паролю невозможен.
-- [ ] Сертификат на оба имени, `certbot renew --dry-run` проходит; `nginx -t` — ok; `sites-enabled/default` на месте.
+- [ ] Сертификат на оба имени, `certbot renew --dry-run` проходит; конфиг — `/home/webmaster/nginx/sfa.octomatica.io.conf`, `nginx -t` — ok; `sites-enabled/default` на месте.
 - [ ] B2: `octosfa-prod-photos` с правилами «пусто → 1» и `exports/ → 7/1`; `octosfa-prod-backups` с Object Lock (Governance, 30 дней) и правилом «пусто → 30/1»; ключ фото только на свой бакет, ключ бэкапов — Write Only только на свой.
 - [ ] Sentry: свои DSN для production; проверка доступности перенесена со staging на `https://api.sfa.octomatica.io/health`; правила `production: new issue` и `production: threshold`; Notify у монитора `worker` для `production`; напоминание раз в неделю проверить `backup.last`.
 - [ ] Environment `production`: required reviewer — вы, только ветка `main`; все переменные и секреты из шага 8, ни одного значения со staging; `ANTHROPIC_API_KEY` нет.
