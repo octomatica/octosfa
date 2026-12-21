@@ -20,7 +20,7 @@ describe("envIcons", () => {
     expect(html).not.toContain('href="/favicon.svg"');
   });
 
-  it.each(["production", undefined])("keeps the production icons for %s", (environment) => {
+  it.each(["production", ""])("keeps the production icons for %j", (environment) => {
     expect(transform(environment)).toBe(indexHtml);
   });
 
