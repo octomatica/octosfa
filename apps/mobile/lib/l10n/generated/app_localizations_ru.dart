@@ -2533,4 +2533,32 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get orderPdfOutletCode => 'Код точки';
+
+  @override
+  String get photoCaptureFailed => 'Фото не сохранилось. Снимите его ещё раз.';
+
+  @override
+  String get photoCaptureFlash => 'Вспышка';
+
+  @override
+  String get photoCaptureTakePhoto => 'Сфотографировать';
+
+  @override
+  String get photoCaptureDone => 'Готово';
+
+  @override
+  String get photoCaptureDenied =>
+      'У приложения нет доступа к камере. Разрешите его в настройках телефона.';
+
+  @override
+  String get photoCaptureSettings => 'Настройки';
+
+  @override
+  String get photoCaptureOpenFailed => 'Камера не запустилась.';
+
+  @override
+  String get photoCaptureRetry => 'Повторить';
+
+  @override
+  String get photoCaptureDelete => 'Удалить фото';
 }

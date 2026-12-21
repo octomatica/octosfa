@@ -4053,6 +4053,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Outlet code'**
   String get orderPdfOutletCode;
+
+  /// No description provided for @photoCaptureFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The photo was not saved. Take it again.'**
+  String get photoCaptureFailed;
+
+  /// No description provided for @photoCaptureFlash.
+  ///
+  /// In en, this message translates to:
+  /// **'Flash'**
+  String get photoCaptureFlash;
+
+  /// No description provided for @photoCaptureTakePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Take the photo'**
+  String get photoCaptureTakePhoto;
+
+  /// No description provided for @photoCaptureDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get photoCaptureDone;
+
+  /// No description provided for @photoCaptureDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'The app has no access to the camera. Allow it in the phone settings.'**
+  String get photoCaptureDenied;
+
+  /// No description provided for @photoCaptureSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get photoCaptureSettings;
+
+  /// No description provided for @photoCaptureOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera did not start.'**
+  String get photoCaptureOpenFailed;
+
+  /// No description provided for @photoCaptureRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get photoCaptureRetry;
+
+  /// No description provided for @photoCaptureDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the photo'**
+  String get photoCaptureDelete;
 }
 
 class _AppLocalizationsDelegate

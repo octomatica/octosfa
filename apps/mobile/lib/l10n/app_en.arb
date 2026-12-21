@@ -1734,5 +1734,14 @@
     }
   },
   "orderPdfFile": "Order",
-  "orderPdfOutletCode": "Outlet code"
+  "orderPdfOutletCode": "Outlet code",
+  "photoCaptureFailed": "The photo was not saved. Take it again.",
+  "photoCaptureFlash": "Flash",
+  "photoCaptureTakePhoto": "Take the photo",
+  "photoCaptureDone": "Done",
+  "photoCaptureDenied": "The app has no access to the camera. Allow it in the phone settings.",
+  "photoCaptureSettings": "Settings",
+  "photoCaptureOpenFailed": "The camera did not start.",
+  "photoCaptureRetry": "Try again",
+  "photoCaptureDelete": "Delete the photo"
 }

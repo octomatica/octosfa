@@ -2493,4 +2493,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get orderPdfOutletCode => 'Outlet code';
+
+  @override
+  String get photoCaptureFailed => 'The photo was not saved. Take it again.';
+
+  @override
+  String get photoCaptureFlash => 'Flash';
+
+  @override
+  String get photoCaptureTakePhoto => 'Take the photo';
+
+  @override
+  String get photoCaptureDone => 'Done';
+
+  @override
+  String get photoCaptureDenied =>
+      'The app has no access to the camera. Allow it in the phone settings.';
+
+  @override
+  String get photoCaptureSettings => 'Settings';
+
+  @override
+  String get photoCaptureOpenFailed => 'The camera did not start.';
+
+  @override
+  String get photoCaptureRetry => 'Try again';
+
+  @override
+  String get photoCaptureDelete => 'Delete the photo';
 }
