@@ -74,7 +74,9 @@ export DEPLOY_ENV POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD SFA_APP_DB_PASSWORD SF
   BACKUP_B2_KEY_ID BACKUP_B2_APPLICATION_KEY B2_BUCKET_BACKUPS B2_S3_ENDPOINT B2_REGION S3_FORCE_PATH_STYLE
 MINIO_ROOT_PASSWORD="root-$(rnd)"
 export MINIO_ROOT_PASSWORD
-age-keygen -o "$WORK/age.key" 2>/dev/null
+# X25519, as the server's age (1.0) needs: age 1.4+ makes a post-quantum key without -pq=false,
+# older age-keygen does not know the flag.
+age-keygen -pq=false -o "$WORK/age.key" 2>/dev/null || age-keygen -o "$WORK/age.key" 2>/dev/null
 BACKUP_AGE_RECIPIENT="$(age-keygen -y "$WORK/age.key")"
 export BACKUP_AGE_RECIPIENT
 SECRET_NAMES=(POSTGRES_PASSWORD BACKUP_B2_APPLICATION_KEY BACKUP_B2_KEY_ID B2_APPLICATION_KEY SENTRY_KEY
@@ -188,8 +190,20 @@ mc 'admin policy attach local backup-write --user "$BACKUP_B2_KEY_ID"' >/dev/nul
 backup() { env -u BACKUP_B2_APPLICATION_KEY -u BACKUP_B2_KEY_ID -u POSTGRES_PASSWORD \
   DEPLOY_DIR="$DEPLOY_DIR" bash "$ROOT/infra/production/backup.sh" "$@" >>"$LOG" 2>&1; }
 
-step "backup: dump, encrypted, uploaded with the write-only key; check-in ok"
-backup run || fail "backup run failed"
+# The curl of the host must not sign the upload: before 7.86 it signs -T as an empty body (B2: 403,
+# Ubuntu 22.04 has 7.81). This curl refuses --aws-sigv4 like that one; the check-in still uses it.
+mkdir -p "$WORK/old-curl"
+cat >"$WORK/old-curl/curl" <<EOF
+#!/usr/bin/env bash
+for arg in "\$@"; do
+  [ "\$arg" != --aws-sigv4 ] || { echo "curl: (22) The requested URL returned error: 403" >&2; exit 22; }
+done
+exec $(command -v curl) "\$@"
+EOF
+chmod +x "$WORK/old-curl/curl"
+
+step "backup: dump, encrypted, uploaded with the write-only key by the curl image, not the host's curl; check-in ok"
+PATH="$WORK/old-curl:$PATH" backup run || fail "backup run failed (the upload used the curl of the host?)"
 object="$(awk '{print $2}' "$DEPLOY_DIR/backup.last")"
 [[ "$object" =~ ^db/sfa-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z\.dump\.age$ ]] || fail "object name '$object'"
 grep -q "uploaded $object to $B2_BUCKET_BACKUPS" "$LOG" || fail "no upload message"
@@ -259,7 +273,7 @@ kill "$sentry_pid"
 wait "$sentry_pid" 2>/dev/null || true
 sentry_pid=""
 backup run || fail "backup failed while Sentry is down"
-grep -q "Sentry check-in db-backup: not sent" "$LOG" || fail "no message about the missed check-in"
+grep -q "Sentry check-in db-backup: not accepted" "$LOG" || fail "no message about the missed check-in"
 
 step "before a deploy: the first one (no current) is skipped, a stopped Postgres on a later one fails"
 docker stop "$PG" >/dev/null
