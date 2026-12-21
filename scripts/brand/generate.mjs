@@ -141,6 +141,9 @@ const mark = { background: null, clip: false, box: "fit", padding: 0.04 };
 
 const rounded = await svgVariant({ ...tile(), size: 1024 });
 for (const path of paths.roundedSvg) write(path, `${rounded}\n`);
+// The staging admin: the same tile on the staging color, like the staging mobile build.
+const roundedStaging = await svgVariant({ ...tile(COLORS.staging), size: 1024 });
+write(paths.stagingFavicon, `${roundedStaging}\n`);
 
 // Android: adaptive icon (API 26+, every supported phone), legacy fallback, splash before 12.
 for (const [density, scale] of Object.entries(ANDROID_DENSITIES)) {
@@ -186,6 +189,7 @@ for (const scale of [1, 2, 3]) {
 
 // Admin: home-screen icon for Safari (opaque, iOS rounds it).
 await png(paths.appleTouchIcon, 180, square(), { alpha: false });
+await png(paths.stagingAppleTouchIcon, 180, square(COLORS.staging), { alpha: false });
 
 // Preview of the result for reviews (assets/brand/preview.png).
 const dataUrl = (path) => `data:image/png;base64,${readFileSync(at(path)).toString("base64")}`;
@@ -196,7 +200,9 @@ const androidMono = dataUrl(
 const iosIcon = dataUrl(`${paths.iosAppIcon("main")}/Icon-App-1024x1024@1x.png`);
 const iosStaging = dataUrl(`${paths.iosAppIcon("staging")}/Icon-App-1024x1024@1x.png`);
 const launch = dataUrl(`${paths.iosLaunchImage}/LaunchImage@3x.png`);
-const roundedUrl = `data:image/svg+xml;base64,${Buffer.from(rounded).toString("base64")}`;
+const svgUrl = (svg) => `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+const roundedUrl = svgUrl(rounded);
+const stagingUrl = svgUrl(roundedStaging);
 // The adaptive layers are 108 dp; launchers show the middle 72 dp through their mask.
 const adaptiveIcon = (mask, background, layer = androidFg) => `
   <div class="icon" style="border-radius:${mask};background:${background}">
@@ -234,6 +240,7 @@ await page.setContent(`<!doctype html><style>
   <section>
     ${cell("Launch screen", `<div class="phone"><img src="${launch}" width="${IOS_LAUNCH_POINTS * 0.9}"></div>`)}
     ${cell("Admin favicon", `<div class="tab"><img src="${roundedUrl}" width="16"><span>OctoSFA Admin</span></div>`)}
+    ${cell("Admin favicon, staging", `<div class="tab"><img src="${stagingUrl}" width="16"><span>OctoSFA Admin</span></div>`)}
     ${cell("Admin header and login", `<div class="tab" style="border-radius:10px"><img src="${roundedUrl}" width="28"><b>OctoSFA Admin</b></div>`)}
     ${cell("README", `<img src="${roundedUrl}" width="96">`)}
   </section>

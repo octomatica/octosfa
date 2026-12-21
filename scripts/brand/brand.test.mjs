@@ -91,11 +91,16 @@ test("Android: adaptive layers, legacy icons and splash image at every density",
   assert.match(colors("staging"), new RegExp(`"ic_launcher_background">${COLORS.staging}<`));
 });
 
-test("web: one rounded SVG for README, favicon and the admin logo; opaque touch icon", () => {
+test("web: one rounded SVG for README, favicon and the admin logo; staging favicon; opaque touch icons", () => {
   const [first, ...copies] = paths.roundedSvg.map((path) => read(path).toString());
   assert.match(first, /<title>OctoSFA<\/title>/);
   for (const copy of copies) assert.equal(copy, first);
   const touch = header(paths.appleTouchIcon);
   assert.deepEqual([touch.width, touch.hasAlpha], [180, false]);
+  const staging = read(paths.stagingFavicon).toString();
+  assert.match(staging, /<title>OctoSFA<\/title>/);
+  assert.ok(staging.includes(COLORS.staging), "staging favicon is on the staging color");
+  const stagingTouch = header(paths.stagingAppleTouchIcon);
+  assert.deepEqual([stagingTouch.width, stagingTouch.hasAlpha], [180, false]);
   assert.ok(existsSync(join(root, paths.preview)));
 });
