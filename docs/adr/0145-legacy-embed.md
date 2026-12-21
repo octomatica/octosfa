@@ -40,4 +40,4 @@
 
 ## Дополнение 2026-12-21: общий пакет камеры
 
-Мобилка OctoSFA снимает пакетом `photo_capture`, которым уже снимает field1.pro ([ADR-0147](0147-photo-capture-camera.md)). Во встроенной сборке pub не соберёт две git-ревизии одного пакета, поэтому `ref` `photo_capture` в `apps/mobile/pubspec.yaml` и в field1.pro всегда одинаковый и поднимается вместе с `ref` `sfa`.
+Мобилка OctoSFA снимает пакетом `photo_capture`, которым уже снимает field1.pro ([ADR-0147](0147-photo-capture-camera.md)). Во встроенной сборке pub не соберёт две git-ревизии одного пакета, поэтому `url` и `ref` (полный sha) `photo_capture` в `apps/mobile/pubspec.yaml` и в field1.pro всегда одинаковые строки и поднимается вместе с `ref` `sfa`.
