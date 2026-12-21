@@ -7,9 +7,9 @@
 - письмо Sentry о мониторе `db-backup` — раздел 1;
 - база потеряна или испорчена (сервер умер, удалили лишнее) — раздел 3.
 
-Что нужно на своей машине: файл закрытого ключа age (ниже — `~/.config/octosfa/backup-age.key`, права `600`), программа `age` (`brew install age` или `apt install age`), SSH-доступ под `deploy` к серверу production. Расшифрованный дамп содержит персональные данные клиента: команды ниже расшифровывают его прямо в поток на сервер и не сохраняют на вашей машине.
+Что нужно на своей машине: файл закрытого ключа age (ниже — `~/.config/octosfa/backup-age.key`, права `600`), программа `age` (`brew install age` или `apt install age`), SSH-доступ под `deploy` к серверу production (ключ деплоя `~/.config/octosfa/production/deploy-key`, [README](../../infra/production/README.md), шаг 0). Расшифрованный дамп содержит персональные данные клиента: команды ниже расшифровывают его прямо в поток на сервер и не сохраняют на вашей машине.
 
-Общее для команд на сервере (под `deploy`):
+Общее для команд на сервере (под `deploy`; при каждом входе — `PG` и `DOCKER_HOST` ниже используются во всех разделах):
 
 ```sh
 export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
@@ -42,12 +42,27 @@ cat ~/octosfa-production/backup.last                 # время, имя объ
 
 Рабочую базу `sfa` не трогает: дамп восстанавливается рядом, в базу `sfa_restore_check` того же Postgres, сверяется и удаляется. Занимает несколько минут.
 
-1. **Скачайте последний дамп.** Консоль B2 → Buckets → `octosfa-prod-backups` → Browse Files → `db/` → самый новый файл → Download. Файл зашифрован, его можно держать на своей машине.
+1. **Скачайте последний дамп.** Файл зашифрован, его можно держать на своей машине. Ключ бэкапов сервера только пишет — скачивает ваш основной вход в B2 (или ключ с доступом «All»).
+   - Консоль B2 → Buckets → `octosfa-prod-backups` → Browse Files → `db/` → самый новый файл → Download.
+   - Или [`b2` CLI](https://www.backblaze.com/docs/cloud-storage-command-line-interface) (версии 4+), в отдельном каталоге:
+
+     ```sh
+     b2 account authorize                                    # спросит keyID и applicationKey
+     mkdir -p ~/octosfa-restore && cd ~/octosfa-restore
+     b2 ls b2://octosfa-prod-backups/db/                     # дампы по времени, новые — последними
+     F=$(b2 ls b2://octosfa-prod-backups/db/ | sort | tail -1)   # или нужный: F=db/sfa-<дата>.dump.age
+     b2 file download "b2://octosfa-prod-backups/$F" "./${F#db/}"
+     b2 account clear
+     ```
+
+     Скрытые правилом и прежние версии (раздел 3) — `b2 ls --versions b2://octosfa-prod-backups/db/`; конкретную версию — `b2 file download b2id://<fileId> <файл>`.
+
+   После проверки удалите локальную копию (`rm -r ~/octosfa-restore`).
 2. **Восстановите в отдельную базу** (на своей машине, в каталоге с файлом; `<IP>` — адрес сервера):
 
    ```sh
    age --decrypt --identity ~/.config/octosfa/backup-age.key sfa-<дата>.dump.age |
-     ssh deploy@<IP> 'export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
+     ssh -i ~/.config/octosfa/production/deploy-key deploy@<IP> 'export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
        docker exec octosfa-production-postgres-1 createdb -U postgres sfa_restore_check &&
        docker exec -i octosfa-production-postgres-1 pg_restore -U postgres -d sfa_restore_check --exit-on-error'
    ```
@@ -94,7 +109,7 @@ cat ~/octosfa-production/backup.last                 # время, имя объ
 
    ```sh
    age --decrypt --identity ~/.config/octosfa/backup-age.key sfa-<дата>.dump.age |
-     ssh deploy@<IP> 'export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock; PG=octosfa-production-postgres-1
+     ssh -i ~/.config/octosfa/production/deploy-key deploy@<IP> 'export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock; PG=octosfa-production-postgres-1
        docker exec $PG dropdb -U postgres --force sfa &&
        docker exec $PG createdb -U postgres -O sfa_owner sfa &&
        docker exec -i $PG pg_restore -U postgres -d sfa --exit-on-error'
