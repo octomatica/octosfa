@@ -68,9 +68,12 @@ jobs:
       # ADR-0037: `ts`, `dart` and `mobile-it` go to the owner's machine when the repository variables
       # name its labels and a runner with them is online (RUNNER_STATUS_TOKEN reads the runners;
       # without the token they wait for the machine). Otherwise to GitHub's runner. infra/CLAUDE.md#раннеры-ts-и-dart.
+      # The repository is public (2026-12-21): a pull request from a fork always goes to GitHub's
+      # runner. A fork can still edit this file: the approval of its workflows is the guard.
       - id: runner
         name: Runners (owner's machine or GitHub)
         env:
+          FOREIGN: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
           CI_RUNNER: ${{ vars.CI_RUNNER }}
           MOBILE_IT_RUNNER: ${{ vars.MOBILE_IT_RUNNER }}

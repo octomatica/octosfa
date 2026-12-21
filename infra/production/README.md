@@ -5,7 +5,7 @@
 Чем отличается от staging:
 - свой сервер (общий с легаси, не со staging), домены `sfa.octomatica.io` (админка) и `api.sfa.octomatica.io` (API);
 - свой GitHub Environment `production` со своими паролями и ключами — **ничего не копируйте со staging**;
-- деплой **только вручную**: Actions → «Deploy production» → нужный коммит `main` → Run (подтверждения ревьюера нет: на тарифе организации оно платное, [дополнение ADR-0144 от 2026-12-21](../../docs/adr/0144-pilot-production.md#дополнение-2026-12-21-без-обязательного-ревьюера)). Сам по себе production не обновляется;
+- деплой **только вручную**: Actions → «Deploy production» → нужный коммит `main` → ваше подтверждение. Сам по себе production не обновляется;
 - перед каждым деплоем и каждую ночь — бэкап базы в отдельный бакет B2;
 - ИИ-помощник выключен (`ANTHROPIC_API_KEY` не задаётся), демо-данные не заводятся.
 
@@ -14,7 +14,7 @@
 ## Статус
 
 - [x] Сервер, домены `sfa.octomatica.io` (админка) и `api.sfa.octomatica.io` (API) — готово.
-- Сервер — `champ`, общий с легаси-бэкендом: Ubuntu 22.04, Docker из пакета Ubuntu `docker.io` (на нём работают Appwrite и другие сервисы), nginx и certbot с сайтами легаси, `ufw` включён, вход по паролю выключен.
+- Сервер — `champ`, общий с легаси-бэкендом: Ubuntu 22.04, Docker из пакета Ubuntu `docker.io` (на нём работают другие сервисы), nginx и certbot с сайтами легаси, `ufw` включён, вход по паролю выключен.
 - Вход на сервер production: `ssh webmaster@77.105.182.45` (`<IP>` в шагах ниже — `77.105.182.45`).
 - [x] Пользователь `deploy` создан.
 
@@ -219,7 +219,7 @@ Push нужен, чтобы телефоны сразу узнавали о за
 ## 8. GitHub Environment `production`
 
 GitHub → репозиторий → Settings → Environments → New environment `production`:
-- **Required reviewers** не задаются: на тарифе организации GitHub отвечает `Please ensure the billing plan supports the required reviewers protection rule` (решение 2026-12-21 — без платных функций). Деплой начинается сразу после Run workflow; сам `deploy-production.yml` пускает только ручной запуск из `main` и коммит `main` с зелёным CI.
+- **Required reviewers:** вы (`alehmazok`). «Prevent self-review» не включайте: вы и запускаете, и подтверждаете. В публичном репозитории бесплатно; в приватном на бесплатном тарифе GitHub откажет (`Please ensure the billing plan supports the required reviewers protection rule`) — тогда без ревьюера, деплой начнётся сразу после Run workflow ([ADR-0144](../../docs/adr/0144-pilot-production.md#дополнение-2026-12-21-позже-репозиторий-публичный)).
 - **Deployment branches and tags:** Selected branches → `main` (бесплатно). **Обязательно:** без этого секреты production получит workflow из любой ветки, в том числе изменённый в ветке агента. Командой: `gh api -X PUT repos/octomatica/octosfa/environments/production -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'`, затем `gh api -X POST repos/octomatica/octosfa/environments/production/deployment-branch-policies -f name=main -f type=branch`.
 
 Пароли генерируйте так: `openssl rand -base64 32 | tr -d '\n/+='` (каждый раз новый). Ограничения: без одинарной кавычки и переводов строки; деплой проверяет и называет переменную, не печатая значение.
@@ -267,7 +267,7 @@ GitHub → репозиторий → Settings → Environments → New environm
 
 1. Выберите коммит: Actions → CI → последний зелёный прогон на `main` (событие push) → его sha.
 2. Actions → **Deploy production** → Run workflow → Branch `main`, `sha` — этот коммит → Run.
-3. Деплой начнётся сразу (ревьюера нет, шаг 8). Проверьте в заголовке прогона sha — тот, что выбрали.
+3. Джоб остановится на «Waiting for review» → Review deployments → `production` → Approve. Перед подтверждением сверьте sha в заголовке прогона.
 4. Ждите 10–15 минут. В логе нормальны предупреждения `ANTHROPIC_API_KEY is not set` (и `CONNECTOR_SECRET_KEY`, если не задан). Шаг «Backup of the database before migrations» на первом деплое пишет `no release of octosfa-production has run yet (first deploy): nothing to back up`. На следующих деплоях этот шаг снимает бэкап; если Postgres остановлен или бэкап не удался, деплой останавливается до изменений. В конце — `release … is running`, шаг таймера бэкапа пишет `daily backup timer is on`, проверки с раннера — `admin: login page served` и `API: CORS allows https://sfa.octomatica.io`.
 
 Упало — лог называет причину; что значат сообщения и как деплой откатывается сам — [infra/CLAUDE.md, «Если деплой упал»](../CLAUDE.md#staging) (всё так же, только окружение `production`).
@@ -330,7 +330,7 @@ dc ps; docker logs octosfa-production-api-1 --tail 100
 - [ ] Сертификат на оба имени, `certbot renew --dry-run` проходит; конфиг — `/home/webmaster/nginx/sfa.octomatica.io.conf`, `nginx -t` — ok; `sites-enabled/default` на месте.
 - [ ] B2: `octosfa-prod-photos` с правилами «пусто → 1» и `exports/ → 7/1`; `octosfa-prod-backups` с Object Lock (Governance, 30 дней) и правилом «пусто → 30/1»; ключ фото только на свой бакет, ключ бэкапов — Write Only только на свой.
 - [ ] Sentry: свои DSN для production; проверка доступности перенесена со staging на `https://api.sfa.octomatica.io/health`; правила `production: new issue` и `production: threshold`; Notify у монитора `worker` для `production`; напоминание раз в неделю проверить `backup.last`.
-- [ ] Environment `production`: только ветка `main` (`gh api repos/octomatica/octosfa/environments/production -q .deployment_branch_policy` → `custom_branch_policies: true`), ревьюера нет; `BACKUP_AGE_RECIPIENT` — 62 символа, не `age1pq1…`; все переменные и секреты из шага 8, ни одного значения со staging; `ANTHROPIC_API_KEY` нет.
+- [ ] Environment `production`: только ветка `main` (`gh api repos/octomatica/octosfa/environments/production -q .deployment_branch_policy` → `custom_branch_policies: true`), required reviewer — вы; `BACKUP_AGE_RECIPIENT` — 62 символа, не `age1pq1…`; все переменные и секреты из шага 8, ни одного значения со staging; `ANTHROPIC_API_KEY` нет.
 - [ ] Первый деплой зелёный; `/health` ok; вход Platform admin в `https://sfa.octomatica.io`.
 - [ ] WebSocket — `101 Switching Protocols`, файл 12 МБ — не `413`.
 - [ ] Таймер бэкапа включён; ручной бэкап загружен; проверочное восстановление в `sfa_restore_check` сошлось и база удалена.

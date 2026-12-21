@@ -5,6 +5,9 @@
 #   labels, no GH_TOKEN          -> the labels as given (the job waits for the machine, as before)
 #   labels, GH_TOKEN             -> the labels if a runner with all of them is online, else
 #                                   "ubuntu-latest" with a warning: an offline machine never blocks CI
+#   FOREIGN=true                 -> "ubuntu-latest" for every job: a pull request from another
+#                                   repository (a fork of the public repository) never runs on the
+#                                   owner's machine
 # GH_TOKEN reads the repository's runners (fine-grained token, Administration: read-only). Failing to
 # read them also falls back to GitHub's runner. RUNNERS_JSON (tests) replaces the API call.
 set -euo pipefail
@@ -27,6 +30,10 @@ read_runners() {
 for arg in "$@"; do
   name="${arg%%=*}"
   labels="${arg#*=}"
+  if [ -n "$labels" ] && [ "${FOREIGN:-}" = true ]; then
+    echo "::notice::$name: pull request from another repository, using GitHub's runner" >&2
+    labels=""
+  fi
   if [ -z "$labels" ]; then
     echo "$name=$hosted"
     continue
