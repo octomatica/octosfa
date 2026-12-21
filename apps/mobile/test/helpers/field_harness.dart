@@ -150,6 +150,8 @@ List<int> testJpeg({
     image.exif.imageIfd['Orientation'] = 6;
     image.exif.imageIfd['Make'] = 'TestPhone';
     image.exif.gpsIfd['GPSLatitude'] = [52.0, 13.0, 0.0];
+    // package:image writes ASCII GPS tags: the position is really in the file.
+    image.exif.gpsIfd['GPSLatitudeRef'] = img.IfdValueAscii('N');
   }
   if (takenAt != null) {
     image.exif.exifIfd['DateTimeOriginal'] = img.IfdValueAscii(takenAt);

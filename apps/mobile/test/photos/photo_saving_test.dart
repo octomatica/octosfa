@@ -45,13 +45,14 @@ void main() {
         ),
       );
       expect(contains(jpeg, 'Exif'), isTrue);
-      expect(img.decodeJpgExif(jpeg)!.isEmpty, isFalse);
+      expect(img.decodeJpgExif(jpeg)!.gpsIfd.isEmpty, isFalse);
 
       final stripped = stripJpegMetadata(jpeg);
 
       expect(contains(stripped, 'Exif'), isFalse);
       final exif = img.decodeJpgExif(stripped);
       expect(exif == null || exif.isEmpty, isTrue);
+      expect(exif?.gpsIfd.isEmpty ?? true, isTrue);
       final photo = img.decodeJpg(stripped)!;
       expect((photo.width, photo.height), (80, 60));
       final original = img.decodeJpg(jpeg)!;

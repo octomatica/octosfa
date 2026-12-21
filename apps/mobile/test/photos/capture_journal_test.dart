@@ -77,6 +77,24 @@ void main() {
     expect(journal.read(), isEmpty);
   });
 
+  test('a frame recorded while cleanUp runs is kept', () async {
+    final a = frame('a.jpg');
+    final late = '${dir.path}/cache/late.jpg';
+    journal = CaptureJournal(
+      journal.file,
+      deleteFile: (path) async {
+        if (path == a) journal.record(late);
+        final file = File(path);
+        if (file.existsSync()) file.deleteSync();
+      },
+    );
+    journal.record(a);
+
+    await journal.cleanUp();
+
+    expect(journal.read(), [late]);
+  });
+
   test('delete removes the given frames and keeps the others', () async {
     final a = frame('a.jpg', processing: true);
     final b = frame('b.jpg');

@@ -64,8 +64,13 @@ class PickedPhotoProcessor {
       await savePhoto(jpeg, target, deleteSource: false);
       return takenAt;
     } finally {
-      await _deleteQuietly(picked);
-      await _deleteQuietly(converted);
+      // With the temporary files the package's processing writes next to a photo: they carry
+      // the EXIF of the gallery too.
+      for (final path in [picked, converted]) {
+        for (final file in [path, '$path.resized.jpg', '$path.processing']) {
+          await _deleteQuietly(file);
+        }
+      }
     }
   }
 

@@ -46,35 +46,38 @@ class CaptureJournal {
     for (final frame in gone) {
       await _deleteFiles(frame);
     }
-    final left = [
+    _keepOnly([
       for (final frame in read())
         if (!gone.contains(frame)) frame,
-    ];
-    if (left.isEmpty) {
-      if (file.existsSync()) file.deleteSync();
-    } else {
-      file.writeAsStringSync('${left.join('\n')}\n', flush: true);
-    }
+    ]);
   }
 
   /// Deletes every recorded frame with its temporary files: at start, when no camera is open.
-  /// A file that cannot be deleted is reported to [onError] and kept for the next start.
+  /// A file that cannot be deleted is reported to [onError] and kept for the next start; a frame
+  /// recorded while this runs is kept too.
   Future<void> cleanUp({
     void Function(Object error, StackTrace stack)? onError,
   }) async {
-    final failed = <String>[];
+    final deleted = <String>{};
     for (final frame in read()) {
       try {
         await _deleteFiles(frame);
+        deleted.add(frame);
       } on FileSystemException catch (e, stack) {
-        failed.add(frame);
         onError?.call(e, stack);
       }
     }
-    if (failed.isEmpty) {
+    _keepOnly([
+      for (final frame in read())
+        if (!deleted.contains(frame)) frame,
+    ]);
+  }
+
+  void _keepOnly(List<String> frames) {
+    if (frames.isEmpty) {
       if (file.existsSync()) file.deleteSync();
     } else {
-      file.writeAsStringSync('${failed.join('\n')}\n', flush: true);
+      file.writeAsStringSync('${frames.join('\n')}\n', flush: true);
     }
   }
 

@@ -8,7 +8,9 @@ import 'dart:typed_data';
 
 /// Copies the JPEG at [source] to [target] without its metadata ([stripJpegMetadata]): written
 /// next to [target], then renamed, so a half-written file never takes the photo's name. With
-/// [deleteSource] the file at [source] is deleted once the photo is saved; a failure keeps it.
+/// [deleteSource] the file at [source] is deleted once the photo is saved; a failure to save keeps
+/// it. A source that cannot be deleted after the photo is saved does not fail the save: the photo
+/// is there and its row is written.
 ///
 /// Throws [FormatException] when [source] is not a whole JPEG, [FileSystemException] when it
 /// cannot be read or [target] written. Runs in a background isolate.
@@ -33,7 +35,13 @@ void savePhotoSync(String source, String target, {required bool deleteSource}) {
     if (partial.existsSync()) partial.deleteSync();
     rethrow;
   }
-  if (deleteSource) File(source).deleteSync();
+  if (deleteSource) {
+    try {
+      File(source).deleteSync();
+    } on FileSystemException {
+      // Saved all the same; the cache of the camera is cleared by the OS or the next start.
+    }
+  }
 }
 
 /// Start of image.

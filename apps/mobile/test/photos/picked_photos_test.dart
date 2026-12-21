@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -105,6 +106,20 @@ void main() {
     expect(await processor(source, target), isNull);
 
     expectStored(target, size: (1600, 800));
+    expect(leftovers(), ['photos']);
+  });
+
+  test('a WebP becomes a JPEG', () async {
+    // A 1 × 1 lossless WebP: package:image decodes WebP but does not encode it.
+    final webp = base64Decode(
+      'UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==',
+    );
+    final source = picked('pick.webp', webp);
+    final target = '${dir.path}/photos/p8.jpg';
+
+    expect(await processor(source, target), isNull);
+
+    expectStored(target, size: (1, 1));
     expect(leftovers(), ['photos']);
   });
 
