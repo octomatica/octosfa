@@ -3,7 +3,8 @@
 #   docker build -f apps/admin/Dockerfile --build-arg VITE_API_BASE_URL=https://api.example -t octosfa-admin .
 # The API's ADMIN_ORIGIN must be the origin this image is served from, or CORS rejects requests.
 # Sentry (task 0.11), optional: --build-arg VITE_SENTRY_DSN / VITE_SENTRY_ENVIRONMENT /
-# VITE_SENTRY_RELEASE (inlined like the API address). Source maps go to Sentry only with
+# VITE_SENTRY_RELEASE (inlined like the API address). VITE_SENTRY_ENVIRONMENT=staging also switches
+# the favicon to the orange staging one (env-icons.ts). Source maps go to Sentry only with
 #   --secret id=sentry_auth_token,env=SENTRY_AUTH_TOKEN --build-arg SENTRY_ORG=… --build-arg SENTRY_PROJECT=…
 # The token is a build secret: it is in no layer, no build arg and not in the bundle.
 

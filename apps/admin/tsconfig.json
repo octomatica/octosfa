@@ -15,6 +15,7 @@
     "vite.config.ts",
     "vitest.config.ts",
     "help-frontmatter.ts",
+    "env-icons.ts",
     "playwright.config.ts"
   ]
 }

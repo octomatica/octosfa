@@ -24,6 +24,9 @@ export const paths = {
     "apps/admin/src/assets/octosfa-logo.svg",
   ],
   appleTouchIcon: "apps/admin/public/apple-touch-icon.png",
+  /** The admin's favicon and touch icon of the staging build (apps/admin/env-icons.ts picks them). */
+  stagingFavicon: "apps/admin/public/favicon-staging.svg",
+  stagingAppleTouchIcon: "apps/admin/public/apple-touch-icon-staging.png",
   androidRes: (flavor) => `${mobile}/android/app/src/${flavor}/res`,
   iosAppIcon: (flavor) =>
     `${mobile}/ios/Runner/Assets.xcassets/${flavor === "staging" ? "AppIcon-Staging" : "AppIcon"}.appiconset`,
