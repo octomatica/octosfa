@@ -82,3 +82,23 @@ test("labels that are not a JSON array of strings fail the step", () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /must be a JSON array of strings/);
 });
+
+test("a pull request from another repository never goes to the owner's machine", () => {
+  const runners = list(runner("online", "self-hosted", "Linux", "X64", "octosfa-ci"));
+  for (const env of [{ FOREIGN: "true" }, { FOREIGN: "true", RUNNERS_JSON: runners }]) {
+    const r = run([`ts=${ci}`, "dart=", `mobile_it=${mobile}`], env);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(r.out, {
+      ts: '"ubuntu-latest"',
+      dart: '"ubuntu-latest"',
+      mobile_it: '"ubuntu-latest"',
+    });
+    assert.match(r.stderr, /another repository/);
+  }
+});
+
+test("FOREIGN=false keeps the usual choice", () => {
+  const r = run([`ts=${ci}`], { FOREIGN: "false" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.out, { ts: ci });
+});
