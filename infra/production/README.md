@@ -332,7 +332,7 @@ dc ps; docker logs octosfa-production-api-1 --tail 100
 - [ ] Первый деплой зелёный; `/health` ok; вход Platform admin в `https://sfa.octomatica.io`.
 - [ ] WebSocket — `101 Switching Protocols`, файл 12 МБ — не `413`.
 - [ ] Таймер бэкапа включён; ручной бэкап загружен; проверочное восстановление в `sfa_restore_check` сошлось и база удалена.
-- [ ] Алерты проверены: остановка воркера и API дала письма.
+- [ ] Оповещения octo-errors проверены: о тестовой ошибке API пришло письмо или сообщение в Telegram. Пульса воркера и проверки доступности `/health` в octo-errors пока нет ([#488](https://github.com/octomatica/octosfa/issues/488)): когда появятся — проверка остановкой воркера и API по шагу из #488.
 - [ ] `FCM_SERVICE_ACCOUNT_JSON` — ключ Firebase-проекта легаси (шаг 7).
 - [ ] Сотрудники получили легаси-приложение `ly.automatica.octosfa` со встроенным OctoSFA (адрес `https://api.sfa.octomatica.io`) — план [legacy-embed.md](../../docs/scenarios/legacy-embed.md); без него сотрудники в production не войдут.
 - [ ] В календаре: проверочное восстановление раз в месяц; обновление системы раз в месяц.
