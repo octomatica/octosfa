@@ -30,7 +30,7 @@
    - остановить API (`dc stop api`) → письмо «API staging /health down» не позже чем через 3 минуты → `dc start api`;
    - Platform admin в админке → любой 5xx (или ждать первого настоящего) → событие в Sentry с тегами `tenant`, `project`, без email и ФИО.
 
-Production: те же шаги со своим окружением и адресом `https://api.sfa.octomatica.io/health`.
+Production (с 2026-12-21) — не в Sentry, а в octo-errors: шаги выше к нему не применяются, оповещения настраивает владелец octo-errors ([дополнение ADR-0144](../adr/0144-pilot-production.md#дополнение-2026-12-21-ошибки-production--octo-errors), [README production](../../infra/production/README.md), шаг 6). Пульса воркера и проверки доступности production там пока нет.
 
 ## Что значит письмо
 

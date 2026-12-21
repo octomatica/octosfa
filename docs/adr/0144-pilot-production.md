@@ -88,3 +88,14 @@
 Отвергнуты: подпись SigV4 в самом скрипте через `openssl` (ключ попал бы в аргументы процесса, а их видят все пользователи общего сервера), `curl` новее из другого источника на сервере (ещё одна программа вне пакетов Ubuntu), нативный API B2 (тест на MinIO понимает только S3).
 
 Зависимость: образ `curlimages/curl` (официальный образ проекта curl; лицензия curl, MIT-подобная), только на сервере production и в CI-тесте бэкапа. Тест: `curl` хоста в `backup.test.sh` подменён на отказывающий в `--aws-sigv4`, загрузка всё равно проходит. Тест создаёт ключ age с `-pq=false`, если `age-keygen` знает этот флаг.
+
+## Дополнение 2026-12-21: ошибки production — octo-errors
+
+Решение владельца 2026-12-21: ошибки production собирает **octo-errors** (`errors.stage.octomatica.io`) — сервис ошибок octomatica, который принимает формат официального Sentry SDK (envelope). Проект `octosfa-prod` (№ 4), один на API, воркер и админку. Staging пока остаётся в Sentry.
+
+- **Код не меняется.** SDK шлёт по DSN; `SENTRY_DSN_API` и `SENTRY_DSN_ADMIN` Environment `production` — один DSN octo-errors (проверка формата `make-env.sh` его пропускает). Наши настройки совместимы: трассировок нет (`tracesSampleRate: 0`, octo-errors их не принимает), `sendDefaultPii: false` и фильтр (#38) — как было.
+- **Source maps админки не загружаются:** `@sentry/vite-plugin` отправляет их в sentry.io, поэтому `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT_ADMIN` в `production` не задаются; стек админки — минифицированный.
+- **Оповещения** — у octo-errors: новая, вернувшаяся ошибка и всплеск, владельцу в Telegram, разработчику письмом. Правила Sentry из [sentry-alerts.md](../runbooks/sentry-alerts.md) для production не применяются. Пороги воркера (`alert=threshold`, ADR-0092) приходят как новая ошибка; повторы — только при всплеске.
+- **Чего нет, и это риск до доработки octo-errors** (решение владельца — попросить владельца octo-errors): приёма `check_in` (пульс воркера `worker`, HTTP check-in бэкапа `db-backup`) и проверки доступности `/health`. До тех пор остановку воркера и падение API оповещение не покажет; бэкап владелец проверяет по `backup.last` раз в неделю, как и раньше (п. 5 и дополнение 2026-12-01).
+- **GDPR.** Sentry остаётся субобработчиком только для staging (данных клиента там нет); ошибки production — в octo-errors ([docs/gdpr/subprocessors.md](../gdpr/subprocessors.md)).
+- Откат: вернуть DSN Sentry в Environment `production` и задеплоить тот же sha.
