@@ -199,14 +199,14 @@ Endpoint и регион для шага 8 — от аккаунта: `b2 accoun
 
 Если ключ создан в консоли и первый бэкап (шаг 9) падает с `upload to the backup bucket … failed` при верных значениях — пересоздайте ключ через CLI с правом видеть список бакетов (имена бакетов, не файлы): `b2 key create --bucket octosfa-prod-backups octosfa-prod-backup-writer listBuckets,writeFiles`.
 
-## 6. Sentry
+## 6. Ошибки: octo-errors
 
-Те же проекты, что у staging (API и админка); события production помечаются окружением `production`.
+Ошибки production идут не в Sentry, а в **octo-errors** — сервис ошибок octomatica, совместимый с официальным Sentry SDK ([дополнение ADR-0144 от 2026-12-21](../../docs/adr/0144-pilot-production.md#дополнение-2026-12-21-ошибки-production--octo-errors)). Код не меняется: SDK API, воркера и админки шлют события по DSN. Staging пока остаётся в Sentry.
 
-1. **Свои ключи DSN.** Settings → Projects → API → Client Keys (DSN) → Generate New Key, имя `production` → DSN → `SENTRY_DSN_API`. То же в проекте админки → `SENTRY_DSN_ADMIN`. Отдельный ключ можно отключить, не задевая staging.
-2. **Токен source maps (необязательно).** Settings → Auth Tokens (Organization Tokens) → Create New Token, имя `octosfa-production-sourcemaps` → `SENTRY_AUTH_TOKEN`; `SENTRY_ORG` и `SENTRY_PROJECT_ADMIN` — как у staging.
-3. **План — бесплатный Developer** (решение 2026-12-01, [ADR-0144](../../docs/adr/0144-pilot-production.md#дополнение-2026-12-01)): одна проверка доступности и один монитор cron. Проверку доступности переносим со staging на production: Insights → Uptime → монитор staging (`https://api.staging.sfa.octomatica.io/health`) → Delete, затем новый для `https://api.sfa.octomatica.io/health` (шаг 4). Монитор cron занят `worker` (один на оба окружения), поэтому монитора `db-backup` нет: бэкап работает и без него, а вы раз в неделю смотрите на сервере `cat ~/octosfa-production/backup.last` (время последнего удачного бэкапа, не старше суток) или `journalctl --user -u octosfa-backup.service -n 5`. Staging остаётся без проверки доступности: о его падении скажут ошибки API и монитор `worker`.
-4. **Алерты** — по [docs/runbooks/sentry-alerts.md](../../docs/runbooks/sentry-alerts.md) с окружением `production` и адресом `https://api.sfa.octomatica.io/health`; имена правил — `production: new issue`, `production: threshold`. Монитор `worker` получит окружение `production` после первого деплоя — в нём включите Notify для `production`. Если монитор `db-backup` всё же появится после первого бэкапа (на платном плане), откройте его: Notify — вы, окружение `production`; расписание `30 1 * * *` UTC он получает от сервера.
+1. **DSN.** Проект octo-errors `octosfa-prod` (№ 4), один на API, воркер и админку; их различают окружение и выпуск. DSN выдаёт владелец octo-errors, он не секрет (попадает в бандл админки): `https://<ключ>@errors.stage.octomatica.io/4` → в шаге 8 и в `SENTRY_DSN_API`, и в `SENTRY_DSN_ADMIN`.
+2. **Без source maps.** `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` и `SENTRY_PROJECT_ADMIN` в Environment `production` **не задавайте**: с ними сборка админки отправит source maps в sentry.io. Стек админки в octo-errors — минифицированный; деплой предупреждает `SENTRY_AUTH_TOKEN is not set` — это ожидаемо.
+3. **Просмотр и оповещения.** https://errors.stage.octomatica.io — вход по ссылке из письма. Оповещения о новой, вернувшейся ошибке и всплеске — владельцу в Telegram, разработчику на почту входа; настраивает владелец octo-errors.
+4. **Чего пока нет** (запрошено у владельца octo-errors): приёма `check_in` (пульс воркера `worker` и check-in бэкапа `db-backup` теряются; в журнале воркера ничего не видно — octo-errors пишет «не разбирается» у себя) и проверки доступности `/health`. До этого остановку воркера и падение API оповещение не покажет. Бэкап — раз в неделю смотрите на сервере `cat ~/octosfa-production/backup.last` (не старше суток) или `journalctl --user -u octosfa-backup.service -n 5`. Пороги воркера (`alert=threshold`) приходят как новая ошибка, повторы — только при всплеске.
 
 ## 7. Firebase (push для `ly.automatica.octosfa`)
 
@@ -237,7 +237,6 @@ GitHub → репозиторий → Settings → Environments → New environm
 | `B2_REGION` | `eu-central-003` (из endpoint) |
 | `B2_BUCKET_BACKUPS` | `octosfa-prod-backups` |
 | `BACKUP_AGE_RECIPIENT` | `age1…` из шага 0 (открытый ключ, не секрет) |
-| `SENTRY_ORG`, `SENTRY_PROJECT_ADMIN` | как у staging (нужны только с `SENTRY_AUTH_TOKEN`) |
 | `MIN_APP_VERSION` | не задавать, пока не понадобится ([ADR-0044](../../docs/adr/0044-minimum-app-version.md)) |
 
 `ASSISTANT_MODEL` и лимиты помощника не задавайте.
@@ -252,8 +251,7 @@ GitHub → репозиторий → Settings → Environments → New environm
 | `JWT_SECRET` | новый, не короче 32 символов (`openssl rand -base64 48 \| tr -d '\n/+='`) |
 | `DB_KEY_SECRET` | `openssl rand -base64 32` (ровно как выводит). **После первого деплоя не менять никогда:** телефоны потеряют копии ключей своих баз ([ADR-0042](../../docs/adr/0042-db-key-copy.md)) |
 | `PLATFORM_ADMIN_EMAIL`, `PLATFORM_ADMIN_PASSWORD` | ваш вход Platform admin в production; пароль — новый |
-| `SENTRY_DSN_API`, `SENTRY_DSN_ADMIN` | ключи из шага 6 |
-| `SENTRY_AUTH_TOKEN` | необязателен, шаг 6 |
+| `SENTRY_DSN_API`, `SENTRY_DSN_ADMIN` | один и тот же DSN octo-errors, шаг 6 |
 | `B2_KEY_ID`, `B2_APPLICATION_KEY` | ключ бакета фото, шаг 5 |
 | `BACKUP_B2_KEY_ID`, `BACKUP_B2_APPLICATION_KEY` | ключ Write Only бакета бэкапов, шаг 5 |
 | `FCM_SERVICE_ACCOUNT_JSON` | JSON из шага 7 — ключ Firebase-проекта легаси (без него push выключен) |
@@ -293,7 +291,7 @@ GitHub → репозиторий → Settings → Environments → New environm
    ```
 
    Затем проверочное восстановление по [docs/runbooks/db-restore.md](../../docs/runbooks/db-restore.md#2-проверочное-восстановление-в-отдельную-базу), раздел 2. Запомните вывод `cat ~/octosfa-production/backup.last` — так проверяете бэкап раз в неделю (шаг 6).
-6. Алерты: проверка из [sentry-alerts.md](../../docs/runbooks/sentry-alerts.md), п. 6, на production (остановить и запустить воркер и API — команды `dc` ниже). Делайте до прихода сотрудников.
+6. Ошибки: тестовая ошибка API доходит до https://errors.stage.octomatica.io (проект `octosfa-prod`, окружение `production`), оповещение пришло. Пульса воркера и проверки доступности пока нет (шаг 6, п. 4).
 
 Дальше — обычная работа в админке: клиент, проект, шаблон визита, точки, сотрудники ([справка](../../docs/help/)). Демо-команды (`seed-demo-*`, демо-визиты) на production не запускайте.
 
@@ -329,7 +327,7 @@ dc ps; docker logs octosfa-production-api-1 --tail 100
 - [ ] `check-server.sh` под `deploy` — `ok`, без `warning`; вход на сервер по паролю невозможен.
 - [ ] Сертификат на оба имени, `certbot renew --dry-run` проходит; конфиг — `/home/webmaster/nginx/sfa.octomatica.io.conf`, `nginx -t` — ok; `sites-enabled/default` на месте.
 - [ ] B2: `octosfa-prod-photos` с правилами «пусто → 1» и `exports/ → 7/1`; `octosfa-prod-backups` с Object Lock (Governance, 30 дней) и правилом «пусто → 30/1»; ключ фото только на свой бакет, ключ бэкапов — Write Only только на свой.
-- [ ] Sentry: свои DSN для production; проверка доступности перенесена со staging на `https://api.sfa.octomatica.io/health`; правила `production: new issue` и `production: threshold`; Notify у монитора `worker` для `production`; напоминание раз в неделю проверить `backup.last`.
+- [ ] Ошибки: `SENTRY_DSN_API` и `SENTRY_DSN_ADMIN` — DSN octo-errors (`octosfa-prod`); `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT_ADMIN` в `production` нет; тестовая ошибка видна в octo-errors; напоминание раз в неделю проверить `backup.last`.
 - [ ] Environment `production`: только ветка `main` (`gh api repos/octomatica/octosfa/environments/production -q .deployment_branch_policy` → `custom_branch_policies: true`), required reviewer — вы; `BACKUP_AGE_RECIPIENT` — 62 символа, не `age1pq1…`; все переменные и секреты из шага 8, ни одного значения со staging; `ANTHROPIC_API_KEY` нет.
 - [ ] Первый деплой зелёный; `/health` ok; вход Platform admin в `https://sfa.octomatica.io`.
 - [ ] WebSocket — `101 Switching Protocols`, файл 12 МБ — не `413`.

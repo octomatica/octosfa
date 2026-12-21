@@ -180,7 +180,7 @@ b2 account clear                                                # забыть �
 
 **Деплой** — `.github/workflows/deploy-production.yml`, только вручную из `main` с обязательным sha коммита `main`, у которого зелёный CI на push в `main`; Environment `production` (обязательный ревьюер — владелец, только ветка `main`). Шаги — `deploy-server.yml` с `backup: true`: то же, что у staging, плюс бэкап базы перед `deploy.sh up` (первый деплой — пропуск) и установка таймера бэкапа после `verify`. Автодеплоя нет.
 
-**Environment `production`** — те же имена, что у staging (таблицы выше и ADR-0010), свои значения; `ANTHROPIC_API_KEY` на пилоте не задаётся. Плюс:
+**Environment `production`** — те же имена, что у staging (таблицы выше и ADR-0010), свои значения; `ANTHROPIC_API_KEY` на пилоте не задаётся. Ошибки — octo-errors, не Sentry: `SENTRY_DSN_API` и `SENTRY_DSN_ADMIN` — один DSN проекта `octosfa-prod`, `SENTRY_AUTH_TOKEN`/`SENTRY_ORG`/`SENTRY_PROJECT_ADMIN` не задаются (source maps ушли бы в sentry.io); `check_in` и проверки доступности там пока нет (дополнение ADR-0144 от 2026-12-21). Плюс:
 
 | Имя | Вид | Что |
 |---|---|---|
