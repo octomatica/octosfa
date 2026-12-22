@@ -1272,8 +1272,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "1721f2eee363ee5bfd70ae85b6419255f5321c30"
-      resolved-ref: "1721f2eee363ee5bfd70ae85b6419255f5321c30"
+      ref: e381532c68169a75b17736a607fef79a8f9a3e07
+      resolved-ref: e381532c68169a75b17736a607fef79a8f9a3e07
       url: "https://github.com/octomatica/photo_capture.git"
     source: git
     version: "0.1.0"

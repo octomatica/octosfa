@@ -76,7 +76,7 @@ dependencies:
   photo_capture:
     git:
       url: https://github.com/octomatica/photo_capture.git
-      ref: 1721f2eee363ee5bfd70ae85b6419255f5321c30
+      ref: e381532c68169a75b17736a607fef79a8f9a3e07
   # Gallery HEIC/HEIF to JPEG with the system codec (ADR-0147 p. 7); comes with photo_capture too.
   flutter_image_compress: ^2.5.1
   # The camera's errors reach Sentry through Logger.root (ADR-0147 p. 9).
