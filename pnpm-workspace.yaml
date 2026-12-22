@@ -21,8 +21,10 @@ allowBuilds:
 # Transitive fixes for advisories that `pnpm audit --audit-level=high` reports (CI `security`):
 # cross-spawn < 7.1.0, GHSA-ghv9-86vm-4v8m (Testcontainers → archiver → glob → foreground-child);
 # ws 8.0.0–8.22.x, GHSA-37g9-w4hg-h9qr (API → @fastify/websocket);
-# unzipper <= 0.12.3, GHSA-2756-j7rr-9464 (worker → exceljs).
+# unzipper <= 0.12.3, GHSA-2756-j7rr-9464 (worker → exceljs);
+# parse5 7.0.0–8.1.0, GHSA-wp8c-jm64-5g84 (admin tests → jsdom).
 overrides:
   cross-spawn: ^7.1.0
   ws: ^8.23.0
   unzipper: ^0.12.4
+  parse5: ^8.1.1
