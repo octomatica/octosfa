@@ -658,5 +658,14 @@
   "orderPdfDraftNote": "Суммы предварительные; окончательные цены назначает сервер при приёме заказа. Валюта: {currency}.",
   "orderPdfSentNote": "Цены назначил сервер при приёме; скидки уже в цене. Валюта: {currency}.",
   "orderPdfFile": "Заказ",
-  "orderPdfOutletCode": "Код точки"
+  "orderPdfOutletCode": "Код точки",
+  "photoCaptureFailed": "Фото не сохранилось. Снимите его ещё раз.",
+  "photoCaptureFlash": "Вспышка",
+  "photoCaptureTakePhoto": "Сфотографировать",
+  "photoCaptureDone": "Готово",
+  "photoCaptureDenied": "У приложения нет доступа к камере. Разрешите его в настройках телефона.",
+  "photoCaptureSettings": "Настройки",
+  "photoCaptureOpenFailed": "Камера не запустилась.",
+  "photoCaptureRetry": "Повторить",
+  "photoCaptureDelete": "Удалить фото"
 }

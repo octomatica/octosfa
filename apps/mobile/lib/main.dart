@@ -9,6 +9,8 @@ Future<void> main() async {
   final config = AppConfig.fromEnvironment();
   // Sentry first, so errors of the start-up are reported too (off without SFA_SENTRY_DSN).
   await ErrorReporting.run(config, () async {
+    // The camera's errors (ADR-0147 p. 9); a host app sends Logger.root to its own Sentry.
+    ErrorReporting.reportLogs();
     runApp(await startSfa(config: config));
   });
 }

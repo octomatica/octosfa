@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:sfa/auth/session.dart';
 import 'package:sfa/app/version.dart';
@@ -297,6 +298,58 @@ void main() {
         expect(event['tags'], containsPair('sfa_version', sfaVersion));
       },
     );
+
+    group('ADR-0147 p. 9: SEVERE records of package:logging', () {
+      late Logger root;
+
+      setUp(() {
+        // A detached logger stands for Logger.root, so other tests' logs do not leak in.
+        root = Logger.detached('root')..level = Level.ALL;
+      });
+
+      test('an error with its stack goes to Sentry, scrubbed', () async {
+        final subscription = ErrorReporting.reportLogs(root: root);
+        root.severe(
+          'Failed to process captured photo for anna@example.test',
+          StateError('codec failed'),
+          StackTrace.current,
+        );
+        await ErrorReporting.flush();
+        await subscription.cancel();
+
+        final event = transport.events.single;
+        expect(jsonEncode(event['exception']), contains('codec failed'));
+        expect(event['tags'], containsPair('logger', 'root'));
+        final text = jsonEncode(event);
+        expect(text, contains('Failed to process captured photo'));
+        expect(text, isNot(contains('anna@example.test')));
+      });
+
+      test('a message without an error goes as an error message', () async {
+        final subscription = ErrorReporting.reportLogs(root: root);
+        root.severe('Orientation sensor failed');
+        await ErrorReporting.flush();
+        await subscription.cancel();
+
+        final event = transport.events.single;
+        expect(
+          jsonEncode(event['message']),
+          contains('Orientation sensor failed'),
+        );
+        expect(event['level'], 'error');
+      });
+
+      test('records below SEVERE stay out', () async {
+        final subscription = ErrorReporting.reportLogs(root: root);
+        root
+          ..warning('slow codec')
+          ..info('opened');
+        await ErrorReporting.flush();
+        await subscription.cancel();
+
+        expect(transport.events, isEmpty);
+      });
+    });
 
     test('signed out: no user and no project tag', () async {
       await ErrorReporting.setSession(session);

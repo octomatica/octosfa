@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -29,7 +30,9 @@ import '../location/geolocation.dart';
 import '../location/location_log.dart';
 import '../map/map_tiles.dart';
 import '../features/visit/visit_context.dart' show loadTimeZones;
+import '../photos/app_photos.dart';
 import '../photos/camera.dart';
+import '../photos/capture_journal.dart';
 import '../photos/gallery.dart';
 import '../push/push_messaging.dart';
 import '../push/push_service.dart';
@@ -79,6 +82,7 @@ class AppDependencies {
     LocationPlatform? location,
     CameraSource? camera,
     GallerySource? gallery,
+    AppPhotos? photos,
     SessionLock? lock,
     BackgroundTasks? background,
     Notifications? notifications,
@@ -146,6 +150,12 @@ class AppDependencies {
       ),
       camera: camera ?? const PluginCameraSource(),
       gallery: gallery ?? const PluginGallerySource(),
+      photos:
+          photos ??
+          AppPhotos(
+            journal: CaptureJournal(File('${directory.path}/camera_frames')),
+            strings: () => language?.strings() ?? _english,
+          ),
       photosDirectory: Directory('${directory.path}/photos'),
       onError: onSyncError,
       storeUrl: storeUrl,
@@ -195,6 +205,8 @@ class AppDependencies {
         null => null,
       },
     );
+    // Frames of a series the app was killed on (ADR-0147 p. 4): no camera is open yet.
+    unawaited(work.photos.journal.cleanUp(onError: onSyncError));
     return AppDependencies._(
       database,
       core.auth,

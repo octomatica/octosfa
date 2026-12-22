@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:logging/logging.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
@@ -145,6 +146,39 @@ abstract final class ErrorReporting {
           await scope.setUser(SentryUser(id: session.user.id));
           await scope.setTag('project', session.project.id);
         }
+      });
+
+  /// Sends the `SEVERE` records of `package:logging` to Sentry, as events scrubbed by [scrubEvent]
+  /// like any other (ADR-0147 p. 9): `photo_capture` reports its errors only there. Only in
+  /// OctoSFA's own app (`main.dart`): inside field1.pro the host already sends [Logger.root] to its
+  /// Sentry, and a second listener would report every error twice. [root] stands for
+  /// [Logger.root] in tests.
+  static StreamSubscription<LogRecord> reportLogs({
+    @visibleForTesting Logger? root,
+  }) => (root ?? Logger.root).onRecord
+      .where((record) => record.level >= Level.SEVERE)
+      .listen((record) {
+        final error = record.error;
+        Future<void> scope(Scope scope) async {
+          await scope.setTag('logger', record.loggerName);
+          if (error != null) {
+            await scope.setContexts('log', {'message': record.message});
+          }
+        }
+
+        _track(
+          error == null
+              ? Sentry.captureMessage(
+                  record.message,
+                  level: SentryLevel.error,
+                  withScope: scope,
+                )
+              : Sentry.captureException(
+                  error,
+                  stackTrace: record.stackTrace,
+                  withScope: scope,
+                ),
+        );
       });
 
   /// An unexpected error caught by the app (e.g. in a sync session). No-op without Sentry. Safe

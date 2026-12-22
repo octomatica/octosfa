@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show Locale;
 
 import 'package:uuid/uuid.dart';
 
@@ -18,9 +19,12 @@ import '../data/visits.dart';
 import '../location/geolocation.dart';
 import '../map/map_tiles.dart';
 import '../map/maps_launcher.dart';
+import '../l10n/language.dart';
+import '../photos/app_photos.dart';
 import '../photos/camera.dart';
+import '../photos/capture_journal.dart';
 import '../photos/gallery.dart';
-import '../photos/photo_processing.dart' as photos;
+import '../photos/photo_processing.dart' as processing;
 import '../push/push_settings.dart';
 import '../sync/sync_status.dart';
 
@@ -44,7 +48,7 @@ class FieldWork {
     this.storage = const PluginStorageInfo(),
     this.maps = const PluginMapsLauncher(),
     this.tiles,
-    this.processPhoto = photos.processPhoto,
+    this.processPhoto = processing.processPhoto,
     this.onError,
     this.deleteDatabaseKey,
     this.team,
@@ -60,11 +64,20 @@ class FieldWork {
     this.notifications,
     this.orders,
     FileOpener? fileOpener,
+    AppPhotos? photos,
     DateTime Function()? clock,
     String Function()? newId,
   }) : fileOpener =
            fileOpener ??
            (Platform.isAndroid ? const PlatformFileOpener() : null),
+       photos =
+           photos ??
+           AppPhotos(
+             journal: CaptureJournal(
+               File('${photosDirectory.parent.path}/camera_frames'),
+             ),
+             strings: () => lookupAppLocalizations(const Locale('en')),
+           ),
        clock = clock ?? DateTime.now,
        newId = newId ?? const Uuid().v4;
 
@@ -72,6 +85,9 @@ class FieldWork {
   final VisitStore visits;
   final Geolocation location;
   final CameraSource camera;
+
+  /// The camera of `photo_capture` and the photo pipeline (ADR-0147), one per app.
+  final AppPhotos photos;
 
   /// Pictures for questions with `allow_gallery` (RFC-4 «Фото»).
   final GallerySource gallery;
